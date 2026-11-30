@@ -392,3 +392,13 @@ data_date_utc,observed_at,path,title,count,uniques
 2026-11-28,2026-11-29T09:38:24Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/domains/minfin,/tree/main/src/stratbox/domains/minfin,26,1
 2026-11-28,2026-11-29T09:38:24Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/registry,/tree/main/src/stratbox/registry,12,1
 2026-11-28,2026-11-29T09:38:24Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/shared,/tree/main/src/stratbox/shared,11,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox,Overview,25,2
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main,/tree/main,46,2
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox,/tree/main/src/stratbox,85,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/capabilities,/tree/main/src/stratbox/capabilities,18,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/domains,/tree/main/src/stratbox/domains,51,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/domains/cbr,/tree/main/src/stratbox/domains/cbr,25,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/domains/fns,/tree/main/src/stratbox/domains/fns,15,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/domains/minfin,/tree/main/src/stratbox/domains/minfin,26,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/registry,/tree/main/src/stratbox/registry,12,1
+2026-11-29,2026-11-30T10:46:55Z,/ForestTiger-GH/stratbox/tree/main/src/stratbox/shared,/tree/main/src/stratbox/shared,12,1
