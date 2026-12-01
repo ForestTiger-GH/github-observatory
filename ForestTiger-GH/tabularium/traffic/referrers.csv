@@ -192,3 +192,6 @@ data_date_utc,observed_at,referrer,count,uniques
 2026-11-29,2026-11-30T10:46:55Z,Bing,1,1
 2026-11-29,2026-11-30T10:46:55Z,github.com,12,6
 2026-11-29,2026-11-30T10:46:55Z,perplexity.ai,1,1
+2026-11-30,2026-12-01T18:18:40Z,Bing,1,1
+2026-11-30,2026-12-01T18:18:40Z,github.com,15,6
+2026-11-30,2026-12-01T18:18:40Z,perplexity.ai,1,1
