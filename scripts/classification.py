@@ -56,12 +56,18 @@ class Classifier:
         self.fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
         self._formats = rules.get("formats", {})
         self._names = rules.get("known_names", {})
+        self.extension_categories = frozenset(self._formats) | {"none", "other"}
         self._rules = [(r, False) for r in rules.get("rules", [])]
         self._rules += [(r, True) for r in self._overrides.get("rules", [])]
         self._families = {spec["format"]: spec["family"] for spec in self._formats.values()}
         self._families.update({"dockerfile": "build", "makefile": "build", "cmake": "build",
                                "dotenv": "configuration", "gitignore": "configuration",
                                "gitattributes": "configuration", "requirements": "configuration"})
+        public_formats = {spec.get("format") for spec in (*self._formats.values(), *self._names.values())}
+        public_languages = {spec.get("language") for spec in (*self._formats.values(), *self._names.values())}
+        for rule in rules.get("rules", []):
+            public_formats.add(rule.get("assign", {}).get("file_format"))
+            public_languages.add(rule.get("assign", {}).get("language"))
         seen = set()
         for rule, private in self._rules:
             key = (private, rule.get("id"))
@@ -79,6 +85,10 @@ class Classifier:
                     raise ValueError("Unknown material type")
                 if dimension == "material_origin" and value not in ORIGIN_ORDER:
                     raise ValueError("Unknown material origin")
+                if private and dimension == "file_format" and value not in public_formats | {"none", "unknown"}:
+                    raise ValueError("Private overrides require a public file-format category")
+                if private and dimension == "language" and value not in public_languages | {"none", "unknown"}:
+                    raise ValueError("Private overrides require a public language category")
 
     def format_family(self, file_format: str) -> str:
         return self._families.get(file_format, "unknown")
@@ -136,6 +146,8 @@ class Classifier:
                     break
         if git_entry_kind == "gitlink":
             result["file_format"], result["language"] = "gitlink", "none"
+        if extension not in self.extension_categories:
+            result["file_extension"] = "other"
         return result
 
     def _matches(self, match: dict[str, Any], path: str, name: str, extension: str,

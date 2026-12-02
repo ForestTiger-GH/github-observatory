@@ -3,129 +3,174 @@ import pathlib
 import sys
 import tempfile
 import unittest
-from unittest import mock
+from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import daily
 
+DAY = "2026-01-03"
+INSTANT = "2026-01-04T02:03:00Z"
+
 
 class DailyTests(unittest.TestCase):
-    def control(self, day="2026-12-01", **fields):
-        return daily.blank_row("repository", "123", day, **fields)
+    def row(self, kind, rid="1", day=DAY, **fields):
+        return daily.blank_row(kind, rid, day, **fields)
 
-    def material(self, day="2026-12-01", **fields):
-        values = dict(history_kind="non_merge", file_extension="md", file_format="markdown", language="Markdown", material_type="research", material_origin="first_party", git_entry_kind="file", content_kind="text")
-        values.update(fields)
-        return daily.blank_row("material_flow", "123", day, **values)
+    def partition(self, *rows, day=DAY):
+        return [
+            self.row("day", "", day, status="complete", repositories_seen=1),
+            self.row("repository", "1", day, present_on_scan=True, repository_full_name="owner/repo"),
+            *rows,
+        ]
 
-    def test_unknown_zero_and_inapplicable_survive_roundtrip(self):
-        with tempfile.TemporaryDirectory() as root:
-            row = self.control(commits=0, lines_added=None, history_status="complete")
-            daily.write_day(root, "2026-12-01", [row])
-            read = daily.read_day(root, "2026-12-01")[0]
-            self.assertEqual(read["commits"], "0")
-            self.assertEqual(read["lines_added"], "")
-            self.assertEqual(read["github_language_bytes"], "")
+    def history(self, *, count=1, revision="census-one", day=DAY):
+        return self.row(
+            "history", day=day, status="complete", currency="current", source_revision=revision,
+            metric_profile="history-v1", commits=count, non_merge_commits=count, merge_commits=0,
+        )
 
-    def test_header_keys_and_applicability_are_strict(self):
-        row = self.control()
-        with self.assertRaises(ValueError): daily.blank_row("repository", "123", "2026-12-01", invented=2)
-        with self.assertRaises(ValueError): daily.validate_day([row, row], "2026-12-01")
-        with self.assertRaises(ValueError): daily.validate_day([self.material()], "2026-12-01")
-        bad = self.material(views_count=1)
-        with self.assertRaises(ValueError): daily.validate_day([row, bad], "2026-12-01")
-        with self.assertRaises(ValueError): daily.validate_day([self.control(commits="1.5")], "2026-12-01")
+    def flow(self, *, basis="census-one", status="complete", channel="non_merge", **fields):
+        return self.row(
+            "flow_total", status=status, currency="current", source_revision="channel-one",
+            basis_revision=basis, history_kind=channel, **fields,
+        )
 
-    def test_family_repair_preserves_original_snapshot_provenance(self):
-        rows = [self.control(stock_metric_profile="stock-v1", stock_observed_at="2026-12-02T02:11:12Z", files_present=10, stock_source_revision="stock-token", commits=2)]
-        updated = daily.merge_family(rows, "123", "flow", {"lines_added": 12, "flow_status": "complete", "flow_metric_profile": "api-v1"}, [self.material(lines_added=12)])
-        control = updated[0]
-        self.assertEqual(control["stock_source_revision"], "stock-token")
-        self.assertEqual(control["stock_observed_at"], "2026-12-02T02:11:12Z")
-        self.assertEqual(control["files_present"], "10")
-        self.assertEqual(control["commits"], "2")
-        self.assertEqual(len(updated), 2)
+    def detail(self, *, source_revision="", **fields):
+        return self.row(
+            "material_flow", history_kind="non_merge", status="complete",
+            file_extension="py", file_format="python", language="Python",
+            material_type="implementation", material_origin="first_party", git_entry_kind="file",
+            content_kind="text", source_revision=source_revision, **fields,
+        )
 
-    def test_stale_attempt_preserves_last_good_flow_and_details(self):
-        rows = [self.control(flow_source_revision="old", lines_added=14, flow_currency="current"), self.material(lines_added=14)]
-        result = daily.merge_family(rows, "123", "flow", {"flow_currency": "stale", "flow_attempted_source_revision": "new", "flow_attempted_status": "partial"}, preserve_values=True)
-        self.assertEqual(result[0]["lines_added"], "14")
-        self.assertEqual(result[0]["flow_source_revision"], "old")
-        self.assertEqual(result[0]["flow_currency"], "stale")
-        self.assertEqual(len(result), 2)
+    def test_unknown_zero_and_quoted_text_round_trip(self):
+        rows = self.partition(
+            self.row("metadata", status="complete", description='comma, CR\r LF\n and "quote"', stars=0),
+            self.row("traffic_daily", family="clones", status="unavailable"),
+            self.row("traffic_daily", family="views", status="complete", count=0, uniques=0),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = daily.write_day(tmp, DAY, rows)
+            self.assertEqual(list(destination.relative_to(tmp).parts), ["daily", "2026", DAY + ".csv"])
+            loaded = daily.read_day(tmp, DAY)
+            self.assertEqual(daily.list_days(tmp), [DAY])
+            self.assertEqual(loaded, daily.validate_day(rows, DAY))
+            self.assertEqual(next(row for row in loaded if row["family"] == "views")["count"], "0")
+            self.assertEqual(next(row for row in loaded if row["family"] == "clones")["count"], "")
 
-    def test_cross_year_selection_requires_every_partition(self):
-        with tempfile.TemporaryDirectory() as root:
-            daily.write_day(root, "2026-12-31", [self.control("2026-12-31", commits=1, history_status="complete")])
-            daily.write_day(root, "2027-01-01", [self.control("2027-01-01", commits=2, history_status="complete")])
-            selected = daily.select_days(root, "2026-12-31", "2027-01-01")
-            self.assertEqual(daily.aggregate_metric(selected, "commits"), 3)
-            with self.assertRaises(ValueError): daily.select_days(root, "2026-12-30", "2027-01-01")
+    def test_duplicate_keys_missing_parent_bad_grain_and_invalid_counts(self):
+        viewed = self.row("traffic_daily", family="views", status="complete", count=1, uniques=0)
+        for candidate in (
+            self.partition(viewed, viewed), self.partition(self.detail()),
+            self.partition(self.row("day", "", status="unavailable")),
+            self.partition(self.row("traffic_daily", family="clones", status="complete", count=1, uniques=2)),
+            self.partition(self.row("coverage", family="flow", history_kind="non_merge", coverage_kind="flow_operations", expected=2, measured=2, unknown=1)),
+            [self.row("day", "", status="complete", repositories_seen=1)],
+        ):
+            with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                daily.validate_day(candidate, DAY)
+        with self.assertRaises(ValueError):
+            self.row("metadata", count=4)
 
-    def test_aggregate_refuses_stock_sum_and_period_distinct_fabrication(self):
-        rows = [self.control(files_present=10, unique_changed_paths=2, unique_paths_status="complete", flow_currency="current", operations_status="complete")]
-        with self.assertRaises(ValueError): daily.aggregate_metric(rows, "files_present")
-        with self.assertRaises(ValueError): daily.aggregate_metric(rows, "unique_changed_paths")
-        self.assertEqual(daily.aggregate_metric(rows, "unique_changed_paths", operator="path_days"), 2)
-        with self.assertRaises(ValueError): daily.aggregate_metric([self.control(views_uniques=3)], "views_uniques")
+    def test_csv_counts_are_exact_and_failed_write_keeps_previous_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = daily.write_day(tmp, DAY, self.partition())
+            original = path.read_bytes()
+            with patch.object(daily.os, "replace", side_effect=OSError):
+                with self.assertRaises(OSError):
+                    daily.write_day(tmp, DAY, self.partition(self.history()))
+            self.assertEqual(original, path.read_bytes())
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(",\n")
+            with self.assertRaises(ValueError):
+                daily.read_day(tmp, DAY)
 
-    def test_controls_reconcile_without_summing_distincts(self):
-        row = self.control(lines_added=12, line_stats_status="complete", unique_changed_paths=1)
-        a = self.material(lines_added=5, line_stats_status="complete", unique_changed_paths=1)
-        b = self.material(material_type="documentation", lines_added=7, line_stats_status="complete", unique_changed_paths=1)
-        daily.validate_day([row, a, b], "2026-12-01")
-        b["lines_added"] = "8"
-        with self.assertRaises(ValueError): daily.validate_day([row, a, b], "2026-12-01")
+    def test_history_revision_retracts_only_the_selected_channel(self):
+        original = self.partition(
+            self.history(), self.flow(file_change_occurrences=2),
+            self.detail(file_change_occurrences=2),
+            self.flow(channel="merge_first_parent", file_change_occurrences=0),
+            self.row("metadata", status="complete", stars=2, observed_at=INSTANT),
+        )
+        daily.validate_day(original, DAY)
+        new_members = self.history(count=2, revision="census-two")
+        pending = self.flow(basis="census-two", status="not_observed", limitation_code="pending_replay")
+        new_rows = daily.replace_family(original, "1", "history", [new_members])
+        new_rows = daily.replace_family(new_rows, "1", "flow", [pending], history_kind="non_merge")
+        new_rows = daily.replace_family(
+            new_rows, "1", "flow", [self.flow(basis="census-two", channel="merge_first_parent", file_change_occurrences=0)],
+            history_kind="merge_first_parent",
+        )
+        selected = daily.validate_day(new_rows, DAY)
+        types = [row["record_type"] for row in selected]
+        self.assertNotIn("material_flow", types)
+        self.assertEqual(types.count("flow_total"), 2)
+        self.assertEqual(next(row["observed_at"] for row in selected if row["record_type"] == "metadata"), INSTANT)
+        with self.assertRaises(ValueError):
+            daily.validate_day(daily.replace_family(original, "1", "history", [new_members]), DAY)
 
-    def test_latest_stock_is_whole_snapshot_per_repository(self):
-        rows = [self.control("2026-12-01", files_present=10, stock_count_status="complete", stock_observed_at="2026-12-02T02:00:00Z"), self.control("2026-12-02", files_present=12, stock_count_status="complete", stock_observed_at="2026-12-03T02:00:00Z")]
-        rows.append(daily.blank_row("repository", "456", "2026-12-02", files_present=4, stock_count_status="complete", stock_observed_at="2026-12-03T02:05:00Z"))
-        self.assertEqual(daily.aggregate_metric(rows, "files_present", operator="last"), 16)
-        rows[0]["observed_at"] = "2026-12-10T00:00:00Z"  # later flow repair
-        self.assertEqual(daily.aggregate_metric(rows, "files_present", operator="last"), 16)
+    def test_detail_currency_and_coverage_cannot_be_bypassed(self):
+        rows = self.partition(
+            self.history(), self.flow(status="partial", lines_added=1),
+            self.detail(lines_added=1),
+            self.row("coverage", family="flow", history_kind="non_merge", coverage_kind="flow_lines", status="partial", expected=2, measured=1, unknown=1),
+        )
+        daily.validate_day(rows, DAY)
+        with self.assertRaises(ValueError):
+            daily.aggregate_metric(rows, "lines_added", record_type="material_flow", history_kind="non_merge")
+        self.assertEqual(daily.aggregate_metric(
+            rows, "lines_added", record_type="material_flow", history_kind="non_merge", require_complete=False,
+        ), 1)
+        with self.assertRaises(ValueError):
+            daily.aggregate_metric([self.detail(lines_added=1)], "lines_added", record_type="material_flow", history_kind="non_merge")
 
-    def test_private_navigation_is_rejected(self):
-        detail = daily.blank_row("traffic_path", "123", "2026-12-01", traffic_path="/public-looking")
-        with self.assertRaises(ValueError): daily.validate_day([self.control(visibility="private"), detail], "2026-12-01")
+    def test_detail_is_validated_against_same_basis_and_totals(self):
+        for candidate in (
+            self.partition(self.history(), self.flow(lines_added=1), self.detail(lines_added=2)),
+            self.partition(self.history(), self.flow(lines_added=1), self.detail(lines_added=1, source_revision="old-channel")),
+        ):
+            with self.assertRaises(ValueError):
+                daily.validate_day(candidate, DAY)
+        raw_category = {**self.detail(lines_added=1), "file_extension": "unique-secret-name"}
+        with self.assertRaises(ValueError):
+            daily.validate_day(self.partition(self.history(), self.flow(lines_added=1), raw_category), DAY)
 
-    def test_exact_nonzero_control_requires_detail_except_legacy_count(self):
-        with self.assertRaises(ValueError): daily.validate_day([self.control(files_present=10, stock_count_status="complete", stock_metric_profile="api-v1")], "2026-12-01")
-        daily.validate_day([self.control(files_present=10, stock_count_status="complete", stock_metric_profile="legacy_tree_blob_count")], "2026-12-01")
-        with self.assertRaises(ValueError): daily.validate_day([self.control(file_change_occurrences=2, operations_status="complete")], "2026-12-01")
+    def test_public_top_list_requires_own_eligibility_and_safe_scope(self):
+        top = self.row(
+            "traffic_top", family="paths", visibility="public", status="complete",
+            returned_count=1, top_n_limit=10, repository_full_name="owner/repo",
+        )
+        detail = self.row("traffic_path", traffic_path="/owner/repo/issues", rank=1, count=3, uniques=2)
+        daily.validate_day(self.partition(top, detail), DAY)
+        for parent, path in (
+            ({**top, "visibility": "private"}, detail),
+            (top, {**detail, "traffic_path": "/another/repo"}),
+            (top, {**detail, "traffic_path": "/owner/repo?secret=1"}),
+        ):
+            with self.assertRaises(ValueError):
+                daily.validate_day(self.partition(parent, path), DAY)
 
-    def test_aggregation_uses_family_status_and_rejects_mixed_methods(self):
-        with self.assertRaises(ValueError): daily.aggregate_metric([self.control(views_count=3, views_status="partial")], "views_count")
-        self.assertEqual(daily.aggregate_metric([self.control(views_count=3, views_status="complete")], "views_count"), 3)
-        with self.assertRaises(ValueError): daily.aggregate_metric([self.control(merge_lines_added=4, merge_line_stats_status="partial")], "merge_lines_added")
-        self.assertEqual(daily.aggregate_metric([self.control(merge_lines_added=4, merge_line_stats_status="complete", flow_currency="current")], "merge_lines_added"), 4)
-        first = self.control(lines_added=5, line_stats_status="complete", flow_metric_profile="api-v1")
-        second = self.control("2026-12-02", lines_added=6, line_stats_status="complete", flow_metric_profile="git-v1")
-        with self.assertRaises(ValueError): daily.aggregate_metric([first, second], "lines_added")
-        with self.assertRaises(ValueError): daily.aggregate_metric([self.control(text_bytes_added=30, line_stats_status="complete", text_churn_status="partial")], "text_bytes_added")
+    def test_empty_new_list_does_not_carry_old_snapshot_detail_forward(self):
+        later = "2026-01-04"
+        old = self.partition(
+            self.row("github_languages", status="complete", returned_count=1, metric_profile="linguist"),
+            self.row("github_language", language="Python", github_language_bytes=42),
+        )
+        new = self.partition(
+            self.row("github_languages", day=later, status="complete", returned_count=0, metric_profile="linguist"),
+            day=later,
+        )
+        rows = old + new
+        self.assertEqual(daily.aggregate_metric(rows, "github_language_bytes", record_type="github_language", operator="first"), 42)
+        self.assertIsNone(daily.aggregate_metric(rows, "github_language_bytes", record_type="github_language", operator="last"))
 
-    def test_event_history_repair_does_not_replace_observed_graph_stock(self):
-        rows = [self.control(canonical_commits_observed=21, stock_observed_at="2026-12-02T02:00:00Z", stock_source_revision="stock-old")]
-        result = daily.merge_family(rows, "123", "history", {"commits": 5, "history_observed_at": "2026-12-10T02:00:00Z", "history_source_revision": "history-new"})
-        self.assertEqual(result[0]["canonical_commits_observed"], "21")
-        self.assertEqual(result[0]["stock_observed_at"], "2026-12-02T02:00:00Z")
-        with self.assertRaises(ValueError): daily.merge_family(rows, "123", "history", {"canonical_commits_observed": 99})
-
-    def test_failed_replace_leaves_previous_canonical_bytes(self):
-        with tempfile.TemporaryDirectory() as root:
-            path = daily.write_day(root, "2026-12-01", [self.control(commits=1)])
-            before = path.read_bytes()
-            with mock.patch.object(daily.os, "replace", side_effect=OSError("interrupted")):
-                with self.assertRaises(OSError): daily.write_day(root, "2026-12-01", [self.control(commits=2)])
-            self.assertEqual(path.read_bytes(), before)
-            self.assertEqual(list(path.parent.glob(".staging-*")), [])
-
-    def test_monthly_service_keeps_distinct_attempts_and_legacy_evidence(self):
-        with tempfile.TemporaryDirectory() as root:
-            rows = [{"run_id": "a", "started_at": "2026-12-01T04:00:00Z", "outcome": "legacy_observation"}, {"run_id": "b", "started_at": "2026-12-01T05:00:00Z", "outcome": "degraded"}]
-            paths = daily.write_service(root, "runs", rows)
-            self.assertTrue(str(paths[0]).endswith("2026/12/runs.csv"))
-            daily.write_service(root, "runs", rows[:1])
-            with paths[0].open() as handle: self.assertEqual(len(list(csv.DictReader(handle))), 2)
-
-
-if __name__ == "__main__": unittest.main()
+    def test_cross_year_selection_and_scope(self):
+        first, next_year = "2026-12-31", "2027-01-01"
+        with tempfile.TemporaryDirectory() as tmp:
+            for day in (first, next_year):
+                daily.write_day(tmp, day, self.partition(self.history(day=day), day=day))
+            self.assertEqual(daily.aggregate_metric(daily.select_days(tmp, first, next_year), "commits"), 2)
+            with self.assertRaises(ValueError):
+                daily.select_days(tmp, "2026-12-30", next_year)
+            planning = daily.read_planning_rows(tmp, first)
+            self.assertEqual([row["record_type"] for row in planning], ["day", "repository", "history"])

@@ -4,13 +4,14 @@ from __future__ import annotations
 import datetime as dt
 import email.utils
 import json
+import math
 import re
 import socket
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 DEFAULT_API_VERSION = "2026-03-10"
@@ -87,7 +88,7 @@ class GitHubClient:
     ):
         if not token:
             raise ValueError("A GitHub token is required")
-        if max_requests < 1 or deadline_seconds <= 0 or max_retries < 0:
+        if max_requests < 1 or deadline_seconds <= 0 or max_retries < 0 or timeout <= 0 or max_response_bytes < 1:
             raise ValueError("Invalid request budget")
         self.token, self.api_version, self.user_agent = token, api_version, user_agent
         self.max_requests, self.max_retries = max_requests, max_retries
@@ -133,7 +134,9 @@ class GitHubClient:
         retry_after = headers.get("retry-after")
         if retry_after:
             try:
-                return max(0, float(retry_after))
+                seconds = float(retry_after)
+                if math.isfinite(seconds):
+                    return max(0, seconds)
             except ValueError:
                 try:
                     parsed = email.utils.parsedate_to_datetime(retry_after)
@@ -142,16 +145,18 @@ class GitHubClient:
                     pass
         if headers.get("x-ratelimit-remaining") == "0":
             try:
-                return max(0, float(headers["x-ratelimit-reset"]) - self._clock()) + 1
+                reset = float(headers["x-ratelimit-reset"])
+                if math.isfinite(reset):
+                    return max(0, reset - self._clock()) + 1
             except (KeyError, ValueError):
                 pass
         return float((60 if rate_limited else 1) * (2 ** attempt))
 
     def _request(self, request: urllib.request.Request) -> GitHubResponse:
-        observed_from = _timestamp()
         for attempt in range(self.max_retries + 1):
             self._budget()
             self.request_count += 1
+            observed_from = _timestamp()
             try:
                 # Reject cross-host redirects before credentials can leave GitHub.
                 with self._opener(request, timeout=min(self.timeout, max(0.1, self.deadline - self._monotonic()))) as response:
@@ -179,7 +184,7 @@ class GitHubClient:
                 if retriable and attempt < self.max_retries:
                     self._wait(self._retry_delay(headers, attempt, rate_limited))
                     continue
-                code = "rate_limited" if rate_limited else {403: "permission_denied", 404: "not_found"}.get(exc.code, "server_error" if exc.code >= 500 else "unexpected_status")
+                code = "rate_limited" if rate_limited else {401: "permission_denied", 403: "permission_denied", 404: "not_found"}.get(exc.code, "server_error" if exc.code >= 500 else "unexpected_status")
                 raise GitHubAPIError(exc.code, code, headers=headers) from None
             except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as exc:
                 if attempt < self.max_retries:
@@ -200,6 +205,7 @@ class GitHubClient:
         url: str | None = path
         visited: set[str] = set()
         items: list[Any] = []
+        first_observed_at = ""
         while url is not None:
             marker = self._url(url)
             if marker in visited:
@@ -208,9 +214,14 @@ class GitHubClient:
             response = self.get(url, parameters)
             if not isinstance(response.data, list):
                 raise GitHubAPIError(response.status, "invalid_payload")
+            if not first_observed_at:
+                first_observed_at = response.observed_from
             items.extend(response.data)
             url = next_link(response.headers)
+            if url is not None and not response.data:
+                raise GitHubAPIError(response.status, "pagination_stalled")
             parameters = None
+        self.last_response = replace(response, observed_from=first_observed_at)
         return items
 
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:

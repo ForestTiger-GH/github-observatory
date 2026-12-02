@@ -1,12 +1,11 @@
-"""Collect compact, typed portfolio observations without durable source detail."""
+"""Collect, validate and stage independent daily Observatory observations."""
 from __future__ import annotations
 
 import argparse
-import csv
 import datetime as dt
-import json
 import hashlib
 import hmac
+import json
 import os
 import pathlib
 import re
@@ -14,19 +13,31 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import uuid
-from collections.abc import Mapping
+from collections import defaultdict
+from contextlib import contextmanager
 from typing import Any
 
 import daily
 import history
 import materials
-import state
 from classification import load_rules
 from github_api import GitHubAPIError, GitHubClient
+from publish import capture_base, write_manifest
 
 UTC = dt.timezone.utc
-REGISTRY_FIELDS = ("repository_id", "name", "full_name", "description", "visibility", "archived", "first_seen_at", "last_seen_at", "present_on_last_scan")
+RECOVERY_DAYS = 14
+MAX_BACKFILL_DAYS = 366
+HISTORY_PROFILE = "github-default-head-reachable-v2"
+CHANNELS = ("non_merge", "merge_first_parent")
+FAMILY_CONTROL = {
+    "metadata": "metadata", "stock": "stock_total", "history": "history",
+    "flow": "flow_total", "languages": "github_languages",
+    "views": "traffic_daily", "clones": "traffic_daily",
+    "referrers": "traffic_top", "paths": "traffic_top",
+}
+TRAFFIC_FAMILIES = ("views", "clones", "referrers", "paths")
 
 
 def utc_now() -> dt.datetime:
@@ -41,91 +52,256 @@ def latest_closed_utc_date(now: dt.datetime | None = None) -> dt.date:
     return (now or utc_now()).astimezone(UTC).date() - dt.timedelta(days=1)
 
 
+def _date(value: str | dt.date) -> dt.date:
+    if type(value) is dt.date:
+        return value
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Invalid UTC date")
+    return dt.date.fromisoformat(value)
+
+
+def _date_arg(value: str) -> dt.date:
+    try:
+        return _date(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a UTC date in YYYY-MM-DD format") from None
+
+
 def arguments(mode: str, argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--start", type=dt.date.fromisoformat)
-    parser.add_argument("--end", type=dt.date.fromisoformat)
+    if mode == "backfill":
+        parser.add_argument("--start", type=_date_arg, required=True)
+        parser.add_argument("--end", type=_date_arg, required=True)
     parser.add_argument("--max-days", type=int, default=30, help="Maximum flow days rebuilt per repository per run")
     parser.add_argument("--max-requests", type=int, default=4500)
-    parser.add_argument("--timeout-seconds", type=float, default=1500)
+    parser.add_argument("--timeout-seconds", type=int, default=1500)
     parser.add_argument("--git-profile", choices=("auto", "never", "always"), default="auto")
-    parser.add_argument("--measure-text", action="store_true", help="Measure bounded UTF-8 text stock/changes")
+    parser.add_argument("--measure-text", action="store_true", help="Measure bounded UTF-8 text stock and changes")
     parser.add_argument("--inspect-lfs", action="store_true", help="Inspect bounded pointer contents for declared LFS sizes")
     parser.add_argument("--inspect-content-kind", action="store_true", help="Request source binary/text metadata for stock blobs")
     parser.add_argument("--data-root", type=pathlib.Path, default=pathlib.Path(os.environ.get("OBSERVATORY_DATA_ROOT", "observations")))
-    parser.add_argument("--state-root", type=pathlib.Path, default=pathlib.Path(os.environ["OBSERVATORY_STATE_ROOT"]) if os.environ.get("OBSERVATORY_STATE_ROOT") else None)
+    parser.add_argument("--state-root", type=pathlib.Path, default=os.environ.get("OBSERVATORY_STATE_ROOT"))
     parser.add_argument("--owner", default=os.environ.get("OBSERVATORY_OWNER", "ForestTiger-GH"))
     return parser.parse_args(argv)
 
 
-def _get(args: Any, name: str, default: Any) -> Any:
-    return getattr(args, name, default)
+def _bounded_int(value: Any, maximum: int) -> bool:
+    return type(value) is int and 1 <= value <= maximum
 
 
-def _safe_code(exc: Exception) -> str:
-    return getattr(exc, "code", "source_unavailable")
+def _uint(value: Any) -> bool:
+    return type(value) is int and value >= 0
 
 
-def _read_registry(root: pathlib.Path) -> dict[str, dict[str, str]]:
-    path = root / "repositories.csv"
-    if not path.exists(): return {}
-    with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames != list(REGISTRY_FIELDS): raise ValueError("Invalid registry schema")
-        rows = list(reader)
-    result = {}
-    for row in rows:
-        if not re.fullmatch(r"\d+", row.get("repository_id", "")) or row["repository_id"] in result: raise ValueError("Invalid registry identity")
-        result[row["repository_id"]] = row
-    return result
+def _string(value: Any, maximum: int, *, empty: bool = False) -> bool:
+    return (isinstance(value, str) and len(value) <= maximum and (empty or bool(value))
+            and not any(ord(ch) < 32 or ord(ch) == 127 or 0xD800 <= ord(ch) <= 0xDFFF for ch in value))
 
 
-def list_owned_repositories(client: Any, owner: str) -> list[dict[str, Any]]:
-    response = client.get_paginated("/user/repos", {"affiliation": "owner", "visibility": "all", "sort": "full_name", "direction": "asc", "per_page": 100})
-    found = {}
-    for item in response:
-        if not isinstance(item, dict): raise ValueError("Invalid repository discovery")
-        if str(item.get("owner", {}).get("login", "")).casefold() != owner.casefold(): continue
-        repoid = str(item.get("id", ""))
-        if not re.fullmatch(r"\d+", repoid) or not item.get("name") or not item.get("full_name"): raise ValueError("Invalid discovered repository")
-        repo = {**item, "id": repoid, "visibility": item.get("visibility") or ("private" if item.get("private") else "public")}
-        if repoid in found and found[repoid] != repo: raise ValueError("Inconsistent discovered identity")
-        found[repoid] = repo
-    return sorted(found.values(), key=lambda r: int(r["id"]))
+def _stamp(value: Any) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError("Source timestamp absent")
+    instant = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if instant.tzinfo is None:
+        raise ValueError("Source timestamp requires timezone")
+    return iso_z(instant)
 
 
-def _registry_update(prior: dict, repos: list[dict], stamp: str) -> dict:
-    result = {key: {**value, "present_on_last_scan": "false"} for key, value in prior.items()}
-    for repo in repos:
-        key = repo["id"]; old = result.get(key, {})
-        result[key] = {"repository_id": key, "name": repo["name"], "full_name": repo["full_name"], "description": repo.get("description") or "", "visibility": repo["visibility"], "archived": str(repo["archived"]).lower() if isinstance(repo.get("archived"), bool) else "", "first_seen_at": old.get("first_seen_at") or stamp, "last_seen_at": stamp, "present_on_last_scan": "true"}
-    return result
-
-
-def _provenance(family: str, runid: str, first: str, last: str, *, status: str = "complete", revision: str = "", profile: str = "github-rest-v1", basis: str = "observed_after_close") -> dict:
-    return {f"{family}_run_id": runid, f"{family}_source_revision": revision or str(uuid.uuid4()), f"{family}_metric_profile": profile, f"{family}_observed_from": first, f"{family}_observed_to": last, f"{family}_observed_at": last, f"{family}_status": status, f"{family}_basis": basis}
+def _source_limit(exc: Exception) -> str:
+    if isinstance(exc, GitHubAPIError):
+        return exc.code
+    return "invalid_payload"
 
 
 def _times(response: Any, fallback: str) -> tuple[str, str]:
-    return getattr(response, "observed_from", "") or fallback, getattr(response, "observed_to", "") or fallback
+    first = getattr(response, "observed_from", "") or fallback
+    last = getattr(response, "observed_to", "") or fallback
+    first, last = _stamp(first), _stamp(last)
+    if first > last:
+        raise ValueError("Reversed source acquisition")
+    return first, last
 
 
-def _ranges(days: set[str]) -> list[list[str]]:
-    result = []
-    for value in sorted(days):
-        if result and dt.date.fromisoformat(value) == dt.date.fromisoformat(result[-1][1]) + dt.timedelta(days=1): result[-1][1] = value
-        else: result.append([value, value])
-    return result
+def _provenance(first: str, last: str, basis: str, profile: str, status: str = "complete") -> dict:
+    return {"observed_from": first, "observed_to": last, "observed_at": last,
+            "observation_basis": basis, "metric_profile": profile, "status": status}
 
 
-def _expand(ranges: Any) -> set[str]:
-    values = set()
-    for first, last in ranges or []:
-        day = dt.date.fromisoformat(first); end = dt.date.fromisoformat(last)
-        if end < day: raise ValueError("Invalid pending range")
-        while day <= end:
-            values.add(day.isoformat()); day += dt.timedelta(days=1)
-    return values
+def _run_identity() -> str:
+    identifier = os.environ.get("OBSERVATORY_RUN_ID")
+    if identifier is None:
+        run, attempt = os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_RUN_ATTEMPT")
+        identifier = f"actions-{run}-{attempt}" if run and attempt else f"local-{uuid.uuid4().hex}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier):
+        raise ValueError("Invalid collection attempt identity")
+    return identifier
+
+
+def _signature(key: str, *parts: Any) -> str:
+    encoded = json.dumps(parts, ensure_ascii=True, separators=(",", ":")).encode()
+    return hmac.new(key.encode(), encoded, hashlib.sha256).hexdigest()
+
+
+def _revision(key: str, repo_id: str, day: str, channel: str, nodes: list[dict]) -> str:
+    members = sorted(node["oid"] for node in nodes)
+    epoch = _signature(key, "observatory-membership-epoch-v2")[:16]
+    return f"members-v2-{epoch}-{_signature(key, HISTORY_PROFILE, repo_id, day, channel, members)}"
+
+
+def _revision_comparable(left: str, right: str) -> bool:
+    pattern = r"members-v2-([0-9a-f]{16})-[0-9a-f]{64}"
+    a, b = re.fullmatch(pattern, left), re.fullmatch(pattern, right)
+    return bool(a and b and a[1] == b[1])
+
+
+def list_owned_repositories(client: Any, owner: str) -> list[dict]:
+    account = client.get("/user").data
+    if not isinstance(account, dict) or str(account.get("login", "")).casefold() != owner.casefold():
+        raise GitHubAPIError(None, "permission_denied")
+    response = client.get_paginated("/user/repos", {"affiliation": "owner", "visibility": "all", "sort": "full_name", "direction": "asc", "per_page": 100})
+    found = {}
+    for item in response:
+        if not isinstance(item, dict) or not isinstance(item.get("owner"), dict):
+            raise ValueError("Invalid repository discovery")
+        if str(item["owner"].get("login", "")).casefold() != owner.casefold():
+            continue
+        repoid = str(item.get("id", ""))
+        name, slug = item.get("name"), item.get("full_name")
+        if (not re.fullmatch(r"[1-9][0-9]*", repoid) or not isinstance(name, str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in (".", "..")
+                or not isinstance(slug, str) or slug.casefold() != f"{owner}/{name}".casefold()):
+            raise ValueError("Invalid discovered repository")
+        visibility = item.get("visibility")
+        if visibility not in ("public", "private", "internal"):
+            if type(item.get("private")) is not bool:
+                raise ValueError("Unverified repository visibility")
+            visibility = "private" if item["private"] else "public"
+        if item.get("created_at"):
+            _stamp(item["created_at"])
+        repo = {**item, "id": repoid, "visibility": visibility}
+        if repoid in found and found[repoid] != repo:
+            raise ValueError("Conflicting discovered repository identity")
+        found[repoid] = repo
+    return sorted(found.values(), key=lambda repo: int(repo["id"]))
+
+
+def _verify_repository_identity(data: Any, repo: dict) -> None:
+    if (not isinstance(data, dict) or str(data.get("id")) != repo["id"]
+            or not isinstance(data.get("full_name"), str) or data["full_name"].casefold() != repo["full_name"].casefold()):
+        raise ValueError("Invalid metadata source identity")
+
+
+def _metadata(data: Any, repo: dict) -> tuple[dict, str]:
+    _verify_repository_identity(data, repo)
+    fields = {}
+    source_fields = {"size": "github_repository_size_kb", "stargazers_count": "stars",
+                     "forks_count": "forks", "subscribers_count": "subscribers"}
+    for source, target in source_fields.items():
+        value = data.get(source)
+        if value is not None and not _uint(value):
+            raise ValueError("Invalid source count")
+        fields[target] = value
+    for name in ("archived", "fork"):
+        value = data.get(name)
+        if value is not None and type(value) is not bool:
+            raise ValueError("Invalid source flag")
+        fields[name] = value
+    for name in ("created_at", "updated_at", "pushed_at"):
+        value = data.get(name)
+        fields[name] = _stamp(value) if value is not None else None
+    if data.get("description") is not None:
+        description = data["description"]
+        if (not isinstance(description, str) or len(description) > 2048 or "\x00" in description
+                or any(0xD800 <= ord(ch) <= 0xDFFF for ch in description)):
+            raise ValueError("Invalid source description")
+        fields["description"] = description
+    visibility = data.get("visibility")
+    if visibility not in ("public", "private", "internal"):
+        raise ValueError("Unverified metadata visibility")
+    fields.update(visibility=visibility, repository_name=repo["name"], repository_full_name=repo["full_name"])
+    required = (*source_fields.values(), "archived", "fork", "created_at")
+    return fields, "complete" if all(fields[name] is not None for name in required) else "partial"
+
+
+def _traffic_counts(bucket: Any) -> tuple[int, int]:
+    if not isinstance(bucket, dict):
+        raise ValueError("Malformed traffic observation")
+    count, uniques = bucket.get("count"), bucket.get("uniques")
+    if not _uint(count) or not _uint(uniques) or uniques > count:
+        raise ValueError("Invalid traffic counts")
+    return count, uniques
+
+
+def _traffic_buckets(payload: Any, family: str) -> dict[str, tuple[int, int]]:
+    if not isinstance(payload, dict) or not isinstance(payload.get(family), list):
+        raise ValueError("Malformed dated traffic response")
+    buckets = {}
+    for bucket in payload[family]:
+        count, uniques = _traffic_counts(bucket)
+        raw_timestamp = bucket.get("timestamp")
+        if not isinstance(raw_timestamp, str):
+            raise ValueError("Invalid traffic timestamp")
+        instant = dt.datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
+        midnight = dt.time(0, tzinfo=UTC)
+        if instant.tzinfo is None or instant.astimezone(UTC).timetz() != midnight:
+            raise ValueError("Misaligned traffic date")
+        day = instant.astimezone(UTC).date().isoformat()
+        if day in buckets:
+            raise ValueError("Duplicate traffic bucket")
+        buckets[day] = (count, uniques)
+    return buckets
+
+
+def _public_path(value: str, full_name: str) -> bool:
+    if not value.startswith("/") or value.startswith("//"):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(value)
+        decoded = urllib.parse.unquote(parts.path, errors="strict")
+    except (ValueError, UnicodeError):
+        return False
+    prefix = "/" + full_name.casefold()
+    return (not any((parts.scheme, parts.netloc, parts.query, parts.fragment))
+            and _string(decoded, 2048) and "\\" not in decoded
+            and all(part not in (".", "..") for part in decoded.split("/"))
+            and (decoded.casefold() == prefix or decoded.casefold().startswith(prefix + "/")))
+
+
+def _top_items(payload: Any, family: str, full_name: str) -> list[dict]:
+    if not isinstance(payload, list) or len(payload) > 10:
+        raise ValueError("Malformed top traffic response")
+    name = "referrer" if family == "referrers" else "path"
+    key = "referrer" if family == "referrers" else "traffic_path"
+    rows, seen = [], set()
+    for position, item in enumerate(payload, 1):
+        count, uniques = _traffic_counts(item)
+        value = item.get(name)
+        if (not _string(value, 2048) or value in seen
+                or (family == "paths" and not _public_path(value, full_name))):
+            raise ValueError("Unadmitted navigation label")
+        seen.add(value)
+        fields = {key: value, "count": count, "uniques": uniques, "rank": position}
+        if family == "paths" and item.get("title") is not None:
+            if not _string(item["title"], 2048, empty=True):
+                raise ValueError("Unadmitted navigation title")
+            fields["traffic_title"] = item["title"]
+        rows.append(fields)
+    return rows
+
+
+@contextmanager
+def _fair_share(client: Any, remaining: int):
+    if not isinstance(client, GitHubClient) or remaining <= 1:
+        yield
+        return
+    deadline, limit = client.deadline, client.max_requests
+    instant = time.monotonic()
+    client.deadline = instant + max(0, deadline - instant) / remaining
+    client.max_requests = min(limit, client.request_count + max(1, (limit - client.request_count) // remaining))
+    try:
+        yield
+    finally:
+        client.deadline, client.max_requests = deadline, limit
 
 
 class NativeWork:
@@ -168,278 +344,568 @@ class NativeWork:
         self.temp.cleanup()
 
 
+class DailyCandidate:
+    """Mutable views of changed days, backed by the already accepted partitions."""
+
+    def __init__(self, root: pathlib.Path):
+        self.root = root
+        self.loaded: dict[str, dict[tuple, dict]] = {}
+        self.planning: dict[str, dict[tuple, dict]] = {}
+        self.changed: set[str] = set()
+
+    def rows(self, day: str) -> dict[tuple, dict]:
+        if day not in self.loaded:
+            self.loaded[day] = {daily.row_key(row): row for row in daily.read_day(self.root, day)}
+        return self.loaded[day]
+
+    def put(self, row: dict) -> None:
+        day = row["date_utc"]
+        rows = self.rows(day)
+        key = daily.row_key(row)
+        if rows.get(key) != row:
+            rows[key] = row
+            self.changed.add(day)
+
+    def control(self, day: str, repo_id: str, family: str, channel: str = "") -> dict | None:
+        key = daily.row_key(_control_row(day, repo_id, family, channel))
+        if family in ("history", "flow") and day in self.planning and day not in self.loaded:
+            return self.planning[day].get(key)
+        return self.rows(day).get(key)
+
+    def identity(self, day: str, repo_id: str) -> None:
+        row = daily.blank_row("repository", repo_id, day)
+        if daily.row_key(row) not in self.rows(day):
+            self.put(row)
+
+    def replace(self, day: str, repo_id: str, family: str, replacement: list[dict], channel: str = "") -> None:
+        self.identity(day, repo_id)
+        stored = self.rows(day)
+        updated = daily.replace_family(stored.values(), repo_id, family, replacement, history_kind=channel)
+        by_key = {daily.row_key(row): row for row in updated}
+        if by_key != stored:
+            self.loaded[day] = by_key
+            self.changed.add(day)
+
+    def target(self, day: str) -> dict | None:
+        return self.rows(day).get(daily.row_key(daily.blank_row("day", "", day)))
+
+
+def _control_row(day: str, repo_id: str, family: str, channel: str = "", **fields: Any) -> dict:
+    if family in TRAFFIC_FAMILIES:
+        fields["family"] = family
+    if channel:
+        fields["history_kind"] = channel
+    return daily.blank_row(FAMILY_CONTROL[family], repo_id, day, **fields)
+
+
+def _read_planning(candidate: DailyCandidate, published: list[str], first: str, last: str, *, normal: bool, scope_revision: str):
+    previous: dict[str, dict] = {}
+    found_cohort = False
+    known_days: dict[str, set[str]] = defaultdict(set)
+    for day in reversed(published):
+        if day > last or (not normal and day < first):
+            continue
+        if day in candidate.loaded:
+            rows = list(candidate.loaded[day].values())
+        else:
+            rows = daily.read_planning_rows(candidate.root, day)
+            candidate.planning[day] = {daily.row_key(row): row for row in rows if row["record_type"] in ("history", "flow_total")}
+        for row in rows:
+            if (row["record_type"] == "legacy_activity"
+                    or row["record_type"] == "history" and row["status"] == "complete" and row["commits"] != ""
+                    or row["record_type"] == "flow_total" and row["status"] in ("complete", "partial")):
+                known_days[row["repository_id"]].add(day)
+        if normal and not found_cohort and day < last and any(
+            row["record_type"] == "day" and row["status"] == "complete" and row["source_revision"] == scope_revision
+            for row in rows
+        ):
+            previous = {row["repository_id"]: row for row in rows
+                        if row["record_type"] == "repository" and row["present_on_scan"] == "true"}
+            found_cohort = True
+    return previous, known_days
+
+
+def _cohort_days(first: dt.date, last: dt.date) -> list[str]:
+    return [(first + dt.timedelta(days=step)).isoformat() for step in range((last - first).days + 1)]
+
+
+def _complete_profile(row: dict | None, revision: str) -> bool:
+    return bool(row and row["status"] == "complete" and row["currency"] == "current" and row["source_revision"] == revision)
+
+
+def _flow_progress(rows: list[dict]) -> dict[tuple, int]:
+    return {daily.row_key(row): int(row["measured"]) for row in rows
+            if row["record_type"] == "coverage" and row["measured"] != ""}
+
+
+
+def _explicit_profile_change(row: dict, git_profile: str, measure_text: bool, normal: bool) -> bool:
+    if normal:
+        return False
+    existing = row["metric_profile"]
+    if git_profile == "always" and not existing.startswith(materials.GIT_PROFILE):
+        return True
+    if git_profile == "never" and not existing.startswith(materials.API_PROFILE):
+        return True
+    return measure_text and "+utf8-difflib-v1" not in existing
+
+
+def _last_flow_attempt(rows: dict[tuple, dict], repoid: str, channel: str, prior: dict | None) -> str:
+    runids = {row["run_id"] for row in rows.values() if row["record_type"] == "collection_issue"
+              and row["repository_id"] == repoid and row["family"] == "flow" and row["history_kind"] == channel}
+    recorded = [rows.get(("collection_run", runid), {}).get("finished_at", "") for runid in runids]
+    return max([prior["observed_at"] if prior else "", *recorded])
+
+
 def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetime | None = None) -> int:
-    if mode not in ("collect", "backfill"): raise ValueError("Invalid collection mode")
+    if mode not in ("collect", "backfill"):
+        raise ValueError("Invalid collection mode")
     instant = instant or utc_now()
-    if instant.tzinfo is None: raise ValueError("Run time must be timezone aware")
-    started = iso_z(instant); target_date = latest_closed_utc_date(instant)
-    first_date = _get(args, "start", None); end_date = _get(args, "end", None) or target_date
-    if isinstance(first_date, str): first_date = dt.date.fromisoformat(first_date)
-    if isinstance(end_date, str): end_date = dt.date.fromisoformat(end_date)
-    if end_date > target_date or (first_date is not None and first_date > end_date): raise ValueError("Only ordered closed UTC dates may be collected")
-    maxdays = _get(args, "max_days", 30)
-    timeout = _get(args, "timeout_seconds", 1500)
-    if maxdays < 1 or timeout <= 0: raise ValueError("Invalid collection budget")
-    target = end_date.isoformat()
-    root = pathlib.Path(_get(args, "data_root", os.environ.get("OBSERVATORY_DATA_ROOT", "observations")))
-    state_value = _get(args, "state_root", None)
-    state_root = pathlib.Path(state_value) if state_value else None
-    if state_root is not None and state_root.resolve().is_relative_to(root.resolve()): raise ValueError("Protected state must be outside observations")
-    owner = _get(args, "owner", os.environ.get("OBSERVATORY_OWNER", "ForestTiger-GH"))
-    runid, publication = str(uuid.uuid4()), str(uuid.uuid4())
-    deadline = time.monotonic() + timeout
-    token = os.environ.get("OBSERVATORY_TOKEN", "")
-    client = client or GitHubClient(token, max_requests=_get(args, "max_requests", 4500), deadline=deadline)
-    classifier = load_rules(overrides_path=state_root / "classification-overrides.json" if state_root and (state_root / "classification-overrides.json").exists() else None)
-    source_rows = []; staged: dict[str, list[dict]] = {}; changed: set[str] = set(); errors = set()
-    state.journal_attempt(state_root, runid, {"mode": mode, "started_at": started, "status": "running", "publication_id": publication, "data_date_utc": target})
+    if instant.tzinfo is None:
+        raise ValueError("Run time requires timezone")
+    started = iso_z(instant)
+    latest = latest_closed_utc_date(instant)
+    normal = mode == "collect"
+    first_input, last_input = getattr(args, "start", None), getattr(args, "end", None)
+    if normal:
+        if first_input is not None or last_input is not None:
+            raise ValueError("Daily collection targets the latest closed date")
+        first_date = last_date = latest
+    else:
+        first_date, last_date = _date(first_input), _date(last_input)
+        if first_date > last_date or last_date > latest or (last_date - first_date).days >= MAX_BACKFILL_DAYS:
+            raise ValueError("Invalid closed UTC backfill range")
+    first, target = first_date.isoformat(), last_date.isoformat()
+    recovery_first = (latest - dt.timedelta(days=RECOVERY_DAYS - 1)).isoformat()
+    if normal:
+        traffic_first = recovery_first
+    else:
+        traffic_first = max(first, recovery_first)
+    maxdays = getattr(args, "max_days", 30)
+    requests = getattr(args, "max_requests", 4500)
+    timeout = getattr(args, "timeout_seconds", 1500)
+    git_profile = getattr(args, "git_profile", "auto")
+    if not (_bounded_int(maxdays, MAX_BACKFILL_DAYS) and _bounded_int(requests, 5000) and _bounded_int(timeout, 6300)
+            and git_profile in ("auto", "never", "always")):
+        raise ValueError("Invalid collection budget or Git profile")
+    root = pathlib.Path(args.data_root)
+    state_value = getattr(args, "state_root", None)
+    state_root = pathlib.Path(state_value).resolve() if state_value else None
+    if state_root is not None:
+        if state_root.is_relative_to(root.resolve()) or root.resolve().is_relative_to(state_root):
+            raise ValueError("Protected state must be separate from observations")
+        state_root.mkdir(parents=True, mode=0o700, exist_ok=True)
+        (state_root / "publication.json").unlink(missing_ok=True)
+    owner = getattr(args, "owner", "ForestTiger-GH")
+    if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner):
+        raise ValueError("Invalid source owner")
+    runid = _run_identity()
+    base_commit = capture_base() if state_root is not None else ""
+    clock_deadline = time.monotonic() + timeout
+    auth = os.environ.get("OBSERVATORY_TOKEN", "")
+    client = client or GitHubClient(auth, max_requests=requests, deadline=clock_deadline)
+    credential = str(getattr(client, "token", "") or auth)
+    if not credential:
+        raise ValueError("A source credential is required")
+    revision_key = os.environ.get("OBSERVATORY_REVISION_KEY") or credential
+    scope_revision = "scope-v1-" + _signature(credential, owner.casefold(), "authenticated-owner-all-visible")
+    overrides = state_root / "classification-overrides.json" if state_root else None
+    classifier = load_rules(overrides_path=overrides if overrides and overrides.exists() else None)
+    published = daily.list_days(root)
+    published_set = set(published)
+    observations = DailyCandidate(root)
+    observations.target(target)
+    errors: set[str] = set()
+    outside_automatic_recovery: set[str] = set()
 
-    def rows(day: str) -> list[dict]:
-        if day not in staged: staged[day] = daily.read_day(root, day)
-        return staged[day]
+    def observed_now() -> str:
+        return iso_z(max(instant, utc_now()))
 
-    def control(day: str, repoid: str) -> dict | None:
-        return next((r for r in rows(day) if r["record_type"] == "repository" and r["repository_id"] == repoid), None)
+    def note(day: str, repoid: str, family: str, code: str, channel: str = "") -> None:
+        if repoid:
+            observations.identity(day, repoid)
+        fields = {"run_id": runid, "family": family, "limitation_code": code}
+        if channel:
+            fields["history_kind"] = channel
+        observations.put(daily.blank_row("collection_issue", repoid, day, **fields))
 
-    def assemble(repo: dict, day: str) -> dict:
-        return {"date_utc": day, "run_id": runid, "observed_at": iso_z(utc_now()), "repository_name": repo.get("name", ""), "repository_full_name": repo.get("full_name", ""), "observation_basis": "mixed_families"}
+    def fail(day: str, repoid: str, family: str, code: str, *, channel: str = "") -> None:
+        errors.add(repoid)
+        prior = observations.control(day, repoid, family, channel)
+        if prior is None:
+            observations.replace(day, repoid, family, [_control_row(day, repoid, family, channel,
+                                 status="unavailable", limitation_code=code)], channel)
+        elif prior["status"] == "unavailable" and prior["limitation_code"] == code:
+            return
+        else:
+            note(day, repoid, family, code, channel)
 
-    def merge(repo: dict, day: str, family: str, fields: dict, detail: list[dict] | None = None, *, preserve: bool = False) -> None:
-        staged[day] = daily.merge_family(rows(day), repo["id"], family, {**assemble(repo, day), **fields}, detail or (), preserve_values=preserve)
-        changed.add(day)
+    def finish(outcome: int, repositories: list[dict] | None = None) -> int:
+        outcome_name = {0: "complete", 1: "degraded", 3: "source_unavailable"}[outcome]
+        finished = observed_now()
+        for day in sorted(observations.changed | {target}):
+            if observations.target(day) is None:
+                observations.put(daily.blank_row("day", "", day, status="not_observed", observation_basis="historical_recovery"))
+            fields = {"run_id": runid, "mode": mode, "attempt_role": "target" if day == target else "repair",
+                      "outcome": outcome_name, "started_at": started, "finished_at": finished}
+            if not normal:
+                fields.update(scope_start_utc=first, scope_end_utc=target)
+            if repositories is not None and day == target:
+                fields.update(repositories_seen=len(repositories), repositories_succeeded=len(repositories) - len(errors),
+                              repositories_with_errors=len(errors))
+            attempt = daily.blank_row("collection_run", "", day, **fields)
+            if daily.row_key(attempt) not in observations.rows(day):
+                observations.put(attempt)
+        changed = sorted(observations.changed)
+        for day in changed:
+            daily.validate_day(observations.rows(day).values(), day)
+        for day in changed:
+            daily.write_day(root, day, observations.rows(day).values())
+        if state_root is not None:
+            write_manifest(root, state_root, publication_id=runid, run_id=runid, mode=mode,
+                           outcome=outcome, changed_days=changed, base_commit=base_commit,
+                           start_date=first, end_date=target)
+        print(f"collection outcome={outcome_name} target={target} changed_days={len(changed)} "
+              f"requests={getattr(client, 'request_count', 0)} older_event_dates_outside_recovery={len(outside_automatic_recovery)}")
+        return outcome
 
-    def log(repo: dict, day: str, family: str, status: str, code: str = "", **extra: Any) -> None:
-        source_rows.append({"run_id": runid, "mode": mode, "date_utc": day, "repository_id": repo["id"], "repository_name": repo.get("name", ""), "family": family, "status": status, "started_at": started, "finished_at": iso_z(utc_now()), "publication_id": publication, "limitation_code": code, **extra})
+    existing_attempt = next((row for row in observations.rows(target).values()
+                             if row["record_type"] == "collection_run" and row["run_id"] == runid), None)
+    if existing_attempt is not None:
+        if existing_attempt["mode"] != mode or not normal and (
+            existing_attempt["scope_start_utc"] != first or existing_attempt["scope_end_utc"] != target
+        ):
+            raise ValueError("Attempt identity already binds a different scope")
+        outcome = {"complete": 0, "degraded": 1, "source_unavailable": 3}.get(existing_attempt["outcome"])
+        if outcome is None:
+            raise ValueError("Attempt identity already binds a legacy outcome")
+        return finish(outcome)
 
-    def fail(repo: dict, day: str, family: str, exc: Exception, *, required: bool = True) -> None:
-        code = _safe_code(exc)
-        log(repo, day, family, "unavailable", code)
-        prior = control(day, repo["id"])
-        if prior is None or not prior.get(family + "_status"):
-            merge(repo, day, family, _provenance(family, runid, started, iso_z(utc_now()), status="unavailable"))
-        if required: errors.add(repo["id"])
-
-    prior_registry = _read_registry(root)
     try:
         repos = list_owned_repositories(client, owner)
-    except Exception as exc:
-        ended = iso_z(utc_now())
-        daily.write_service(root, "runs", [{"run_id": runid, "mode": mode, "date_utc": target, "started_at": started, "finished_at": ended, "outcome": "failed", "status": "failed", "publication_id": publication, "request_count": getattr(client, "request_count", 0), "limitation_code": _safe_code(exc), "stateless": state_root is None}])
-        state.journal_attempt(state_root, runid, {"mode": mode, "started_at": started, "finished_at": ended, "status": "failed", "publication_id": publication, "data_date_utc": target, "limitation_code": _safe_code(exc)})
-        return 2
-    discovery_stamp = iso_z(utc_now())
-    registry = _registry_update(prior_registry, repos, discovery_stamp)
-    known_days: dict[str, set[str]] = {}
-    for path in sorted((root / "daily").glob("*/*.csv")):
-        for row in daily.read_day(root, path.stem):
-            if row["record_type"] == "repository": known_days.setdefault(row["repository_id"], set()).add(path.stem)
-    present = {repo["id"] for repo in repos}
-    for repoid, old in registry.items():
-        if repoid in present: continue
-        repo = {"id": repoid, "name": old["name"], "full_name": old["full_name"]}
-        merge(repo, target, "discovery", {**_provenance("discovery", runid, discovery_stamp, discovery_stamp), "present_on_scan": False})
-        log(repo, target, "discovery", "complete", "absent_from_accessible_scan")
+    except (GitHubAPIError, ValueError) as exc:
+        reason = _source_limit(exc)
+        prior = observations.target(target)
+        if prior is None or prior["status"] != "complete":
+            stamp = observed_now()
+            observations.put(daily.blank_row("day", "", target, limitation_code=reason,
+                             **_provenance(started, stamp, "credential_visible_scan", "github-rest-discovery-v2", "unavailable")))
+        note(target, "", "discovery", reason)
+        return finish(3)
 
-    native = NativeWork(str(getattr(client, "token", "") or token), deadline)
-    try:
+    previous, known_days = _read_planning(observations, published, first, target, normal=normal, scope_revision=scope_revision)
+    discovery_stamp = observed_now()
+    prior = observations.target(target)
+    if normal and (prior is None or prior["status"] != "complete"):
+        provenance = _provenance(started, discovery_stamp, "credential_visible_scan", "github-rest-discovery-v2")
+        observations.put(daily.blank_row("day", "", target, repositories_seen=len(repos), source_revision=scope_revision, **provenance))
+        present = {repo["id"] for repo in repos}
         for repo in repos:
+            fields = {"repository_name": repo["name"], "repository_full_name": repo["full_name"],
+                      "visibility": repo["visibility"], "present_on_scan": True}
+            for field in ("archived", "fork"):
+                if type(repo.get(field)) is bool:
+                    fields[field] = repo[field]
+            observations.put(daily.blank_row("repository", repo["id"], target, **fields, **provenance))
+        for repoid in previous:
+            if repoid not in present:
+                observations.put(daily.blank_row("repository", repoid, target, present_on_scan=False,
+                                 limitation_code="absent_from_accessible_scan", **provenance))
+
+    if normal:
+        for index, repo in enumerate(repos):
             repoid = repo["id"]
-            tree_cache: dict[Any, Any] = {}
-            merge(repo, target, "discovery", {**_provenance("discovery", runid, discovery_stamp, discovery_stamp), "present_on_scan": True})
-            log(repo, target, "discovery", "complete")
+            prior = observations.control(target, repoid, "metadata")
+            if prior and prior["status"] == "complete":
+                continue
             try:
-                checkpoint = state.load_checkpoint(state_root, repoid)
-            except (OSError, ValueError):
-                checkpoint = None
-                log(repo, target, "history", "partial", "checkpoint_unavailable")
-            pending = _expand(checkpoint.get("pending_ranges", [])) if checkpoint else set()
-            head = None; new_nodes = []; grouped = {}; revision = str(uuid.uuid4()); dirty: set[str] = set()
-            try:
-                head = history.resolve_head(client, repo)
-                if checkpoint and checkpoint.get("planning_head_oid") == head.head_oid:
-                    revision = checkpoint.get("source_revision") or revision
-                new_nodes = history.list_commits(client, repo, head.head_oid)
-                old_nodes = None
-                if checkpoint:
-                    old_oid = checkpoint.get("planning_head_oid")
-                    if old_oid == head.head_oid: old_nodes = new_nodes
-                    elif old_oid:
-                        try: old_nodes = history.list_commits(client, repo, old_oid)
-                        except Exception: old_nodes = None
-                    elif head.is_empty: old_nodes = []
-                method_changed = bool(checkpoint and (checkpoint.get("classifier_fingerprint") != classifier.fingerprint or checkpoint.get("schema_version") != daily.SCHEMA_VERSION or checkpoint.get("metric_profile") not in (materials.API_PROFILE, materials.GIT_PROFILE)))
-                dirty = history.plan_dirty_days(new_nodes, old_nodes, existing_days=known_days.get(repoid, ()), previous_cutoff=checkpoint.get("planned_cutoff_utc") if checkpoint else None, cutoff_date=end_date, pending_days=pending, method_changed=method_changed)
-                grouped = history.group_commits(new_nodes, end_date)
-                # A keyed aggregate-day token proves reusable membership without a durable
-                # commit ledger. The existing credential is the key; rotation causes replay.
-                credential = str(getattr(client, "token", "") or token)
-                day_revisions = {}
-                for day in sorted(dirty):
-                    members = sorted((n["oid"], n.get("parent_count", 0), tuple(n.get("parents", ()))) for n in grouped.get(day, []))
-                    definition = [repoid, day, members, daily.SCHEMA_VERSION, classifier.fingerprint, materials.API_PROFILE, materials.GIT_PROFILE, _get(args, "git_profile", "auto"), bool(_get(args, "measure_text", False)), bool(_get(args, "inspect_lfs", False)), bool(_get(args, "inspect_content_kind", False))]
-                    digest = hmac.new(credential.encode(), json.dumps(definition, separators=(",", ":")).encode(), hashlib.sha256).hexdigest() if credential else str(uuid.uuid4())
-                    day_revisions[day] = "day-v1-" + digest
-                reusable = set()
-                for day in sorted(dirty):
-                    prior = control(day, repoid)
-                    if prior and prior.get("flow_status") == "complete" and prior.get("flow_source_revision") == day_revisions[day] and prior.get("flow_classifier_fingerprint") == classifier.fingerprint:
-                        reusable.add(day)
-                        if prior.get("flow_currency") != "current":
-                            merge(repo, day, "flow", {"flow_currency": "current", "flow_attempted_run_id": runid, "flow_attempted_source_revision": day_revisions[day], "flow_attempted_at": iso_z(utc_now()), "flow_attempted_status": "complete"}, preserve=True)
-                dirty.difference_update(reusable)
-                # Invalidations cover all changed old dates, even outside a repair request.
-                for day in sorted(dirty):
-                    prior = control(day, repoid)
-                    if prior and (prior.get("flow_status") or prior.get("file_change_occurrences") != ""):
-                        merge(repo, day, "flow", {"flow_currency": "stale", "flow_attempted_run_id": runid, "flow_attempted_source_revision": day_revisions[day], "flow_attempted_metric_profile": materials.API_PROFILE, "flow_attempted_classifier_fingerprint": classifier.fingerprint, "flow_attempted_at": iso_z(utc_now()), "flow_attempted_status": "not_observed"}, preserve=True)
-                requested = {d for d in dirty if (first_date is None or d >= first_date.isoformat()) and d <= target}
-                selected = ([target] if target in requested else []) + sorted(requested - {target})
-                selected = selected[:maxdays]
-                unprocessed = set(dirty)
-                for day in selected:
-                    prior = control(day, repoid)
-                    history_prior = prior.copy() if prior else None
-                    hf = history.history_fields(grouped.get(day, []))
-                    hf.update(_provenance("history", runid, head.observed_from or started, iso_z(utc_now()), revision=revision, profile="canonical-all-reachable-v1", basis="commit_time"))
-                    # Commits coverage belongs to file processing; history owns the three counts.
-                    hf.pop("commits_expected"); hf.pop("commits_processed")
-                    merge(repo, day, "history", hf)
-                    ctx = {"date_utc": day, "run_id": runid, "source_revision": day_revisions[day], "classifier": classifier, "head_oid": head.head_oid, "history_complete": True, "tree_cache": tree_cache, "measure_text": bool(_get(args, "measure_text", False)), "inspect_lfs": bool(_get(args, "inspect_lfs", False)), "inspect_content_kind": bool(_get(args, "inspect_content_kind", False)), "git_profile": _get(args, "git_profile", "auto"), "native_factory": native, "native_env": native.env, "deadline": deadline, "max_native_seconds": min(120, max(0.1, deadline - time.monotonic()))}
-                    try:
-                        fields, detail = materials.collect_flow(client, repo, grouped.get(day, []), ctx)
-                        for field in daily.HISTORY_FIELDS: fields.pop(field, None)
-                        fields.update(activity_condition="activity" if grouped.get(day) else "no_activity")
-                        complete = fields.get("flow_status") == "complete"
-                        old_complete = history_prior and history_prior.get("flow_status") == "complete"
-                        same_basis = old_complete and history_prior.get("flow_source_revision") == day_revisions[day] and history_prior.get("flow_metric_profile") == fields.get("flow_metric_profile") and history_prior.get("flow_classifier_fingerprint") == classifier.fingerprint
-                        if old_complete and not complete:
-                            attempted = {"flow_currency": "current" if same_basis else "stale", "flow_attempted_run_id": runid, "flow_attempted_source_revision": day_revisions[day], "flow_attempted_metric_profile": fields.get("flow_metric_profile", materials.API_PROFILE), "flow_attempted_classifier_fingerprint": classifier.fingerprint, "flow_attempted_at": iso_z(utc_now()), "flow_attempted_status": "partial"}
-                            merge(repo, day, "flow", attempted, preserve=True)
-                        else:
-                            merge(repo, day, "flow", fields, detail)
-                        if complete or same_basis:
-                            unprocessed.discard(day)
-                        else: errors.add(repoid)
-                        log(repo, day, "flow", fields.get("flow_status", "partial"), fields.get("limitation_code", ""), source_revision=day_revisions[day], metric_profile=fields.get("flow_metric_profile", ""), classifier_fingerprint=classifier.fingerprint, expected=len(grouped.get(day, [])), processed=fields.get("commits_processed", ""))
-                    except Exception as exc:
-                        fail(repo, day, "flow", exc)
-                        merge(repo, day, "flow", {"flow_currency": "stale" if history_prior else "unknown", "flow_attempted_run_id": runid, "flow_attempted_source_revision": day_revisions[day], "flow_attempted_at": iso_z(utc_now()), "flow_attempted_status": "unavailable"}, preserve=True)
-                if requested - set(selected): errors.add(repoid)
-                # Dates outside repository lifetime are not confirmed historical zero activity.
-                created = str(repo.get("created_at", ""))[:10]
-                if created:
-                    for day in selected:
-                        if day < created and not grouped.get(day):
-                            merge(repo, day, "flow", {"activity_condition": "outside_lifetime", "flow_status": "not_applicable", "flow_currency": "current"})
-                            unprocessed.discard(day)
-                complete_through = end_date.isoformat()
-                if unprocessed: complete_through = (dt.date.fromisoformat(min(unprocessed)) - dt.timedelta(days=1)).isoformat()
-                state.stage_checkpoint(state_root, repoid, {"planning_head_oid": head.head_oid, "source_revision": revision, "planned_cutoff_utc": end_date.isoformat(), "flow_complete_through_utc": complete_through, "metric_profile": materials.API_PROFILE, "classifier_version": classifier.version, "classifier_fingerprint": classifier.fingerprint, "schema_version": daily.SCHEMA_VERSION, "pending_ranges": _ranges(unprocessed), "last_success_at": iso_z(utc_now())}, publication)
-            except Exception as exc:
-                fail(repo, target, "history", exc)
-                for day in known_days.get(repoid, set()) | {target}:
-                    merge(repo, day, "flow", {"flow_currency": "unknown", "flow_attempted_run_id": runid, "flow_attempted_at": iso_z(utc_now()), "flow_attempted_status": "unavailable"}, preserve=True)
-            if mode == "collect":
-                try:
+                with _fair_share(client, len(repos) - index):
                     response = client.get(f"/repos/{repo['full_name']}")
-                    detail = response.data
-                    if not isinstance(detail, dict) or str(detail.get("id")) != repoid: raise ValueError("Invalid metadata source identity")
-                    first, last = _times(response, iso_z(utc_now()))
-                    mf = {name: detail.get(name) for name in ("description", "visibility", "created_at", "updated_at", "pushed_at")}
-                    for numeric in ("size", "stargazers_count", "forks_count", "subscribers_count"):
-                        value = detail.get(numeric)
-                        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
-                            raise ValueError("Invalid metadata count")
-                    mf.update(description=detail.get("description") or "", visibility=detail.get("visibility") or repo["visibility"], archived=detail.get("archived") if isinstance(detail.get("archived"), bool) else None, fork=detail.get("fork") if isinstance(detail.get("fork"), bool) else None, github_repository_size_kb=detail.get("size"), stars=detail.get("stargazers_count"), forks=detail.get("forks_count"), subscribers=detail.get("subscribers_count"))
-                    mf.update(_provenance("metadata", runid, first, last))
-                    repo["visibility"] = mf["visibility"]
-                    merge(repo, target, "metadata", mf); log(repo, target, "metadata", "complete")
-                except Exception as exc: fail(repo, target, "metadata", exc)
-                if head is not None:
-                    try:
-                        sf, sr = materials.collect_stock(client, repo, head.head_oid, {"date_utc": target, "run_id": runid, "source_revision": revision, "classifier": classifier, "head_oid": head.head_oid, "deadline": deadline, "tree_cache": tree_cache, "measure_text": bool(_get(args, "measure_text", False)), "inspect_lfs": bool(_get(args, "inspect_lfs", False)), "inspect_content_kind": bool(_get(args, "inspect_content_kind", False))})
-                        sf["canonical_commits_observed"] = head.total_commits
-                        prior = control(target, repoid)
-                        if prior and prior.get("stock_status") == "complete" and sf.get("stock_status") != "complete":
-                            errors.add(repoid)
-                        else: merge(repo, target, "stock", sf, sr)
-                        if sf.get("stock_status") != "complete": errors.add(repoid)
-                        log(repo, target, "stock", sf.get("stock_status", "partial"), sf.get("limitation_code", ""))
-                    except Exception as exc: fail(repo, target, "stock", exc)
-                else: fail(repo, target, "stock", GitHubAPIError(None, "graphql_unavailable"))
-                try:
-                    response = client.get(f"/repos/{repo['full_name']}/languages")
-                    if not isinstance(response.data, dict) or any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in response.data.values()): raise ValueError("Invalid language source")
-                    first, last = _times(response, iso_z(utc_now()))
-                    prov = _provenance("github_languages", runid, first, last)
-                    langrows = [daily.blank_row("github_language", repoid, target, repository_name=repo["name"], repository_full_name=repo["full_name"], run_id=runid, source_revision=prov["github_languages_source_revision"], metric_profile="github-linguist-source-v1", observed_from=first, observed_to=last, observed_at=last, observation_basis="observed_after_close", language=language, github_language_bytes=count, metric_status="complete") for language, count in sorted(response.data.items())]
-                    merge(repo, target, "github_languages", prov, langrows); log(repo, target, "github_languages", "complete")
-                except Exception as exc: fail(repo, target, "github_languages", exc, required=False)
-            # Daily audience endpoints refresh independently, including older returned buckets.
+                fields, status = _metadata(response.data, repo)
+                repo["visibility"] = fields["visibility"]
+                start, end = _times(response, observed_now())
+                fields.update(_provenance(start, end, "observed_after_close", "github-rest-repository-v2", status))
+                if status != "complete":
+                    fields["limitation_code"] = "metadata_fields_missing"
+                    errors.add(repoid)
+                observations.replace(target, repoid, "metadata", [_control_row(target, repoid, "metadata", **fields)])
+            except (GitHubAPIError, ValueError) as exc:
+                fail(target, repoid, "metadata", _source_limit(exc))
+
+    if traffic_first <= target:
+        for index, repo in enumerate(repos):
+            repoid = repo["id"]
             for family in ("views", "clones"):
                 try:
-                    response = client.get(f"/repos/{repo['full_name']}/traffic/{family}", {"per": "day"})
-                    payload = response.data
-                    if not isinstance(payload, dict) or not isinstance(payload.get(family), list): raise ValueError("Invalid daily traffic source")
-                    first, last = _times(response, iso_z(utc_now())); got = set()
-                    for bucket in payload[family]:
-                        if not isinstance(bucket, dict): raise ValueError("Invalid traffic bucket")
-                        source_instant = dt.datetime.fromisoformat(bucket["timestamp"].replace("Z", "+00:00"))
-                        if source_instant.tzinfo is None:
-                            raise ValueError("Traffic timestamp requires timezone")
-                        day = source_instant.astimezone(UTC).date().isoformat()
-                        if day > target_date.isoformat() or (mode == "backfill" and ((first_date and day < first_date.isoformat()) or day > target)): continue
-                        if day in got or any(not isinstance(bucket.get(key), int) or isinstance(bucket.get(key), bool) or bucket[key] < 0 for key in ("count", "uniques")): raise ValueError("Invalid traffic counts")
-                        got.add(day)
-                        merge(repo, day, family, {**_provenance(family, runid, first, last, basis="source_daily_bucket"), family + "_count": bucket["count"], family + "_uniques": bucket["uniques"]})
-                        log(repo, day, family, "complete")
-                    if target not in got:
-                        prior = control(target, repoid)
-                        if not prior or not prior.get(family + "_status"):
-                            merge(repo, target, family, _provenance(family, runid, first, last, status="not_observed", basis="source_daily_bucket"))
-                        log(repo, target, family, "not_observed", "source_bucket_absent")
-                except Exception as exc: fail(repo, target, family, exc, required=False)
-            if mode == "collect":
-                for family, endpoint, typ, key in (("referrers", "referrers", "traffic_referrer", "referrer"), ("paths", "paths", "traffic_path", "path")):
-                    if repo["visibility"] != "public":
-                        merge(repo, target, family, _provenance(family, runid, started, iso_z(utc_now()), status="not_applicable", basis="public_only_policy"))
-                        log(repo, target, family, "not_applicable", "private_navigation_suppressed")
+                    with _fair_share(client, len(repos) - index):
+                        response = client.get(f"/repos/{repo['full_name']}/traffic/{family}", {"per": "day"})
+                    buckets = _traffic_buckets(response.data, family)
+                    start, end = _times(response, observed_now())
+                    provenance = _provenance(start, end, "github_traffic_utc_bucket", "github-traffic-daily-v2")
+                    for day, (count, uniques) in sorted(buckets.items()):
+                        if not traffic_first <= day <= target:
+                            continue
+                        prior = observations.control(day, repoid, family)
+                        if (prior and prior["status"] == "complete" and prior["observed_at"]
+                                and dt.datetime.fromisoformat(prior["observed_at"]) >= dt.datetime.fromisoformat(end)):
+                            continue
+                        row = _control_row(day, repoid, family, count=count, uniques=uniques, **provenance)
+                        observations.replace(day, repoid, family, [row])
+                    if target not in buckets and observations.control(target, repoid, family) is None:
+                        missed = {**provenance, "status": "not_observed", "limitation_code": "source_bucket_absent"}
+                        observations.replace(target, repoid, family, [_control_row(target, repoid, family, **missed)])
+                except (GitHubAPIError, ValueError) as exc:
+                    fail(target, repoid, family, _source_limit(exc))
+
+    heads = {}
+    for index, repo in enumerate(repos):
+        repoid = repo["id"]
+        try:
+            with _fair_share(client, len(repos) - index):
+                heads[repoid] = history.resolve_head(client, repo)
+        except (GitHubAPIError, ValueError) as exc:
+            reason = _source_limit(exc)
+            fail(target, repoid, "history", reason)
+            if normal:
+                prior = observations.control(target, repoid, "stock")
+                if prior is None or prior["status"] != "complete":
+                    fail(target, repoid, "stock", reason)
+
+    measure_text = bool(getattr(args, "measure_text", False))
+    inspect_lfs = bool(getattr(args, "inspect_lfs", False))
+    inspect_content_kind = bool(getattr(args, "inspect_content_kind", False))
+    contexts = {repo["id"]: {"tree_cache": {}, "classifier": classifier, "run_id": runid, "deadline": clock_deadline,
+                             "measure_text": measure_text, "inspect_lfs": inspect_lfs, "inspect_content_kind": inspect_content_kind,
+                             "git_profile": git_profile} for repo in repos}
+
+    if normal:
+        for index, repo in enumerate(repos):
+            repoid = repo["id"]
+            prior = observations.control(target, repoid, "languages")
+            if not prior or prior["status"] != "complete":
+                try:
+                    with _fair_share(client, len(repos) - index):
+                        response = client.get(f"/repos/{repo['full_name']}/languages")
+                    if not isinstance(response.data, dict) or any(
+                        not _string(language, 100) or not _uint(size) for language, size in response.data.items()
+                    ):
+                        raise ValueError("Malformed languages response")
+                    start, end = _times(response, observed_now())
+                    provenance = _provenance(start, end, "observed_after_close", "github-linguist-source-v2")
+                    rows = [_control_row(target, repoid, "languages", returned_count=len(response.data), **provenance)]
+                    rows.extend(daily.blank_row("github_language", repoid, target, language=language, github_language_bytes=size)
+                                for language, size in response.data.items())
+                    observations.replace(target, repoid, "languages", rows)
+                except (GitHubAPIError, ValueError) as exc:
+                    fail(target, repoid, "languages", _source_limit(exc))
+            rolling_candidates = {}
+            for family in ("referrers", "paths"):
+                prior = observations.control(target, repoid, family)
+                if prior and prior["status"] == "complete":
+                    continue
+                if repo["visibility"] != "public":
+                    row = _control_row(target, repoid, family, status="not_applicable", limitation_code="private_navigation_suppressed",
+                                       visibility=repo["visibility"], observation_basis="public_only_policy")
+                    observations.replace(target, repoid, family, [row])
+                    continue
+                try:
+                    with _fair_share(client, len(repos) - index):
+                        response = client.get(f"/repos/{repo['full_name']}/traffic/popular/{family}")
+                    items = _top_items(response.data, family, repo["full_name"])
+                    start, end = _times(response, observed_now())
+                except (GitHubAPIError, ValueError) as exc:
+                    fail(target, repoid, family, _source_limit(exc))
+                    continue
+                provenance = _provenance(start, end, "github_rolling_top", "github-traffic-rolling-v2")
+                rows = [_control_row(target, repoid, family, visibility="public", returned_count=len(items), top_n_limit=10,
+                                     repository_name=repo["name"], repository_full_name=repo["full_name"],
+                                     window_basis="source_rolling_window", **provenance)]
+                detail_type = "traffic_referrer" if family == "referrers" else "traffic_path"
+                rows.extend(daily.blank_row(detail_type, repoid, target, **item) for item in items)
+                rolling_candidates[family] = rows
+            if rolling_candidates:
+                try:
+                    with _fair_share(client, len(repos) - index):
+                        verification = client.get(f"/repos/{repo['full_name']}")
+                    _verify_repository_identity(verification.data, repo)
+                except (GitHubAPIError, ValueError):
+                    for family in rolling_candidates:
+                        fail(target, repoid, family, "public_visibility_unverified")
+                else:
+                    for family, rows in rolling_candidates.items():
+                        if verification.data.get("visibility") == "public":
+                            observations.replace(target, repoid, family, rows)
+                        else:
+                            fail(target, repoid, family, "public_visibility_unverified")
+
+        for index, repo in enumerate(repos):
+            repoid = repo["id"]
+            head = heads.get(repoid)
+            prior = observations.control(target, repoid, "stock")
+            if head is None or (prior and prior["status"] == "complete"):
+                continue
+            context = {**contexts[repoid], "date_utc": target, "head_oid": head.head_oid,
+                       "head_tree_oid": head.tree_oid, "head_observed_from": head.observed_from}
+            try:
+                with _fair_share(client, len(repos) - index):
+                    fields, details = materials.collect_stock(client, repo, head.head_oid, context)
+            except GitHubAPIError as exc:
+                fail(target, repoid, "stock", _source_limit(exc))
+                continue
+            fields["canonical_commits_observed"] = head.total_commits
+            if fields.get("stock_status") != "complete" or (measure_text and fields.get("stock_text_status") == "partial") or (inspect_lfs and fields.get("lfs_status") == "partial"):
+                fields["stock_status"] = "partial"
+                errors.add(repoid)
+            rows = daily.material_rows(target, repoid, "stock", fields, details)
+            rows.append(daily.blank_row("coverage", repoid, target, family="stock", coverage_kind="stock_head_commits",
+                                        status="complete", expected=head.total_commits, measured=head.total_commits, unknown=0))
+            observations.replace(target, repoid, "stock", rows)
+
+    grouped_by_repo = {}
+    deferred = []
+    for index, repo in enumerate(repos):
+        repoid = repo["id"]
+        head = heads.get(repoid)
+        if head is None:
+            continue
+        try:
+            with _fair_share(client, len(repos) - index + 1):
+                nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
+        except GitHubAPIError as exc:
+            if exc.code in ("deadline_exhausted", "budget_exhausted"):
+                deferred.append(repo)
+            else:
+                fail(target, repoid, "history", exc.code)
+        else:
+            grouped_by_repo[repoid] = (history.group_commits(nodes, last_date), observed_now())
+    for index, repo in enumerate(deferred):
+        repoid, head = repo["id"], heads[repo["id"]]
+        try:
+            with _fair_share(client, len(deferred) - index + 1):
+                nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
+        except GitHubAPIError as exc:
+            fail(target, repoid, "history", exc.code)
+        else:
+            grouped_by_repo[repoid] = (history.group_commits(nodes, last_date), observed_now())
+
+    flow_jobs = []
+    for repo in repos:
+        repoid = repo["id"]
+        if repoid not in grouped_by_repo:
+            continue
+        head = heads[repoid]
+        grouped, census_end = grouped_by_repo[repoid]
+        created = _stamp(repo["created_at"])[:10] if repo.get("created_at") else ""
+        if normal:
+            recent = set(_cohort_days(_date(recovery_first), last_date))
+            dates = known_days[repoid] | recent | (grouped.keys() & published_set)
+            outside_automatic_recovery.update(grouped.keys() - dates)
+        else:
+            dates = set(_cohort_days(first_date, last_date))
+        provenance = _provenance(head.observed_from or started, census_end, "canonical_committer_day", HISTORY_PROFILE)
+        for day in sorted(day for day in dates if day <= target):
+            nodes = grouped.get(day, [])
+            if not nodes and day not in known_days[repoid] and (not created or day < created):
+                if normal and day == target:
+                    status = "not_applicable" if created else "not_observed"
+                    reason = "outside_repository_lifetime" if created else "repository_lifetime_unknown"
+                    if observations.control(day, repoid, "history") is None:
+                        observations.replace(day, repoid, "history", [_control_row(day, repoid, "history", status=status, limitation_code=reason)])
+                continue
+            revision = _revision(revision_key, repoid, day, "all", nodes)
+            previous_history = observations.control(day, repoid, "history")
+            if not _complete_profile(previous_history, revision):
+                counts = history.history_fields(nodes)
+                fields = {name: counts[name] for name in ("commits", "non_merge_commits", "merge_commits")}
+                observations.replace(day, repoid, "history", [_control_row(day, repoid, "history", currency="current",
+                                     source_revision=revision, **fields, **provenance)])
+            for channel in CHANNELS:
+                channel_nodes = [node for node in nodes if (node["parent_count"] > 1) == (channel == "merge_first_parent")]
+                channel_revision = _revision(revision_key, repoid, day, channel, channel_nodes)
+                prior = observations.control(day, repoid, "flow", channel)
+                if _complete_profile(prior, channel_revision):
+                    if prior["basis_revision"] != revision:
+                        observations.put({**prior, "basis_revision": revision})
+                    if not _explicit_profile_change(prior, git_profile, measure_text, normal):
                         continue
-                    try:
-                        response = client.get(f"/repos/{repo['full_name']}/traffic/popular/{endpoint}")
-                        if not isinstance(response.data, list): raise ValueError("Invalid rolling traffic source")
-                        first, last = _times(response, iso_z(utc_now())); token_revision = str(uuid.uuid4())
-                        rr = []; keys = set()
-                        for item in response.data:
-                            if not isinstance(item, dict) or not isinstance(item.get(key), str) or not item[key] or item[key] in keys: raise ValueError("Invalid rolling key")
-                            keys.add(item[key])
-                            if any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool) or item[field] < 0 for field in ("count", "uniques")): raise ValueError("Invalid rolling counts")
-                            values = {"traffic_" + key: item[key], "traffic_count": item["count"], "traffic_uniques": item["uniques"], "traffic_window_basis": "source_rolling_window", "traffic_top_n_limit": 10, "traffic_returned_count": len(response.data)}
-                            if key == "path": values["traffic_title"] = item.get("title") or ""
-                            rr.append(daily.blank_row(typ, repoid, target, repository_name=repo["name"], repository_full_name=repo["full_name"], run_id=runid, source_revision=token_revision, metric_profile="github-traffic-rolling-v1", observed_from=first, observed_to=last, observed_at=last, observation_basis="rolling_snapshot", metric_status="complete", **values))
-                        pf = _provenance(family, runid, first, last, revision=token_revision, profile="github-traffic-rolling-v1", basis="rolling_snapshot")
-                        pf.update({family + "_window_basis": "source_rolling_window", family + "_top_n_limit": 10, family + "_returned_count": len(rr)})
-                        merge(repo, target, family, pf, rr); log(repo, target, family, "complete")
-                    except Exception as exc: fail(repo, target, family, exc, required=False)
-        for day in sorted(changed): daily.validate_day(staged[day], day)
-        # All candidate partitions are validated before any canonical replacement.
-        for day in sorted(changed): daily.write_day(root, day, staged[day])
-        daily._atomic_csv(root / "repositories.csv", REGISTRY_FIELDS, [registry[key] for key in sorted(registry, key=int)])
-        outcome = 1 if errors else 0
-        ended = iso_z(utc_now())
-        daily.write_service(root, "sources", source_rows)
-        daily.write_service(root, "runs", [{"run_id": runid, "mode": mode, "date_utc": target, "started_at": started, "finished_at": ended, "status": "degraded" if outcome else "complete", "outcome": "degraded" if outcome else "complete", "publication_id": publication, "repositories_seen": len(repos), "repositories_succeeded": len(repos) - len(errors), "repositories_degraded": len(errors), "request_count": getattr(client, "request_count", 0), "stateless": state_root is None}])
-        state.journal_attempt(state_root, runid, {"mode": mode, "started_at": started, "finished_at": ended, "status": "degraded" if outcome else "complete", "publication_id": publication, "data_date_utc": target})
-        if state_root:
-            state._atomic_json(state_root / "publication.json", {"publication_id": publication, "run_id": runid, "outcome": outcome})
-        return outcome
+                pending_state = prior is None or (prior["source_revision"] != channel_revision and (
+                    _revision_comparable(prior["source_revision"], channel_revision) or prior["status"] in ("not_observed", "unavailable")
+                ))
+                if not channel_nodes:
+                    priority = 0
+                else:
+                    priority = 1 if day == target else 2 if day >= recovery_first else 3
+                if pending_state and channel_nodes:
+                    pending = _control_row(day, repoid, "flow", channel, status="not_observed", currency="current",
+                                           source_revision=channel_revision, basis_revision=revision, limitation_code="pending_replay",
+                                           observation_basis="canonical_committer_day")
+                    observations.replace(day, repoid, "flow", [pending], channel)
+                elif prior and prior["source_revision"] == channel_revision and prior["currency"] == "current" and prior["basis_revision"] != revision:
+                    observations.put({**prior, "basis_revision": revision})
+                elif prior and prior["source_revision"] != channel_revision and not pending_state and prior["currency"] == "current":
+                    # Key rollover does not establish a graph change. Keep the old facts with their original method.
+                    stored = daily.family_rows(observations.rows(day).values(), repoid, "flow", history_kind=channel)
+                    observations.replace(day, repoid, "flow", [{**row, "currency": "unknown"} if row["record_type"] == "flow_total" else row
+                                         for row in stored], channel)
+                last_attempt = _last_flow_attempt(observations.rows(day), repoid, channel, prior)
+                flow_jobs.append((priority, last_attempt, day, int(repoid), channel, repo, channel_nodes, channel_revision))
+
+    budgets: dict[str, set[str]] = defaultdict(set)
+    native = NativeWork(credential, clock_deadline)
+    try:
+        ordered_jobs = sorted(flow_jobs, key=lambda job: job[:5])
+        runnable_remaining: dict[int, int] = defaultdict(int)
+        for job in ordered_jobs:
+            runnable_remaining[job[0]] += bool(job[6])
+        for priority, _, day, _, channel, repo, nodes, revision in ordered_jobs:
+            repoid = repo["id"]
+            remaining = runnable_remaining[priority]
+            if nodes:
+                runnable_remaining[priority] -= 1
+            if nodes and ((day not in budgets[repoid] and len(budgets[repoid]) >= maxdays) or time.monotonic() >= clock_deadline):
+                errors.add(repoid)
+                continue
+            if nodes:
+                budgets[repoid].add(day)
+            head = heads[repoid]
+            context = {**contexts[repoid], "date_utc": day, "head_oid": head.head_oid, "head_tree_oid": head.tree_oid,
+                       "history_kind": channel, "source_revision": revision, "history_complete": True,
+                       "native_factory": native, "native_env": native.env}
+            try:
+                with _fair_share(client, max(1, remaining) if priority == 1 else 1):
+                    if nodes:
+                        context["deadline"] = min(clock_deadline, getattr(client, "deadline", clock_deadline))
+                    context["max_native_seconds"] = min(120, max(0.1, context["deadline"] - time.monotonic()))
+                    fields, details = materials.collect_flow(client, repo, nodes, context)
+            except (GitHubAPIError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                code = exc.code if isinstance(exc, GitHubAPIError) else "native_unavailable"
+                fail(day, repoid, "flow", code, channel=channel)
+                continue
+            rows = daily.material_rows(day, repoid, "flow", fields, details)
+            basis_revision = observations.control(day, repoid, "history")["source_revision"]
+            projected = [{**row, "source_revision": revision, "basis_revision": basis_revision, "currency": "current"}
+                         if row["record_type"] == "flow_total" else row for row in rows if row["history_kind"] == channel]
+            replacement = next(row for row in projected if row["record_type"] == "flow_total")
+            if replacement["status"] != "complete":
+                errors.add(repoid)
+                prior = observations.control(day, repoid, "flow", channel)
+                if prior and prior["status"] in ("complete", "partial"):
+                    old_rows = daily.family_rows(observations.rows(day).values(), repoid, "flow", history_kind=channel)
+                    old_progress, new_progress = _flow_progress(old_rows), _flow_progress(projected)
+                    if (prior["status"] == "complete" or prior["source_revision"] != revision
+                            or prior["metric_profile"] != replacement["metric_profile"]
+                            or any(new_progress.get(key, -1) < value for key, value in old_progress.items())):
+                        note(day, repoid, "flow", replacement["limitation_code"] or "incomplete_measurement", channel)
+                        continue
+            observations.replace(day, repoid, "flow", projected, channel)
     finally:
         native.close()
+    return finish(1 if errors else 0, repos)
 
 
 def collect(mode: str) -> int:
     try:
         return run_collection(mode, arguments(mode))
-    except (ValueError, OSError, GitHubAPIError, RuntimeError) as exc:
-        print(_safe_code(exc), file=sys.stderr)
+    except (ValueError, OSError, GitHubAPIError, RuntimeError):
+        print("collection_configuration_or_validation_failed", file=sys.stderr)
         return 2

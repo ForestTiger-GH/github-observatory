@@ -5,38 +5,49 @@ on:
     - cron: "0 2 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: github-observatory-write
   cancel-in-progress: false
+  queue: max
 
 jobs:
   collect:
+    if: github.repository == 'ForestTiger-GH/github-observatory' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     env:
       OBSERVATORY_OWNER: ForestTiger-GH
       OBSERVATORY_DATA_ROOT: observations
+      OBSERVATORY_MODE: collect
+      OBSERVATORY_RUN_ID: ${{ format('actions-{0}-{1}', github.run_id, github.run_attempt) }}
 
     steps:
-      - name: Checkout observatory
-        uses: actions/checkout@v7
+      - name: Checkout Observatory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 1
-
-      - name: Prepare protected ephemeral runtime
-        shell: bash
-        run: |
-          mkdir -m 700 -p "$RUNNER_TEMP/observatory-state"
-          echo "OBSERVATORY_STATE_ROOT=$RUNNER_TEMP/observatory-state" >> "$GITHUB_ENV"
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+
+      - name: Prepare protected ephemeral runtime
+        id: runtime
+        shell: bash
+        run: |
+          umask 077
+          runtime=$(mktemp -d "$RUNNER_TEMP/observatory.XXXXXXXX")
+          mkdir "$runtime/state" "$runtime/work"
+          printf 'OBSERVATORY_STATE_ROOT=%s/state\nTMPDIR=%s/work\n' "$runtime" "$runtime" >> "$GITHUB_ENV"
+          printf 'checkout_commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          PYTHONPATH=scripts python -c 'import daily; raise SystemExit(0 if daily.SCHEMA_VERSION == "daily-v2" else "workflow_schema_mismatch")'
 
       - name: Collect closed-day observations
         id: collection
@@ -44,28 +55,60 @@ jobs:
         env:
           OBSERVATORY_TOKEN: ${{ secrets.OBSERVATORY_TOKEN }}
         run: |
-          set +e
-          python scripts/collect.py --max-days 30 --max-requests 5000 --timeout-seconds 1200
-          result=$?
-          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
-          exit 0
+          result=0
+          python scripts/collect.py --git-profile auto --max-days 30 --max-requests 5000 --timeout-seconds 1200 || result=$?
+          printf 'exit_code=%s\n' "$result" >> "$GITHUB_OUTPUT"
 
       - name: Publish admitted observations
-        if: steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python scripts/publish.py --message "Collect repository observations $(date -u +%F)"
-
-      - name: Report collection outcome
-        if: always()
+        id: publication
+        if: steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1' || steps.collection.outputs.exit_code == '3'
         shell: bash
         env:
           COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
+          OBSERVATORY_PUBLISH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$COLLECTION_EXIT" != "0" ]]; then
-            echo "Collection finished with incomplete or failed source coverage."
-            exit 1
-          fi
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/publish.py --collection-exit "$COLLECTION_EXIT"
+
+      - name: Report collection and publication outcome
+        if: always() && !cancelled()
+        shell: bash
+        env:
+          COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
+          PUBLICATION_OUTCOME: ${{ steps.publication.outcome }}
+          PUBLICATION_ERROR: ${{ steps.publication.outputs.error_code }}
+          EVENT_COMMIT: ${{ github.sha }}
+          CHECKOUT_COMMIT: ${{ steps.runtime.outputs.checkout_commit }}
+          TARGET_START: ${{ steps.publication.outputs.target_start }}
+          TARGET_END: ${{ steps.publication.outputs.target_end }}
+          CHANGED_DAYS: ${{ steps.publication.outputs.changed_days }}
+          PUBLISHED_COMMIT: ${{ steps.publication.outputs.published_commit }}
+        run: |
+          case "$COLLECTION_EXIT" in
+            0) collection=complete ;;
+            1) collection=degraded ;;
+            3) collection=source_unavailable ;;
+            '') collection=not_started ;;
+            *) collection=fatal ;;
+          esac
+          {
+            printf '### Observatory %s execution\n\n' "$OBSERVATORY_MODE"
+            printf -- '- Attempt: %s\n' "$OBSERVATORY_RUN_ID"
+            printf -- '- Event commit: %s\n' "$EVENT_COMMIT"
+            printf -- '- Checkout commit: %s\n' "${CHECKOUT_COMMIT:-unavailable}"
+            printf -- '- Collection: %s\n' "$collection"
+            printf -- '- Runtime: ephemeral\n'
+            printf -- '- Publication: %s\n' "$PUBLICATION_OUTCOME"
+            if [[ -n "$TARGET_START" ]]; then
+              printf -- '- Target dates (UTC): %s to %s\n' "$TARGET_START" "$TARGET_END"
+              printf -- '- Admitted date files: %s\n' "$CHANGED_DAYS"
+            fi
+            if [[ -n "$PUBLISHED_COMMIT" ]]; then
+              printf -- '- Confirmed commit: %s\n' "$PUBLISHED_COMMIT"
+            fi
+            if [[ -n "$PUBLICATION_ERROR" ]]; then
+              printf -- '- Publication failure: %s\n' "$PUBLICATION_ERROR"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$collection" == "complete" && "$PUBLICATION_OUTCOME" == "success" ]]

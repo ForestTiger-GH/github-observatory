@@ -1,8 +1,4 @@
-"""Typed, compact daily observations and atomic partition publication.
-
-Source paths, object IDs, bodies and per-commit records have no storage field.
-Unknown values are empty cells; zero is always a measured value.
-"""
+"""The typed portfolio partition, its family scopes and statistical admission rules."""
 from __future__ import annotations
 
 import csv
@@ -11,326 +7,790 @@ import os
 import pathlib
 import re
 import tempfile
+import urllib.parse
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-SCHEMA_VERSION = "daily-v1"
-UTC = dt.timezone.utc
-RECORD_TYPES = ("repository", "material_flow", "material_stock", "github_language", "traffic_referrer", "traffic_path")
-FAMILIES = ("discovery", "metadata", "history", "flow", "stock", "github_languages", "views", "clones", "referrers", "paths")
-PROVENANCE_SUFFIXES = ("run_id", "source_revision", "metric_profile", "classifier_version", "classifier_fingerprint", "observed_from", "observed_to", "observed_at", "status", "basis")
-MATERIAL_DIMENSIONS = ("file_extension", "file_format", "language", "material_type", "material_origin", "git_entry_kind", "content_kind")
-COMMON_FIELDS = ("schema_version", "metric_profile", "classifier_version", "classifier_fingerprint", "date_utc", "record_type", "repository_id", "repository_name", "repository_full_name", "run_id", "source_revision", "observed_at", "observed_from", "observed_to", "data_cutoff_utc", "observation_basis")
-OPERATION_FIELDS = ("files_added", "files_modified", "files_deleted", "files_renamed", "files_copied", "files_type_changed", "files_unknown")
-FLOW_QUANTITIES = OPERATION_FIELDS + ("file_change_occurrences", "unique_changed_paths", "binary_file_changes", "text_file_changes", "unknown_content_file_changes", "lines_added", "lines_deleted", "file_bytes_before", "file_bytes_after", "text_bytes_added", "text_bytes_deleted", "characters_added", "characters_deleted")
-FLOW_COVERAGE = ("commits_expected", "commits_processed", "file_changes_expected", "file_changes_processed", "unique_paths_occurrences_processed", "line_stats_eligible", "line_stats_measured", "line_stats_unknown", "size_sides_expected", "size_sides_measured", "size_sides_unknown", "text_sides_expected", "text_sides_measured", "text_sides_unknown", "operation_classification_units_known", "operation_classification_units_unknown", "side_classification_units_known", "side_classification_units_unknown", "content_occurrences_measured", "content_occurrences_unknown")
-FLOW_STATUSES = ("operations_status", "unique_paths_status", "line_stats_status", "endpoint_bytes_status", "text_churn_status", "classification_status", "content_status")
-STOCK_QUANTITIES = ("files_present", "file_bytes_present", "text_lines_present", "text_characters_present", "lfs_pointer_files_present", "lfs_pointer_bytes_present", "lfs_declared_payload_bytes_present")
-STOCK_COVERAGE = ("tree_entries_processed", "tree_complete", "stock_files_expected", "stock_files_processed", "stock_size_files_measured", "stock_size_files_unknown", "stock_text_files_eligible", "stock_text_files_measured", "stock_text_files_unknown", "stock_classification_units_known", "stock_classification_units_unknown")
-STOCK_STATUSES = ("stock_count_status", "stock_bytes_status", "stock_text_status", "lfs_status")
-CURRENCY_FIELDS = ("flow_currency", "flow_attempted_run_id", "flow_attempted_source_revision", "flow_attempted_metric_profile", "flow_attempted_classifier_fingerprint", "flow_attempted_at", "flow_attempted_status")
-METADATA_FIELDS = ("description", "visibility", "archived", "fork", "created_at", "updated_at", "pushed_at", "github_repository_size_kb", "stars", "forks", "subscribers")
+from classification import MATERIAL_TYPES, ORIGIN_ORDER, load_rules
+
+SCHEMA_VERSION = "daily-v2"
+RECORD_TYPES = (
+    "day", "repository", "metadata", "history", "flow_total", "material_flow",
+    "stock_total", "material_stock", "github_languages", "github_language",
+    "traffic_daily", "traffic_top", "traffic_referrer", "traffic_path",
+    "coverage", "collection_run", "collection_issue", "legacy_activity",
+)
+MATERIAL_DIMENSIONS = (
+    "file_extension", "file_format", "language", "material_type",
+    "material_origin", "git_entry_kind", "content_kind",
+)
+IDENTITY = ("repository_name", "repository_full_name")
+PROVENANCE = (
+    "observed_at", "observed_from", "observed_to", "observation_basis",
+    "metric_profile", "classifier_version", "classifier_fingerprint",
+    "source_revision", "status", "currency", "limitation_code",
+)
+METADATA_FIELDS = (
+    "description", "visibility", "archived", "fork", "created_at", "updated_at",
+    "pushed_at", "github_repository_size_kb", "stars", "forks", "subscribers",
+)
 HISTORY_FIELDS = ("commits", "non_merge_commits", "merge_commits")
-REPOSITORY_SCALARS = ("present_on_scan",) + METADATA_FIELDS + ("canonical_commits_observed",) + HISTORY_FIELDS + ("activity_condition", "legacy_changed_file_occurrences", "legacy_commits_with_unknown_changed_files", "directories_present", "gitlinks_present", "symlinks_present", "views_count", "views_uniques", "clones_count", "clones_uniques")
-WINDOW_SUFFIXES = ("window_start_utc", "window_end_utc", "window_basis", "top_n_limit", "returned_count")
-SOURCE_FIELDS = ("github_language_bytes", "traffic_referrer", "traffic_path", "traffic_title", "traffic_count", "traffic_uniques") + tuple("traffic_" + x for x in WINDOW_SUFFIXES) + tuple(p + "_" + x for p in ("referrers", "paths") for x in WINDOW_SUFFIXES)
-FLOW_CONTROL_FIELDS = FLOW_QUANTITIES + FLOW_COVERAGE + FLOW_STATUSES
-DAILY_FIELDS = tuple(dict.fromkeys(COMMON_FIELDS + tuple(f + "_" + s for f in FAMILIES for s in PROVENANCE_SUFFIXES) + CURRENCY_FIELDS + REPOSITORY_SCALARS + ("history_kind",) + MATERIAL_DIMENSIONS + FLOW_QUANTITIES + STOCK_QUANTITIES + FLOW_STATUSES + STOCK_STATUSES + ("metric_status",) + FLOW_COVERAGE + STOCK_COVERAGE + ("limitation_code",) + tuple("merge_" + x for x in FLOW_CONTROL_FIELDS) + SOURCE_FIELDS))
+LEGACY_ACTIVITY = ("commits", "legacy_changed_file_occurrences", "legacy_commits_with_unknown_changed_files")
+OPERATIONS = (
+    "files_added", "files_modified", "files_deleted", "files_renamed",
+    "files_copied", "files_type_changed", "files_unknown",
+)
+FLOW_QUANTITIES = OPERATIONS + (
+    "file_change_occurrences", "unique_changed_paths", "binary_file_changes",
+    "text_file_changes", "unknown_content_file_changes", "lines_added", "lines_deleted",
+    "file_bytes_before", "file_bytes_after", "text_bytes_added", "text_bytes_deleted",
+    "characters_added", "characters_deleted",
+)
+STOCK_QUANTITIES = (
+    "files_present", "directories_present", "symlinks_present", "gitlinks_present",
+    "file_bytes_present", "text_lines_present", "text_characters_present",
+    "lfs_pointer_files_present", "lfs_pointer_bytes_present", "lfs_declared_payload_bytes_present",
+)
+STOCK_DETAIL = tuple(field for field in STOCK_QUANTITIES if field not in ("directories_present", "symlinks_present", "gitlinks_present"))
+TRAFFIC_VALUES = ("count", "uniques")
+TOP_LIST = ("returned_count", "top_n_limit", "window_basis", "window_start_utc", "window_end_utc")
+COVERAGE_VALUES = ("expected", "attempted", "measured", "unknown")
+RUN_COUNTS = ("repositories_seen", "repositories_succeeded", "repositories_with_errors")
+RUN_FIELDS = (
+    "run_id", "mode", "attempt_role", "outcome", "started_at", "finished_at",
+    *RUN_COUNTS, "scope_start_utc", "scope_end_utc",
+)
+BASE = ("schema_version", "date_utc", "record_type", "repository_id")
+DAILY_FIELDS = tuple(dict.fromkeys(
+    BASE + IDENTITY + ("family", "history_kind") + MATERIAL_DIMENSIONS
+    + ("referrer", "traffic_path", "traffic_title") + PROVENANCE + ("present_on_scan",)
+    + METADATA_FIELDS + HISTORY_FIELDS + ("basis_revision", "canonical_commits_observed") + LEGACY_ACTIVITY
+    + FLOW_QUANTITIES + STOCK_QUANTITIES + ("github_language_bytes",) + TRAFFIC_VALUES
+    + TOP_LIST + ("rank", "coverage_kind") + COVERAGE_VALUES + RUN_FIELDS
+))
 FIELD_SET = frozenset(DAILY_FIELDS)
+INTEGERS = frozenset(
+    METADATA_FIELDS[-4:] + HISTORY_FIELDS + LEGACY_ACTIVITY + ("canonical_commits_observed",)
+    + FLOW_QUANTITIES + STOCK_QUANTITIES + ("github_language_bytes",)
+    + TRAFFIC_VALUES + ("returned_count", "top_n_limit", "rank") + COVERAGE_VALUES + RUN_COUNTS
+)
+BOOLEANS = frozenset(("archived", "fork", "present_on_scan"))
 STATUSES = frozenset(("complete", "partial", "unavailable", "not_observed", "not_applicable"))
-ROLES = frozenset(("implementation", "tests", "documentation", "specification", "research", "knowledge", "data", "configuration", "automation", "build", "assets", "other", "unknown"))
-ORIGINS = frozenset(("first_party", "generated", "vendored", "imported", "unknown"))
-BOOL_FIELDS = frozenset(("archived", "fork", "present_on_scan", "tree_complete"))
-INTEGER_FIELDS = frozenset(FLOW_QUANTITIES + FLOW_COVERAGE + STOCK_QUANTITIES + tuple(x for x in STOCK_COVERAGE if x != "tree_complete") + HISTORY_FIELDS + ("canonical_commits_observed", "github_repository_size_kb", "stars", "forks", "subscribers", "legacy_changed_file_occurrences", "legacy_commits_with_unknown_changed_files", "directories_present", "gitlinks_present", "symlinks_present", "views_count", "views_uniques", "clones_count", "clones_uniques", "github_language_bytes", "traffic_count", "traffic_uniques") + tuple("merge_" + x for x in FLOW_QUANTITIES + FLOW_COVERAGE) + tuple(p + "_" + x for p in ("traffic", "referrers", "paths") for x in ("top_n_limit", "returned_count")))
-DETAIL_TYPE = {"flow": "material_flow", "stock": "material_stock", "github_languages": "github_language", "referrers": "traffic_referrer", "paths": "traffic_path"}
-ASSEMBLY_FIELDS = frozenset(COMMON_FIELDS + ("repository_name", "repository_full_name"))
-FAMILY_FIELDS: dict[str, frozenset[str]] = {}
-for _family in FAMILIES:
-    _fields = {f"{_family}_{s}" for s in PROVENANCE_SUFFIXES}
-    if _family == "discovery": _fields.update(("present_on_scan", "repository_name", "repository_full_name"))
-    if _family == "metadata": _fields.update(METADATA_FIELDS)
-    if _family == "history": _fields.update(HISTORY_FIELDS)
-    if _family == "flow": _fields.update(FLOW_CONTROL_FIELDS + tuple("merge_" + x for x in FLOW_CONTROL_FIELDS) + CURRENCY_FIELDS + ("legacy_changed_file_occurrences", "legacy_commits_with_unknown_changed_files", "activity_condition", "limitation_code"))
-    if _family == "stock": _fields.update(STOCK_QUANTITIES + STOCK_COVERAGE + STOCK_STATUSES + ("canonical_commits_observed", "directories_present", "gitlinks_present", "symlinks_present", "limitation_code"))
-    if _family in ("views", "clones"): _fields.update((f"{_family}_count", f"{_family}_uniques"))
-    if _family in ("referrers", "paths"): _fields.update(f"{_family}_{x}" for x in WINDOW_SUFFIXES)
-    FAMILY_FIELDS[_family] = frozenset(_fields)
-REPOSITORY_FIELDS = frozenset(COMMON_FIELDS + REPOSITORY_SCALARS + tuple(x for s in FAMILY_FIELDS.values() for x in s) + ("metric_status",))
-APPLICABLE_FIELDS = {
-    "repository": REPOSITORY_FIELDS,
-    "material_flow": frozenset(COMMON_FIELDS + MATERIAL_DIMENSIONS + ("history_kind", "metric_status", "limitation_code") + FLOW_QUANTITIES + FLOW_COVERAGE + FLOW_STATUSES),
-    "material_stock": frozenset(COMMON_FIELDS + MATERIAL_DIMENSIONS + ("metric_status", "limitation_code", "classification_status", "content_status") + STOCK_QUANTITIES + STOCK_COVERAGE + STOCK_STATUSES),
-    "github_language": frozenset(COMMON_FIELDS + ("language", "github_language_bytes", "metric_status", "limitation_code")),
-    "traffic_referrer": frozenset(COMMON_FIELDS + tuple(x for x in SOURCE_FIELDS if x.startswith("traffic_") and x not in ("traffic_path", "traffic_title")) + ("metric_status", "limitation_code")),
-    "traffic_path": frozenset(COMMON_FIELDS + tuple(x for x in SOURCE_FIELDS if x.startswith("traffic_") and x != "traffic_referrer") + ("metric_status", "limitation_code")),
+OUTCOMES = frozenset(("complete", "degraded", "source_unavailable", "legacy_observed"))
+CHANNELS = ("non_merge", "merge_first_parent")
+VISIBILITIES = frozenset(("public", "private", "internal"))
+SCOPES = {
+    "metadata": ("metadata",),
+    "history": ("history",),
+    "flow": ("flow_total", "material_flow"),
+    "stock": ("stock_total", "material_stock"),
+    "languages": ("github_languages", "github_language"),
+    "views": ("traffic_daily",),
+    "clones": ("traffic_daily",),
+    "referrers": ("traffic_top", "traffic_referrer"),
+    "paths": ("traffic_top", "traffic_path"),
 }
+FAMILIES = frozenset((*SCOPES, "discovery", "collection"))
+COVERAGE_DOMAINS = {
+    "metadata": frozenset(("metadata_fields",)),
+    "history": frozenset(("history_census",)),
+    "flow": frozenset((
+        "flow_commits", "flow_operations", "flow_paths", "flow_lines", "flow_lines_added",
+        "flow_lines_deleted", "flow_endpoint_bytes", "flow_endpoint_before", "flow_endpoint_after",
+        "flow_text", "flow_text_added", "flow_text_deleted", "flow_operation_classification",
+        "flow_side_classification", "flow_content",
+    )),
+    "stock": frozenset((
+        "stock_tree", "stock_count", "stock_bytes", "stock_text", "stock_lfs",
+        "stock_classification", "stock_content", "stock_head_commits",
+    )),
+}
+FIELDS_BY_TYPE = {
+    "day": ("repositories_seen",),
+    "repository": IDENTITY + ("present_on_scan", "visibility", "archived", "fork"),
+    "metadata": IDENTITY + METADATA_FIELDS,
+    "history": HISTORY_FIELDS,
+    "legacy_activity": LEGACY_ACTIVITY,
+    "flow_total": ("history_kind", "basis_revision") + FLOW_QUANTITIES,
+    "material_flow": ("history_kind",) + MATERIAL_DIMENSIONS + FLOW_QUANTITIES,
+    "stock_total": STOCK_QUANTITIES + ("canonical_commits_observed",),
+    "material_stock": MATERIAL_DIMENSIONS + STOCK_DETAIL,
+    "github_languages": ("returned_count",),
+    "github_language": ("language", "github_language_bytes"),
+    "traffic_daily": ("family",) + TRAFFIC_VALUES,
+    "traffic_top": ("family", "visibility") + IDENTITY + TOP_LIST,
+    "traffic_referrer": ("referrer", "rank") + TRAFFIC_VALUES,
+    "traffic_path": ("traffic_path", "traffic_title", "rank") + TRAFFIC_VALUES,
+    "coverage": ("family", "history_kind", "coverage_kind") + MATERIAL_DIMENSIONS + COVERAGE_VALUES,
+    "collection_run": RUN_FIELDS,
+    "collection_issue": ("run_id", "family", "history_kind"),
+}
+KEY_FIELDS = {
+    "day": (),
+    "flow_total": ("repository_id", "history_kind"),
+    "material_flow": ("repository_id", "history_kind") + MATERIAL_DIMENSIONS,
+    "material_stock": ("repository_id",) + MATERIAL_DIMENSIONS,
+    "github_language": ("repository_id", "language"),
+    "traffic_referrer": ("repository_id", "referrer"),
+    "traffic_path": ("repository_id", "traffic_path"),
+    "traffic_top": ("repository_id", "family"),
+    "traffic_daily": ("repository_id", "family"),
+    "coverage": ("repository_id", "family", "history_kind", "coverage_kind") + MATERIAL_DIMENSIONS,
+    "collection_run": ("run_id",),
+    "collection_issue": ("run_id", "repository_id", "family", "history_kind", "limitation_code"),
+}
+COMMON = frozenset(BASE + PROVENANCE)
+TYPE_FIELDS = {kind: COMMON | set(fields) for kind, fields in FIELDS_BY_TYPE.items()}
+ORDER = {kind: number for number, kind in enumerate(RECORD_TYPES)}
+NUMERIC = re.compile(r"(?:0|[1-9][0-9]*)\Z")
+REPOSITORY_ID = re.compile(r"[1-9][0-9]*\Z")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z\Z")
+SAFE_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,159}\Z")
+NAME = re.compile(r"[A-Za-z0-9_.-]+\Z")
+CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
+EXTENSIONS = load_rules().extension_categories
+TIMESTAMPS = (
+    "observed_at", "observed_from", "observed_to", "created_at", "updated_at", "pushed_at",
+    "started_at", "finished_at", "window_start_utc", "window_end_utc",
+)
 
 
 def _day(value: str | dt.date) -> dt.date:
-    return value if isinstance(value, dt.date) and not isinstance(value, dt.datetime) else dt.date.fromisoformat(str(value))
+    if isinstance(value, dt.date) and not isinstance(value, dt.datetime):
+        return value
+    if not isinstance(value, str) or not DATE.fullmatch(value):
+        raise ValueError("A day must be YYYY-MM-DD")
+    return dt.date.fromisoformat(value)
 
 
 def _cell(value: Any) -> str:
-    if value is None: return ""
-    if isinstance(value, bool): return str(value).lower()
-    if isinstance(value, (str, int)): return str(value)
-    raise ValueError(f"Unsupported CSV value type: {type(value).__name__}")
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, (str, int)):
+        return str(value)
+    raise ValueError("Unsupported CSV value type")
 
 
 def blank_row(record_type: str, repoid: str | int, date: str | dt.date, **fields: Any) -> dict[str, str]:
-    """Construct one typed row; fields remain unknown unless supplied."""
-    if record_type not in RECORD_TYPES: raise ValueError("Unknown record type")
-    if set(fields) - FIELD_SET: raise ValueError("Unknown daily fields: " + ",".join(sorted(set(fields) - FIELD_SET)))
-    day = _day(date)
+    if record_type not in TYPE_FIELDS or set(fields) - (TYPE_FIELDS[record_type] - set(BASE)):
+        raise ValueError("Unknown observation type or field")
     row = dict.fromkeys(DAILY_FIELDS, "")
-    row.update(schema_version=SCHEMA_VERSION, record_type=record_type, repository_id=str(repoid), date_utc=day.isoformat(), data_cutoff_utc=(day + dt.timedelta(days=1)).isoformat() + "T00:00:00Z")
-    if record_type.startswith("material_"): row.update(dict.fromkeys(MATERIAL_DIMENSIONS, "unknown"))
-    if record_type == "repository": row["observation_basis"] = "mixed_families"
-    row.update({k: _cell(v) for k, v in fields.items()})
+    row.update(
+        schema_version=SCHEMA_VERSION, date_utc=_day(date).isoformat(),
+        record_type=record_type, repository_id=str(repoid),
+    )
+    row.update({field: _cell(value) for field, value in fields.items()})
     return row
 
 
 def row_key(row: Mapping[str, Any]) -> tuple[str, ...]:
-    kind = str(row.get("record_type", ""))
-    keys: tuple[str, ...] = ("record_type", "repository_id")
-    if kind == "material_flow": keys += ("history_kind",) + MATERIAL_DIMENSIONS
-    elif kind == "material_stock": keys += MATERIAL_DIMENSIONS
-    elif kind == "github_language": keys += ("language",)
-    elif kind == "traffic_referrer": keys += ("traffic_referrer",)
-    elif kind == "traffic_path": keys += ("traffic_path",)
-    elif kind != "repository": raise ValueError("Unknown record type")
-    result = tuple(str(row.get(k, "")) for k in keys)
-    if any(not x for x in result): raise ValueError("Missing typed row key")
-    return result
+    kind = row.get("record_type")
+    if kind not in TYPE_FIELDS:
+        raise ValueError("Unknown record type")
+    return (kind, *(str(row.get(field, "")) for field in KEY_FIELDS.get(kind, ("repository_id",))))
 
 
 def _timestamp(value: str) -> dt.datetime:
-    if not value.endswith("Z"): raise ValueError("Timestamp must be UTC Z")
+    if not INSTANT.fullmatch(value):
+        raise ValueError("Timestamp must use canonical UTC Z notation")
     return dt.datetime.fromisoformat(value[:-1] + "+00:00")
 
 
-def _normalize(row: Mapping[str, Any]) -> dict[str, str]:
-    extras = set(row) - FIELD_SET
-    if extras: raise ValueError("Unknown daily fields: " + ",".join(sorted(extras)))
-    return {f: _cell(row.get(f)) for f in DAILY_FIELDS}
+def _number(row: Mapping[str, str], field: str) -> int | None:
+    value = row.get(field, "")
+    return int(value) if value != "" else None
+
+
+def _scalar_validation(row: dict[str, str], day: str) -> None:
+    kind = row["record_type"]
+    if kind not in TYPE_FIELDS or row["schema_version"] != SCHEMA_VERSION or row["date_utc"] != day:
+        raise ValueError("Observation type, schema or day mismatch")
+    rid = row["repository_id"]
+    if kind in ("day", "collection_run"):
+        if rid:
+            raise ValueError("Portfolio row has a repository ID")
+    elif not (kind == "collection_issue" and not rid) and not REPOSITORY_ID.fullmatch(rid):
+        raise ValueError("Invalid repository ID")
+    for field, value in row.items():
+        if not value:
+            continue
+        if field not in TYPE_FIELDS[kind]:
+            raise ValueError(f"{field} is inapplicable to {kind}")
+        if field in INTEGERS and not NUMERIC.fullmatch(value):
+            raise ValueError(f"Invalid nonnegative integer: {field}")
+        if field in BOOLEANS and value not in ("true", "false"):
+            raise ValueError(f"Invalid boolean: {field}")
+        if "\x00" in value or (field not in ("description", "traffic_title") and CONTROL_CHAR.search(value)):
+            raise ValueError("Forbidden control character")
+    for field in TIMESTAMPS:
+        if row[field]:
+            _timestamp(row[field])
+    for first, last in (
+        ("observed_from", "observed_to"), ("started_at", "finished_at"),
+        ("window_start_utc", "window_end_utc"),
+    ):
+        if row[first] and row[last] and _timestamp(row[first]) > _timestamp(row[last]):
+            raise ValueError("Reversed observation interval")
+    if row["observed_at"]:
+        instant = _timestamp(row["observed_at"])
+        if any(row[key] and relation(instant, _timestamp(row[key])) for key, relation in (
+            ("observed_from", lambda value, limit: value < limit),
+            ("observed_to", lambda value, limit: value > limit),
+        )):
+            raise ValueError("Observation instant outside acquisition bounds")
+    if row["scope_start_utc"] or row["scope_end_utc"]:
+        if not all(row[key] for key in ("scope_start_utc", "scope_end_utc")):
+            raise ValueError("Attempt scope needs both boundaries")
+        if not _day(row["scope_start_utc"]) <= _day(day) <= _day(row["scope_end_utc"]):
+            raise ValueError("Attempt row outside its scope")
+    for field in ("metric_profile", "observation_basis", "classifier_version", "source_revision", "basis_revision", "run_id", "limitation_code"):
+        if row[field] and not SAFE_CODE.fullmatch(row[field]):
+            raise ValueError(f"Unsafe observation code: {field}")
+    if any(re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", row[field]) for field in ("source_revision", "basis_revision")):
+        raise ValueError("Raw object identity is not public provenance")
+    if row["classifier_fingerprint"] and not re.fullmatch(r"[a-f0-9]{64}", row["classifier_fingerprint"]):
+        raise ValueError("Invalid classifier fingerprint")
+    if row["status"] and row["status"] not in STATUSES:
+        raise ValueError("Invalid observation status")
+    if row["currency"] and (kind not in ("history", "flow_total", "legacy_activity") or row["currency"] not in ("current", "unknown")):
+        raise ValueError("Invalid history basis currency")
+    if row["family"] and row["family"] not in FAMILIES:
+        raise ValueError("Unknown source family")
+    if row["visibility"] and row["visibility"] not in VISIBILITIES:
+        raise ValueError("Unknown source visibility")
+    if row["repository_name"] and not NAME.fullmatch(row["repository_name"]):
+        raise ValueError("Invalid repository label")
+    if row["repository_full_name"]:
+        parts = row["repository_full_name"].split("/")
+        if len(parts) != 2 or not all(NAME.fullmatch(part) for part in parts) or (
+            row["repository_name"] and row["repository_name"].casefold() != parts[1].casefold()
+        ):
+            raise ValueError("Inconsistent repository label")
+    if row["history_kind"] and row["history_kind"] not in CHANNELS:
+        raise ValueError("Unknown history channel")
+    dimensions = tuple(row[field] for field in MATERIAL_DIMENSIONS)
+    material = kind.startswith("material_") or kind == "coverage" and any(dimensions)
+    if material:
+        if not all(dimensions) or row["material_type"] not in MATERIAL_TYPES or row["material_origin"] not in ORIGIN_ORDER:
+            raise ValueError("Invalid material dimensions")
+        if row["file_extension"] not in EXTENSIONS or not all(
+            re.fullmatch(r"[A-Za-z0-9_.+ #/-]{1,80}", row[field]) for field in ("file_format", "language")
+        ):
+            raise ValueError("Invalid material category")
+        if row["git_entry_kind"] not in ("file", "symlink", "gitlink", "unknown"):
+            raise ValueError("Invalid Git entry kind")
+        if row["content_kind"] not in ("text", "binary", "unknown", "not_applicable"):
+            raise ValueError("Invalid content kind")
+        if (kind == "material_stock" or row["family"] == "stock") and row["git_entry_kind"] == "gitlink":
+            raise ValueError("Gitlinks are separate from blob stock")
+    if kind in ("flow_total", "material_flow") and row["history_kind"] not in CHANNELS:
+        raise ValueError("Flow requires a history channel")
+    if kind == "traffic_daily" and row["family"] not in ("views", "clones"):
+        raise ValueError("Unknown daily Traffic endpoint")
+    if kind == "traffic_top" and row["family"] not in ("referrers", "paths"):
+        raise ValueError("Unknown rolling Traffic endpoint")
+    if kind == "github_language" and not row["language"]:
+        raise ValueError("Missing GitHub language key")
+    if kind == "traffic_referrer" and not row["referrer"]:
+        raise ValueError("Missing referrer key")
+    if kind == "traffic_path" and not safe_traffic_path(row["traffic_path"]):
+        raise ValueError("Unsafe public navigation path")
+    if kind == "coverage":
+        if row["coverage_kind"] not in COVERAGE_DOMAINS.get(row["family"], ()):
+            raise ValueError("Unknown coverage population for family")
+        if bool(row["history_kind"]) != (row["family"] == "flow"):
+            raise ValueError("Coverage scope requires the matching history channel")
+        if material and row["family"] not in ("flow", "stock"):
+            raise ValueError("Coverage material has no family owner")
+        expected, attempted, measured, unknown = (_number(row, field) for field in COVERAGE_VALUES)
+        if any(a is not None and b is not None and a > b for a, b in (
+            (measured, attempted), (attempted, expected), (measured, expected), (unknown, expected),
+        )):
+            raise ValueError("Coverage populations are inconsistent")
+        if None not in (expected, measured, unknown) and expected != measured + unknown:
+            raise ValueError("Coverage denominator does not reconcile")
+    if kind == "collection_run":
+        if not row["run_id"] or row["outcome"] not in OUTCOMES or row["mode"] not in ("collect", "backfill", "legacy"):
+            raise ValueError("Invalid collection attempt")
+        if row["attempt_role"] not in ("target", "repair") or not row["started_at"] or not row["finished_at"]:
+            raise ValueError("Collection attempt lacks timing or role")
+    if kind == "collection_issue" and (not row["run_id"] or not row["family"] or not row["limitation_code"]):
+        raise ValueError("Collection issue lacks provenance or scope")
+    if row["status"] in ("unavailable", "not_observed", "not_applicable") and any(
+        row[field] for field in INTEGERS - frozenset(COVERAGE_VALUES)
+    ):
+        raise ValueError("Unmeasured or inapplicable value is numeric")
+    if kind == "traffic_daily" and row["status"] == "complete" and not all(row[field] for field in TRAFFIC_VALUES):
+        raise ValueError("Complete daily Traffic requires both source counts")
+    if kind == "github_language" and not row["github_language_bytes"]:
+        raise ValueError("GitHub language item lacks its source byte count")
+    if kind in ("traffic_path", "traffic_referrer") and not all(row[field] for field in TRAFFIC_VALUES):
+        raise ValueError("Rolling Traffic item lacks its source counts")
+    total, ordinary, merge = (_number(row, field) for field in HISTORY_FIELDS)
+    if None not in (total, ordinary, merge) and total != ordinary + merge:
+        raise ValueError("Commit controls do not reconcile")
+    if kind == "history" and row["status"] == "complete" and (
+        None in (total, ordinary, merge) or row["currency"] != "current" or not row["source_revision"]
+    ):
+        raise ValueError("Complete history requires a verified census")
+    if row["uniques"] and (not row["count"] or int(row["uniques"]) > int(row["count"])):
+        raise ValueError("Traffic unique count is inconsistent")
+    if row["returned_count"] and row["top_n_limit"] and int(row["returned_count"]) > int(row["top_n_limit"]):
+        raise ValueError("Rolling result exceeds its limit")
+    if row["rank"] and int(row["rank"]) < 1:
+        raise ValueError("Rolling rank must be positive")
+    operation_total = _number(row, "file_change_occurrences")
+    operation_values = [_number(row, field) for field in OPERATIONS]
+    if operation_total is not None and all(value is not None for value in operation_values) and sum(operation_values) != operation_total:
+        raise ValueError("Operation quantities do not reconcile")
+
+
+def safe_traffic_path(path: str, repository: str = "") -> bool:
+    if (
+        not isinstance(path, str) or not path.startswith("/") or path.startswith("//")
+        or len(path) > 4096 or CONTROL_CHAR.search(path)
+        or any(character in path for character in ("?", "#", "\\"))
+    ):
+        return False
+    try:
+        decoded = urllib.parse.unquote(path, errors="strict")
+    except UnicodeError:
+        return False
+    if decoded.startswith("//") or "\\" in decoded or CONTROL_CHAR.search(decoded) or any(
+        part in (".", "..") for part in decoded.split("/")
+    ):
+        return False
+    root = "/" + repository.casefold()
+    return not repository or decoded.casefold() == root or decoded.casefold().startswith(root + "/")
+
+
+def _parent_key(row: Mapping[str, str]) -> tuple[str, ...] | None:
+    kind, rid = row["record_type"], row["repository_id"]
+    match kind:
+        case "material_flow":
+            return "flow_total", rid, row["history_kind"]
+        case "material_stock":
+            return "stock_total", rid
+        case "github_language":
+            return "github_languages", rid
+        case "traffic_referrer":
+            return "traffic_top", rid, "referrers"
+        case "traffic_path":
+            return "traffic_top", rid, "paths"
+        case "collection_issue":
+            return "collection_run", row["run_id"]
+        case "coverage":
+            family = row["family"]
+            dimensions = tuple(row[field] for field in MATERIAL_DIMENSIONS)
+            if any(dimensions):
+                return ("material_flow", rid, row["history_kind"], *dimensions) if family == "flow" else ("material_stock", rid, *dimensions)
+            return ("flow_total", rid, row["history_kind"]) if family == "flow" else (SCOPES[family][0], rid)
+    return None
+
+
+def _coverage_status(
+    rows: Mapping[tuple[str, ...], Mapping[str, str]],
+    row: Mapping[str, str], family: str, domain: str,
+) -> str:
+    channel = row.get("history_kind", "")
+    dimensions = tuple(row.get(field, "") for field in MATERIAL_DIMENSIONS) if row["record_type"].startswith("material_") else ("",) * len(MATERIAL_DIMENSIONS)
+    key = ("coverage", row["repository_id"], family, channel, domain)
+    return rows.get(key + dimensions, {}).get("status", "") or row.get("status", "")
+
+
+def _reconcile_details(
+    index: Mapping[tuple[str, ...], Mapping[str, str]],
+    parent: Mapping[str, str], details: list[dict[str, str]],
+) -> None:
+    kind = parent["record_type"]
+    if kind in ("github_languages", "traffic_top"):
+        count = _number(parent, "returned_count")
+        if count is not None and count != len(details):
+            raise ValueError("List control does not match its children")
+        if parent["status"] == "complete" and count is None:
+            raise ValueError("Complete list needs a measured count")
+        if kind == "traffic_top":
+            if (details or parent["status"] == "complete") and parent["visibility"] != "public":
+                raise ValueError("Public navigation eligibility is unverified")
+            if parent["family"] == "paths" and any(
+                not safe_traffic_path(detail["traffic_path"], parent["repository_full_name"]) for detail in details
+            ):
+                raise ValueError("Public navigation path falls outside its observed repository")
+            ranks = [detail["rank"] for detail in details if detail["rank"]]
+            if len(set(ranks)) != len(ranks):
+                raise ValueError("Duplicate rolling rank")
+            limit = _number(parent, "top_n_limit")
+            if limit is not None and any(int(rank) > limit for rank in ranks):
+                raise ValueError("Rolling rank exceeds response limit")
+        return
+    if kind == "stock_total":
+        family = "stock"
+        metrics = (
+            ("files_present", "stock_count"), ("file_bytes_present", "stock_bytes"),
+            ("text_lines_present", "stock_text"), ("text_characters_present", "stock_text"),
+        )
+    else:
+        family = "flow"
+        metrics = (
+            ("file_change_occurrences", "flow_operations"),
+            ("lines_added", "flow_lines"), ("lines_deleted", "flow_lines"),
+            ("file_bytes_before", "flow_endpoint_bytes"), ("file_bytes_after", "flow_endpoint_bytes"),
+        )
+    for metric, domain in metrics:
+        value = _number(parent, metric)
+        if value is None or _coverage_status(index, parent, family, domain) != "complete":
+            continue
+        if kind == "stock_total" and metric == "files_present" and parent["metric_profile"] == "legacy_tree_blob_count":
+            continue
+        if any(_coverage_status(index, detail, family, domain) not in ("complete", "not_applicable") for detail in details):
+            raise ValueError("Complete additive control has incomplete detail")
+        if sum(_number(detail, metric) or 0 for detail in details) != value:
+            raise ValueError("Material control does not match additive detail")
 
 
 def validate_day(rows: Iterable[Mapping[str, Any]], date: str | dt.date) -> list[dict[str, str]]:
-    """Validate key, type, applicability and exact control/detail relationships."""
-    day = _day(date).isoformat(); result = [_normalize(r) for r in rows]
-    keys: set[tuple[str, ...]] = set(); controls: dict[str, dict[str, str]] = {}
-    for row in result:
-        kind = row["record_type"]
-        if row["schema_version"] != SCHEMA_VERSION or row["date_utc"] != day: raise ValueError("Schema/day mismatch")
-        if not re.fullmatch(r"[0-9]+", row["repository_id"]): raise ValueError("Repository ID must be an exact decimal string")
+    """Return canonical rows after verifying all type and same-file references."""
+    day = _day(date).isoformat()
+    index: dict[tuple[str, ...], dict[str, str]] = {}
+    children: dict[tuple[str, ...], list[dict[str, str]]] = defaultdict(list)
+    for supplied in rows:
+        if set(supplied) - FIELD_SET:
+            raise ValueError("Unknown daily CSV field")
+        row = {field: _cell(supplied.get(field)) for field in DAILY_FIELDS}
+        _scalar_validation(row, day)
         key = row_key(row)
-        if key in keys: raise ValueError("Duplicate typed daily row key")
-        keys.add(key)
-        if kind == "repository": controls[row["repository_id"]] = row
-        for field, value in row.items():
-            if not value: continue
-            if field not in APPLICABLE_FIELDS[kind]: raise ValueError(f"Field {field} is inapplicable to {kind}")
-            if field in INTEGER_FIELDS and not re.fullmatch(r"[0-9]+", value): raise ValueError(f"Invalid nonnegative integer: {field}")
-            if field in BOOL_FIELDS and value not in ("true", "false"): raise ValueError(f"Invalid boolean: {field}")
-            if field.endswith("_status") and value not in STATUSES: raise ValueError(f"Invalid status: {field}")
-            if field.endswith(("_at", "_from", "_to")) or field in ("data_cutoff_utc", "traffic_window_start_utc", "traffic_window_end_utc", "referrers_window_start_utc", "referrers_window_end_utc", "paths_window_start_utc", "paths_window_end_utc"):
-                _timestamp(value)
-            if field.endswith("source_revision") and re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", value): raise ValueError("Raw source OID is not public provenance")
-        if row["data_cutoff_utc"] != (_day(day) + dt.timedelta(days=1)).isoformat() + "T00:00:00Z": raise ValueError("Cutoff must be next UTC midnight")
-        for prefix in ("",) + tuple(f + "_" for f in FAMILIES):
-            left, right = row.get(prefix + "observed_from"), row.get(prefix + "observed_to")
-            if left and right and _timestamp(left) > _timestamp(right): raise ValueError("Reversed observation interval")
-        if kind.startswith("material_"):
-            if row["material_type"] not in ROLES or row["material_origin"] not in ORIGINS: raise ValueError("Unknown material vocabulary")
-            if row["git_entry_kind"] not in ("file", "symlink", "gitlink", "unknown"): raise ValueError("Unknown Git entry kind")
-            if row["content_kind"] not in ("text", "binary", "unknown", "not_applicable"): raise ValueError("Unknown content kind")
-            if kind == "material_stock" and row["git_entry_kind"] == "gitlink": raise ValueError("Gitlinks are repository controls, not blob stock")
-            if kind == "material_flow" and row["history_kind"] not in ("non_merge", "merge_first_parent"): raise ValueError("Missing history channel")
-        if row["flow_currency"] and row["flow_currency"] not in ("current", "stale", "unknown"): raise ValueError("Invalid flow currency")
-        if row["activity_condition"] and row["activity_condition"] not in ("activity", "no_activity", "undetermined", "outside_lifetime"): raise ValueError("Invalid activity condition")
-        for prefix in ("", "merge_"):
-            names = tuple(prefix + x for x in OPERATION_FIELDS)
-            total = row.get(prefix + "file_change_occurrences", "")
-            if total and all(row.get(n, "") != "" for n in names) and sum(int(row[n]) for n in names) != int(total): raise ValueError("Operation control does not reconcile")
-            for expected, measured, unknown in (("line_stats_eligible", "line_stats_measured", "line_stats_unknown"), ("size_sides_expected", "size_sides_measured", "size_sides_unknown"), ("text_sides_expected", "text_sides_measured", "text_sides_unknown")):
-                values = [row.get(prefix + n, "") for n in (expected, measured, unknown)]
-                if all(v != "" for v in values) and int(values[0]) != int(values[1]) + int(values[2]): raise ValueError("Coverage denominator does not reconcile")
-        if row["commits"] and row["non_merge_commits"] and row["merge_commits"] and int(row["commits"]) != int(row["non_merge_commits"]) + int(row["merge_commits"]): raise ValueError("Commit controls do not reconcile")
-    for row in result:
-        if row["repository_id"] not in controls: raise ValueError("Detail row has no repository control")
-        if row["record_type"] in ("traffic_referrer", "traffic_path") and controls[row["repository_id"]]["visibility"] == "private": raise ValueError("Private navigation detail cannot be published")
-    for repoid, control in controls.items():
-        for kind, prefix in (("material_stock", ""), ("material_flow", ""), ("material_flow", "merge_")):
-            selected = [r for r in result if r["repository_id"] == repoid and r["record_type"] == kind and (kind != "material_flow" or r["history_kind"] == ("merge_first_parent" if prefix else "non_merge"))]
-            metric_statuses = (("files_present", "stock_count_status"), ("file_bytes_present", "stock_bytes_status")) if kind == "material_stock" else (("file_change_occurrences", "operations_status"), ("lines_added", "line_stats_status"), ("lines_deleted", "line_stats_status"), ("file_bytes_before", "endpoint_bytes_status"), ("file_bytes_after", "endpoint_bytes_status"))
-            for metric, status in metric_statuses:
-                value = control.get(prefix + metric, "")
-                if value == "" or control.get(prefix + status) != "complete": continue
-                legacy_count = kind == "material_stock" and metric == "files_present" and control.get("stock_metric_profile") == "legacy_tree_blob_count"
-                if not selected and int(value) != 0 and not legacy_count: raise ValueError(f"Complete nonzero control lacks material detail: {prefix}{metric}")
-                if selected and all(r.get(status) in ("complete", "not_applicable") for r in selected):
-                    measured = sum(int(r[metric]) for r in selected if r.get(metric, "") != "")
-                    if measured != int(value): raise ValueError(f"Material control mismatch: {prefix}{metric}")
-    return sorted(result, key=lambda r: (int(r["repository_id"]), RECORD_TYPES.index(r["record_type"]), row_key(r)))
+        if key in index:
+            raise ValueError("Duplicate typed daily row key")
+        index[key] = row
+        parent = _parent_key(row)
+        if parent and row["record_type"] not in ("coverage", "collection_issue"):
+            children[parent].append(row)
+    control = index.get(("day",))
+    if control is None:
+        raise ValueError("Daily partition requires one portfolio control")
+    if control["status"] == "complete":
+        seen = sum(row["record_type"] == "repository" and row["present_on_scan"] == "true" for row in index.values())
+        if _number(control, "repositories_seen") != seen:
+            raise ValueError("Complete discovery cohort does not reconcile")
+    for key, row in index.items():
+        rid, kind = row["repository_id"], row["record_type"]
+        if rid and kind != "collection_issue" and ("repository", rid) not in index:
+            raise ValueError("Observation has no repository identity")
+        parent_key = _parent_key(row)
+        if parent_key and parent_key not in index:
+            raise ValueError("Observation has no same-day parent")
+        if kind in ("flow_total", "stock_total", "github_languages", "traffic_top"):
+            _reconcile_details(index, row, children[key])
+        if kind == "flow_total" and row["currency"] == "current":
+            history = index.get(("history", rid), {})
+            if history.get("currency") != "current" or history.get("source_revision") != row["basis_revision"] or not row["source_revision"]:
+                raise ValueError("Flow basis does not match admitted current history")
+        if kind.startswith("material_") and row["source_revision"] and row["source_revision"] != index[parent_key]["source_revision"]:
+            raise ValueError("Material detail uses a different basis from its control")
+    return sorted(index.values(), key=lambda row: (ORDER[row["record_type"]], int(row["repository_id"] or 0), row_key(row)))
 
 
 def day_path(root: str | pathlib.Path, date: str | dt.date) -> pathlib.Path:
     day = _day(date)
-    return pathlib.Path(root) / "daily" / str(day.year) / (day.isoformat() + ".csv")
+    return pathlib.Path(root) / "daily" / f"{day.year:04d}" / f"{day.isoformat()}.csv"
+
+
+def list_days(root: str | pathlib.Path) -> list[str]:
+    path = pathlib.Path(root) / "daily"
+    return sorted({
+        file.stem for file in path.glob("*/*.csv")
+        if DATE.fullmatch(file.stem) and file.parent.name == file.stem[:4] and file.is_file()
+    })
+
+
+def _read_csv(path: pathlib.Path):
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.reader(handle, strict=True)
+        if next(reader, None) != list(DAILY_FIELDS):
+            raise ValueError("Unexpected daily CSV header")
+        yield from (dict(zip(DAILY_FIELDS, cells, strict=True)) for cells in reader)
 
 
 def read_day(root: str | pathlib.Path, date: str | dt.date) -> list[dict[str, str]]:
     path = day_path(root, date)
-    if not path.exists(): return []
-    with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames != list(DAILY_FIELDS): raise ValueError("Unexpected daily CSV header")
-        return validate_day(list(reader), date)
+    return validate_day(_read_csv(path), date) if path.exists() else []
 
 
-def _atomic_csv(path: pathlib.Path, fields: tuple[str, ...], rows: Iterable[Mapping[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    name: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent, prefix=".staging-", delete=False) as handle:
-            name = handle.name
-            writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="raise", lineterminator="\n")
-            writer.writeheader(); writer.writerows(rows)
-            handle.flush(); os.fsync(handle.fileno())
-        os.replace(name, path)
-    finally:
-        if name and os.path.exists(name): os.unlink(name)
+def read_planning_rows(root: str | pathlib.Path, date: str | dt.date) -> list[dict[str, str]]:
+    """Read only census, replay and cohort controls during stateless reconciliation."""
+    path = day_path(root, date)
+    if not path.exists():
+        return []
+    day = _day(date).isoformat()
+    result = []
+    for row in _read_csv(path):
+        if row["record_type"] in ("day", "repository", "history", "legacy_activity", "flow_total"):
+            _scalar_validation(row, day)
+            result.append(row)
+    return result
 
 
 def write_day(root: str | pathlib.Path, date: str | dt.date, rows: Iterable[Mapping[str, Any]]) -> pathlib.Path:
     path = day_path(root, date)
     admitted = validate_day(rows, date)
-    _atomic_csv(path, DAILY_FIELDS, admitted)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    name = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent, prefix=".staging-", delete=False) as handle:
+            name = handle.name
+            writer = csv.writer(handle, lineterminator="\n")
+            quote_all = csv.writer(handle, lineterminator="\n", quoting=csv.QUOTE_ALL)
+            writer.writerow(DAILY_FIELDS)
+            for row in admitted:
+                values = tuple(row[field] for field in DAILY_FIELDS)
+                (quote_all if any("\r" in value for value in values) else writer).writerow(values)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, path)
+    finally:
+        if name:
+            pathlib.Path(name).unlink(missing_ok=True)
     return path
 
 
-def merge_family(existing: Iterable[Mapping[str, Any]], repo_id: str | int, family: str, repository_fields: Mapping[str, Any], detail_rows: Iterable[Mapping[str, Any]] = (), *, preserve_values: bool = False) -> list[dict[str, str]]:
-    """Replace one already-admitted family without altering its independent peers.
-
-    preserve_values=True permits a currency/attempt update without replacing facts.
-    The caller decides admission against old and new graph/profile bases.
-    """
-    if family not in FAMILIES: raise ValueError("Unknown source family")
-    rows = [_normalize(r) for r in existing]; details = [_normalize(r) for r in detail_rows]
-    repoid = str(repo_id)
-    own = FAMILY_FIELDS[family]
-    supplied = set(repository_fields)
-    if supplied - (own | ASSEMBLY_FIELDS): raise ValueError("Cross-family repository update: " + ",".join(sorted(supplied - (own | ASSEMBLY_FIELDS))))
-    control = next((r for r in rows if r["record_type"] == "repository" and r["repository_id"] == repoid), None)
-    if control is None:
-        date = repository_fields.get("date_utc") or (details[0]["date_utc"] if details else None)
-        if not date: raise ValueError("New repository control needs date_utc")
-        control = blank_row("repository", repoid, str(date)); rows.append(control)
-    if not preserve_values:
-        for key in own: control[key] = ""
-    control.update({k: _cell(v) for k, v in repository_fields.items()})
-    typ = DETAIL_TYPE.get(family)
-    if not preserve_values and typ:
-        rows = [r for r in rows if not (r["repository_id"] == repoid and r["record_type"] == typ)]
-        for row in details:
-            if row["record_type"] != typ or row["repository_id"] != repoid or row["date_utc"] != control["date_utc"]: raise ValueError("Wrong family detail ownership")
-        rows.extend(details)
-    elif details: raise ValueError("This family update cannot accept details")
-    return rows
+def family_rows(
+    rows: Iterable[Mapping[str, Any]], repo_id: str | int, family: str, *, history_kind: str = "",
+) -> list[Mapping[str, Any]]:
+    if family not in SCOPES or (history_kind and (family != "flow" or history_kind not in CHANNELS)):
+        raise ValueError("Unknown observation family scope")
+    return [
+        row for row in rows
+        if row.get("repository_id") == str(repo_id)
+        and (row.get("record_type") in SCOPES[family] and row.get("family", "") in ("", family)
+             or row.get("record_type") == "coverage" and row.get("family") == family)
+        and (not history_kind or row.get("history_kind") == history_kind)
+    ]
 
 
-def select_days(root: str | pathlib.Path, start: str | dt.date, end: str | dt.date, *, require_files: bool = True) -> list[dict[str, str]]:
+def replace_family(
+    existing: Iterable[Mapping[str, Any]], repo_id: str | int, family: str,
+    replacement: Iterable[Mapping[str, Any]], *, history_kind: str = "",
+) -> list[Mapping[str, Any]]:
+    old, candidate = list(existing), list(replacement)
+    selected = family_rows(candidate, repo_id, family, history_kind=history_kind)
+    if len(selected) != len(candidate) or len({row["date_utc"] for row in old + candidate}) > 1:
+        raise ValueError("Candidate crosses its observation scope")
+    removed = {row_key(row) for row in family_rows(old, repo_id, family, history_kind=history_kind)}
+    return [row for row in old if row_key(row) not in removed] + candidate
+
+
+def select_days(
+    root: str | pathlib.Path, start: str | dt.date, end: str | dt.date, *, require_files: bool = True,
+) -> list[dict[str, str]]:
     first, last = _day(start), _day(end)
-    if last < first: raise ValueError("Reversed date range")
-    rows: list[dict[str, str]] = []
+    if last < first:
+        raise ValueError("Reversed date range")
+    rows = []
     while first <= last:
-        if require_files and not day_path(root, first).exists(): raise ValueError("Missing daily partition: " + first.isoformat())
-        rows.extend(read_day(root, first)); first += dt.timedelta(days=1)
+        daily = read_day(root, first)
+        if require_files and not daily:
+            raise ValueError("Missing daily partition")
+        rows.extend(daily)
+        first += dt.timedelta(days=1)
     return rows
 
 
-def aggregate_metric(rows: Iterable[Mapping[str, Any]], metric: str, *, record_type: str = "repository", operator: str = "sum", require_complete: bool = True) -> int | None:
-    """Small reader with explicit nonadditive and stock operators."""
-    if metric not in INTEGER_FIELDS: raise ValueError("Unknown numeric metric")
-    base_metric = metric.removeprefix("merge_")
-    prefix = "merge_" if metric.startswith("merge_") else ""
-    if base_metric == "unique_changed_paths" and operator != "path_days": raise ValueError("Daily unique paths aggregate only as explicitly named path_days")
-    stocks = set(STOCK_QUANTITIES) | {"directories_present", "gitlinks_present", "symlinks_present", "canonical_commits_observed", "github_repository_size_kb", "stars", "forks", "subscribers", "github_language_bytes"}
-    if metric in stocks and operator not in ("first", "last"): raise ValueError("Stocks require first/last snapshot selection")
-    if record_type in ("traffic_path", "traffic_referrer") and operator not in ("first", "last"): raise ValueError("Rolling snapshots cannot be time-summed")
-    if "uniques" in metric and operator in ("sum", "path_days"): raise ValueError("Source daily uniques are not period-unique people")
-    selected = [r for r in rows if r.get("record_type") == record_type]
-    if operator in ("first", "last"):
-        # Select a whole snapshot for each repository, rather than one last bucket
-        # or independently carrying a disappeared bucket from an older date.
-        family = "stock" if metric in set(STOCK_QUANTITIES) | {"canonical_commits_observed", "directories_present", "gitlinks_present", "symlinks_present"} else "metadata"
-        groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
-        for row in selected: groups[str(row["repository_id"])].append(row)
-        selected = []
-        for group in groups.values():
-            stamp_key = lambda r: (str(r.get(family + "_observed_at") or r.get("observed_at") or r.get("date_utc")), str(r.get("date_utc")))
-            chosen = (min if operator == "first" else max)(group, key=stamp_key)
-            selected.extend(r for r in group if r.get("date_utc") == chosen.get("date_utc"))
-    family = "flow"
-    if metric == "canonical_commits_observed": family, status = "stock", "stock_status"
-    elif metric in HISTORY_FIELDS: family, status = "history", "history_status"
-    elif metric in ("views_count", "views_uniques"): family, status = "views", "views_status"
-    elif metric in ("clones_count", "clones_uniques"): family, status = "clones", "clones_status"
-    elif metric in STOCK_QUANTITIES or metric in ("directories_present", "gitlinks_present", "symlinks_present"):
-        family = "stock"
-        status = "stock_bytes_status" if metric == "file_bytes_present" else "stock_text_status" if metric in ("text_lines_present", "text_characters_present") else "lfs_status" if metric.startswith("lfs_") else "stock_count_status"
-    elif metric in ("stars", "forks", "subscribers", "github_repository_size_kb"): family, status = "metadata", "metadata_status"
-    elif record_type in ("github_language", "traffic_path", "traffic_referrer"):
-        family, status = {"github_language": "github_languages", "traffic_path": "paths", "traffic_referrer": "referrers"}[record_type], "metric_status"
-    else:
-        status = prefix + ("unique_paths_status" if base_metric == "unique_changed_paths" else "line_stats_status" if base_metric in ("lines_added", "lines_deleted") else "text_churn_status" if base_metric in ("text_bytes_added", "text_bytes_deleted", "characters_added", "characters_deleted") else "endpoint_bytes_status" if base_metric in ("file_bytes_before", "file_bytes_after") else "content_status" if base_metric in ("binary_file_changes", "text_file_changes", "unknown_content_file_changes") else "operations_status")
-    values: list[int] = []
-    signatures = set()
-    for row in selected:
-        if row.get(metric, "") == "":
-            if require_complete: raise ValueError("Unknown requested metric")
+def _measurement(row: Mapping[str, Any], family: str, prefix: str = "") -> dict[str, Any]:
+    prefix = f"{family}_" if prefix else ""
+    fields = {
+        field: row.get(prefix + field)
+        for field in ("observed_at", "observed_from", "observed_to", "metric_profile", "classifier_version", "classifier_fingerprint", "source_revision")
+        if row.get(prefix + field) not in (None, "")
+    }
+    fields["observation_basis"] = "canonical_committer_day" if family == "flow" else "observed_after_close"
+    return fields
+
+
+def _append_coverage(
+    result: list[dict[str, str]], row: Mapping[str, Any], raw: Mapping[str, Any],
+    family: str, specs: tuple, *, prefix: str = "", detail: bool = False,
+) -> None:
+    for domain, status_field, expected_field, attempted_field, measured_field, unknown_field in specs:
+        def value(field):
+            return raw.get(prefix + field) if field else None
+
+        status = value(status_field) or row["status"]
+        expected, attempted, measured, unknown = map(value, (expected_field, attempted_field, measured_field, unknown_field))
+        if domain in ("stock_classification", "flow_operation_classification", "flow_side_classification", "flow_content"):
+            population_status = value("operations_status" if family == "flow" else "stock_count_status")
+            if status not in ("not_observed", "not_applicable", "unavailable") and unknown not in (None, ""):
+                status = "complete" if population_status == "complete" and not int(unknown) else "partial"
+        if detail and status == row["status"] == "complete":
             continue
-        if require_complete and row.get(status) != "complete": raise ValueError("Incomplete requested metric")
-        if require_complete and family == "flow" and row.get("flow_currency") in ("stale", "unknown"): raise ValueError("Stale flow metric")
-        profile_prefix = family + "_" if record_type == "repository" else ""
-        signatures.add((row.get(profile_prefix + "metric_profile", ""), row.get(profile_prefix + "classifier_version", ""), row.get(profile_prefix + "classifier_fingerprint", ""), row.get("history_kind", "") if record_type == "material_flow" else ""))
-        values.append(int(row[metric]))
-    if require_complete and len(signatures) > 1: raise ValueError("Incompatible measurement/classification profiles; select one explicit subset")
-    if not values: return None
-    if operator in ("sum", "path_days", "first", "last"): return sum(values)
-    raise ValueError("Unsupported aggregation operator")
+        if not any(item not in (None, "") for item in (expected, attempted, measured, unknown)) and status == row["status"]:
+            continue
+        dimensions = {field: row[field] for field in MATERIAL_DIMENSIONS} if detail else {}
+        result.append(blank_row(
+            "coverage", row["repository_id"], row["date_utc"], family=family,
+            history_kind=row.get("history_kind", ""), coverage_kind=domain, status=status,
+            expected=expected, attempted=attempted, measured=measured, unknown=unknown,
+            **dimensions,
+        ))
 
 
-SERVICE_FIELDS = {
-    "runs": ("run_id", "mode", "date_utc", "data_date_utc", "started_at", "finished_at", "status", "outcome", "publication_id", "repositories_seen", "repositories_succeeded", "repositories_with_errors", "repositories_degraded", "repositories_failed", "requests", "request_count", "limitation_code", "source_mode", "stateless"),
-    "sources": ("run_id", "mode", "date_utc", "data_date_utc", "repository_id", "repository_name", "family", "status", "legacy_status", "started_at", "finished_at", "observed_from", "observed_to", "observed_at", "publication_id", "source_revision", "metric_profile", "classifier_fingerprint", "requests", "request_count", "expected", "processed", "limitation_code", "currency"),
+FLOW_DOMAINS = (
+    ("flow_commits", "operations_status", "commits_expected", "commits_attempted", "commits_processed", ""),
+    ("flow_operations", "operations_status", "file_changes_expected", "", "file_changes_processed", ""),
+    ("flow_paths", "unique_paths_status", "file_changes_expected", "", "unique_paths_occurrences_processed", ""),
+    ("flow_lines", "line_stats_status", "line_stats_eligible", "", "line_stats_measured", "line_stats_unknown"),
+    ("flow_endpoint_bytes", "endpoint_bytes_status", "size_sides_expected", "", "size_sides_measured", "size_sides_unknown"),
+    ("flow_text", "text_churn_status", "text_sides_expected", "", "text_sides_measured", "text_sides_unknown"),
+    ("flow_operation_classification", "classification_status", "", "", "operation_classification_units_known", "operation_classification_units_unknown"),
+    ("flow_side_classification", "classification_status", "", "", "side_classification_units_known", "side_classification_units_unknown"),
+    ("flow_content", "content_status", "", "", "content_occurrences_measured", "content_occurrences_unknown"),
+)
+STOCK_DOMAINS = (
+    ("stock_tree", "stock_count_status", "", "", "tree_entries_processed", ""),
+    ("stock_count", "stock_count_status", "stock_files_expected", "", "stock_files_processed", ""),
+    ("stock_bytes", "stock_bytes_status", "stock_files_expected", "", "stock_size_files_measured", "stock_size_files_unknown"),
+    ("stock_text", "stock_text_status", "stock_text_files_eligible", "", "stock_text_files_measured", "stock_text_files_unknown"),
+    ("stock_lfs", "lfs_status", "", "", "", ""),
+    ("stock_classification", "classification_status", "", "", "stock_classification_units_known", "stock_classification_units_unknown"),
+    ("stock_content", "content_status", "", "", "", ""),
+)
+
+
+def material_rows(
+    date: str, repo_id: str | int, family: str,
+    fields: Mapping[str, Any], details: Iterable[Mapping[str, Any]],
+) -> list[dict[str, str]]:
+    """Project a stock or flow measurement into controls, classified details and coverage."""
+    if family not in ("flow", "stock"):
+        raise ValueError("Invalid material family")
+    flow = family == "flow"
+    specs = FLOW_DOMAINS if flow else STOCK_DOMAINS
+    provenance = _measurement(fields, family, prefix=family)
+    result = []
+    for channel, prefix in (("non_merge", ""), ("merge_first_parent", "merge_")) if flow else (("", ""),):
+        scope = {"history_kind": channel} if flow else {}
+        quantity_fields = FLOW_QUANTITIES if flow else STOCK_QUANTITIES + ("canonical_commits_observed",)
+        quantities = {name: fields[prefix + name] for name in quantity_fields if prefix + name in fields}
+        status = fields.get(f"{family}_status", "not_observed")
+        if flow and status != "unavailable" and fields.get(prefix + "operations_status"):
+            status = "complete" if all(
+                fields.get(prefix + component) in ("complete", "not_applicable")
+                for component in ("operations_status", "unique_paths_status", "line_stats_status", "endpoint_bytes_status")
+            ) else "partial"
+        limit = fields.get(prefix + "limitation_code") or fields.get("limitation_code")
+        control = blank_row(
+            f"{family}_total", repo_id, date, status=status, limitation_code=limit,
+            **provenance, **scope, **quantities,
+        )
+        result.append(control)
+        _append_coverage(result, control, fields, family, specs, prefix=prefix)
+        for raw in details:
+            if flow and raw["history_kind"] != channel:
+                continue
+            detail_fields = FLOW_QUANTITIES if flow else STOCK_DETAIL
+            detail = blank_row(
+                f"material_{family}", repo_id, date, **scope,
+                **{name: raw[name] for name in MATERIAL_DIMENSIONS},
+                **{name: raw[name] for name in detail_fields if name in raw},
+                status=raw.get("metric_status", status),
+                limitation_code=raw.get("limitation_code"),
+            )
+            result.append(detail)
+            _append_coverage(result, detail, raw, family, specs, detail=True)
+    return result
+
+
+_METRIC_DOMAIN = {
+    **dict.fromkeys(OPERATIONS + ("file_change_occurrences",), "flow_operations"),
+    "unique_changed_paths": "flow_paths",
+    **dict.fromkeys(("lines_added", "lines_deleted"), "flow_lines"),
+    **dict.fromkeys(("file_bytes_before", "file_bytes_after"), "flow_endpoint_bytes"),
+    **dict.fromkeys(("text_bytes_added", "text_bytes_deleted", "characters_added", "characters_deleted"), "flow_text"),
+    **dict.fromkeys(("binary_file_changes", "text_file_changes", "unknown_content_file_changes"), "flow_content"),
+    **dict.fromkeys(("files_present", "directories_present", "symlinks_present", "gitlinks_present"), "stock_count"),
+    "file_bytes_present": "stock_bytes",
+    **dict.fromkeys(("text_lines_present", "text_characters_present"), "stock_text"),
+    **dict.fromkeys(("lfs_pointer_files_present", "lfs_pointer_bytes_present", "lfs_declared_payload_bytes_present"), "stock_lfs"),
+    "canonical_commits_observed": "stock_head_commits",
+}
+SNAPSHOT_CONTROL = {
+    "metadata": "metadata", "stock_total": "stock_total", "material_stock": "stock_total",
+    "github_language": "github_languages", "traffic_referrer": "traffic_top", "traffic_path": "traffic_top",
 }
 
 
-def write_service(root: str | pathlib.Path, table: str, rows: Iterable[Mapping[str, Any]], start_time: str | None = None) -> list[pathlib.Path]:
-    """Upsert safe operational rows into monthly files, retaining attempts."""
-    if table not in SERVICE_FIELDS: raise ValueError("Unknown service table")
-    fields = SERVICE_FIELDS[table]; groups: dict[str, list[dict[str, str]]] = defaultdict(list)
-    for supplied in rows:
-        if set(supplied) - set(fields): raise ValueError("Unknown service field")
-        row = {f: _cell(supplied.get(f)) for f in fields}
-        stamp = row.get("started_at") or start_time or row.get("observed_at") or row.get("finished_at")
-        if not stamp: raise ValueError("Service row needs an actual observation/start time")
-        date = _timestamp(stamp)
-        if not row["run_id"]: raise ValueError("Service row needs run_id")
-        groups[f"{date.year:04d}/{date.month:02d}"].append(row)
-    paths = []
-    for month, new_rows in sorted(groups.items()):
-        path = pathlib.Path(root) / "_collection" / month / (table + ".csv")
-        old_rows: list[dict[str, str]] = []
-        if path.exists():
-            with path.open(encoding="utf-8", newline="") as handle:
-                reader = csv.DictReader(handle)
-                if reader.fieldnames != list(fields): raise ValueError("Unexpected service CSV header")
-                old_rows = list(reader)
-        key_fields = ("run_id",) if table == "runs" else ("run_id", "repository_id", "family", "date_utc", "data_date_utc")
-        merged = {tuple(r[f] for f in key_fields): r for r in old_rows + new_rows}
-        _atomic_csv(path, fields, [merged[k] for k in sorted(merged)])
-        paths.append(path)
-    return paths
+def aggregate_metric(
+    rows: Iterable[Mapping[str, Any]], metric: str, *, record_type: str = "history",
+    operator: str = "sum", require_complete: bool = True,
+    family: str = "", history_kind: str = "",
+) -> int | None:
+    """Read comparable values and always check the admitted whole-family basis."""
+    if record_type not in FIELDS_BY_TYPE or metric not in INTEGERS or metric not in FIELDS_BY_TYPE[record_type]:
+        raise ValueError("Unknown observation metric")
+    if record_type in ("day", "coverage", "collection_run"):
+        raise ValueError("Operational evidence uses its own grain")
+    if operator not in ("sum", "path_days", "first", "last"):
+        raise ValueError("Unknown aggregation operator")
+    if (metric == "unique_changed_paths") != (operator == "path_days"):
+        raise ValueError("Daily unique paths aggregate as path-days only")
+    if metric == "uniques" and operator == "sum":
+        raise ValueError("Source daily uniques are not period-unique people")
+    if record_type in SNAPSHOT_CONTROL and operator not in ("first", "last"):
+        raise ValueError("Snapshot requires whole first/last observation selection")
+    if record_type in ("flow_total", "material_flow") and history_kind not in CHANNELS:
+        raise ValueError("Select exactly one flow channel")
+    if record_type == "traffic_daily" and family not in ("views", "clones"):
+        raise ValueError("Select exactly one daily Traffic family")
+    partition = defaultdict(dict)
+    for row in rows:
+        partition[row["date_utc"]][row_key(row)] = row
+    selected_snapshots = {}
+    if record_type in SNAPSHOT_CONTROL:
+        for index in partition.values():
+            for control in index.values():
+                if control["record_type"] != SNAPSHOT_CONTROL[record_type]:
+                    continue
+                if record_type in ("traffic_path", "traffic_referrer") and control["family"] != (
+                    "paths" if record_type == "traffic_path" else "referrers"
+                ):
+                    continue
+                rid = control["repository_id"]
+                stamp = (control.get("observed_at") or control["date_utc"], control["date_utc"])
+                if rid not in selected_snapshots or (stamp > selected_snapshots[rid] if operator == "last" else stamp < selected_snapshots[rid]):
+                    selected_snapshots[rid] = stamp
+    values = []
+    signatures = set()
+    for day, index in partition.items():
+        for row in index.values():
+            if row["record_type"] != record_type or (family and row.get("family") != family) or (history_kind and row.get("history_kind") != history_kind):
+                continue
+            if record_type in SNAPSHOT_CONTROL and selected_snapshots.get(row["repository_id"], ("", ""))[1] != day:
+                continue
+            parent_key = _parent_key({field: row.get(field, "") for field in DAILY_FIELDS})
+            control = index.get(parent_key) if parent_key else row
+            if control is None:
+                raise ValueError("Observations require their same-day control")
+            if record_type in ("history", "flow_total", "material_flow") and control.get("currency") != "current":
+                raise ValueError("History basis has not been verified")
+            if record_type in ("flow_total", "material_flow"):
+                history = index.get(("history", row["repository_id"]), {})
+                if history.get("currency") != "current" or history.get("source_revision") != control.get("basis_revision"):
+                    raise ValueError("Flow uses a different census basis")
+            domain = _METRIC_DOMAIN.get(metric, "")
+            coverage_family = "flow" if domain.startswith("flow_") else "stock"
+            status = _coverage_status(index, row, coverage_family, domain) or control.get("status", "")
+            if require_complete and (
+                status not in ("complete", "not_applicable")
+                or _coverage_status(index, control, coverage_family, domain) not in ("complete", "not_applicable")
+                or (row.get(metric, "") == "" and status != "not_applicable")
+            ):
+                raise ValueError("Incomplete requested metric")
+            if row.get(metric, "") != "":
+                values.append(int(row[metric]))
+                signatures.add(tuple(control.get(field, "") for field in ("metric_profile", "classifier_fingerprint")))
+    if len(signatures) > 1:
+        raise ValueError("Incompatible acquisition or classification profiles")
+    return sum(values) if values else None

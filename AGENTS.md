@@ -30,19 +30,19 @@ Keep the repository as a compact evidence collector, not an analytics product.
 Core rules:
 
 1. Repository discovery remains automatic; do not maintain a normal-operation allow-list.
-2. The scheduled collection runs at **02:00 UTC** and writes the latest fully closed UTC day. Current-day daily activity and Traffic rows are excluded.
+2. The scheduled collection is configured for **02:00 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets.
 3. Branch/ref names are internal resolution details and must not become stored observation dimensions.
 4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed Git paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings. Public Traffic paths are the explicit source-specific audience exception; private navigation remains suppressed.
 5. Process pinned canonical trees and file changes transiently for joint material classification, counts, line statistics and exact blob-byte sizes. Store no file inventory. Exact complete totals require complete enumeration; partial known amounts retain explicit coverage. Count logical blob paths, including symlink blobs; gitlinks are separate references.
 6. Store observations, not derived conclusions. Do not add rankings, scores, trends, growth rates, moving averages, or similar analytics to the collection layer.
 7. Preserve provenance and `unknown != zero`. Never turn an unavailable value into zero.
-8. Historical backfill remains manual and bounded. Reconstruct available canonical Git facts without fabricating historical GitHub metadata, observed-head snapshots, language bytes, or expired Traffic. Preserve independently observed families during flow corrections.
+8. Historical backfill remains manual and uses explicit inclusive closed UTC date bounds. Reconstruct supportable Git facts and still-retained daily Traffic buckets. Preserve independently observed snapshots and source families during repairs.
 9. Keep implementation dependency-light and API-first using the Python standard library and GitHub APIs. A selected bounded native-Git profile may process temporary objects for demonstrated exactness needs; it never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
 10. Keep descriptive files route-oriented. Do not manually duplicate generated observations into documentation.
 11. Update `SCHEMA.md` whenever stored field semantics change, and update README only when the repository-level route or operating model changes.
-12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`, one whole-portfolio partition per closed UTC day. Registry and attempt-level service records have separate compact owners under `observations/`. No dual-write compatibility store is maintained.
+12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Store portfolio scope, admitted source families, coverage, and essential attempt outcomes as typed rows in each date. Derive repository profiles from the dated observations.
 13. Keep ordinary/root flows separate from merge-first-parent flows. Joint material quantities have their declared grain; repository controls are never added to their own detail rows.
-14. Protected checkpoints advance only after coherent remote publication. Publish valid degraded evidence before returning its nonzero collection outcome; failed validation or publication retains the previous remote product.
+14. Reconcile verified Git history independently of material replay. Retract superseded flow quantities under a confirmed basis change and retain pending coverage for deferred work. Publish only validated candidate paths in one remote update. Report degraded and source-unavailable outcomes after valid evidence is published. Advance optional protected checkpoints only after remote confirmation.
 15. Run development verification locally. Do not launch hosted Actions for development testing or private-repository workflow execution.
 
 

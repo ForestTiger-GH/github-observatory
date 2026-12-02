@@ -1,15 +1,13 @@
 # Repository profiles
 
-Start here to inspect the repository portfolio. This directory routes readers to generated evidence rather than maintaining copies of metrics.
+Read `observations/daily/YYYY/YYYY-MM-DD.csv` at the repository root for each required UTC date. The daily file contains identity, source observations, and coverage for that date.
 
-## Portfolio and repository views
+## Find a repository
 
-Use `../observations/repositories.csv` to resolve stable repository IDs, mutable names, descriptions, visibility, archive state and discovery provenance. Discovery covers the credential-visible owner universe; absence does not prove deletion.
+Select `repository` rows and follow the stable `repository_id` across dates. Names and descriptions are dated evidence. Use the latest comparable completed discovery to establish scan presence. Use a repository's dated observations to trace changes in names, visibility, archive state, and description.
 
-Read the required dates under `../observations/daily/`, using the date/year partition rule and filtering `repository_id`. Repository rows carry controls and source status; material-flow and material-stock rows carry joint composition. GitHub language and permitted public rolling Traffic observations have their own record types in the same daily file.
+## Read activity, stock, and audience
 
-Use `../observations/_collection/` for attempt-level source availability and freshness. A present partition can still contain partial or unobserved families. A missing day is missing evidence, and measured zero differs from unknown.
+Filter the daily files to the repository ID, then select the family appropriate to the question. `history` holds canonical event-day counts. `flow_total` and `stock_total` hold family controls, while `material_flow` and `material_stock` break down the same measurements. GitHub language and audience records have their own controls and measurement grain.
 
-## Interpretation
-
-`../SCHEMA.md` owns exact meanings, merge and history-revision policy, valid aggregation, source windows and historical limits. Select one statistical grain before aggregation; repository controls and their material details must not be summed together. Source content, private paths, authors and effort cannot be inferred from aggregate observations.
+Check `day`, the relevant family control, and any `collection_run` or `collection_issue` records for completeness. A missing date, an incomplete source, and a measured zero convey different evidence. [SCHEMA.md](../SCHEMA.md) defines each grain and its supported comparisons.

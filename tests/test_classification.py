@@ -30,6 +30,16 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(self.classifier.classify("DATA.TAR.GZ")["file_extension"], "tar.gz")
         self.assertEqual(self.classifier.classify(".gitignore")["file_extension"], "none")
 
+    def test_unknown_suffix_never_enters_public_categories(self):
+        result = self.classifier.classify("report.internal-project-codename")
+        self.assertEqual(result["file_extension"], "other")
+        self.assertIn(result["file_extension"], self.classifier.extension_categories)
+
+    def test_generated_observatory_rule_is_repository_scoped(self):
+        path = "observations/daily/2026/2026-12-01.csv"
+        self.assertEqual(self.classifier.classify(path, "1381835317")["material_origin"], "generated")
+        self.assertNotEqual(self.classifier.classify(path, "2")["material_origin"], "generated")
+
     def test_origin_precedence_and_no_whole_repository_guess(self):
         self.assertEqual(self.classifier.classify("vendor/generated/code.py")["material_origin"], "generated")
         self.assertEqual(self.classifier.classify("vendor/code.py")["material_origin"], "vendored")

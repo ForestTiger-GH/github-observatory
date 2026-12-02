@@ -6,96 +6,219 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import daily
 import publish
+import state
+
+
+DAY = "2026-12-01"
+OLD_DAY = "2026-10-23"
+ATTEMPT = "actions-123-1"
+PUBLICATION = "publication-123-1"
 
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.repository = pathlib.Path(self.temporary.name)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.remote = self.root / "remote.git"
+        self.repository = self.root / "collect"
         self.data = self.repository / "observations"
-        self.data.mkdir()
-        self.state = self.repository / "protected"
-        self.state.mkdir()
-        (self.state / "publication.json").write_text(json.dumps({
-            "publication_id": "attempt_1", "outcome": "degraded"
-        }))
+        self.state = self.root / "protected"
+        self.root_git(["init", "--bare", "--initial-branch=main", str(self.remote)])
+        self.root_git(["clone", "--quiet", str(self.remote), str(self.repository)])
+        self.configure(self.repository)
+        self.write(OLD_DAY)
+        self.git(["add", "--", "observations"])
+        self.git(["commit", "--message", "Initial observations"])
+        self.git(["push", "origin", "HEAD:refs/heads/main"])
+        self.base = publish.capture_base(self.repository)
 
-    def invoke(self, *, changed=True, remote="old", fail_push=False):
-        calls = []
-        committed = False
+    def root_git(self, arguments):
+        return publish._git(arguments, self.root)
 
-        def git(arguments, repository):
-            nonlocal committed
-            self.assertEqual(repository, self.repository)
-            calls.append(arguments)
-            if arguments[:3] == ["diff", "--cached", "--name-only"]:
-                return "observations/daily/2026/2026-12-01.csv\0" if changed else ""
-            if arguments == ["rev-parse", "HEAD"]:
-                return "new" if committed else "old"
-            if arguments == ["rev-parse", "FETCH_HEAD"]:
-                return remote
-            if arguments[0] == "commit":
-                committed = True
-            if arguments[0] == "push" and fail_push:
-                raise publish.PublicationError("git_push_failed")
-            return ""
+    def git(self, arguments):
+        return publish._git(arguments, self.repository)
 
-        with mock.patch.object(publish, "validate_observations"), mock.patch.object(publish, "_acknowledge") as acknowledge:
-            try:
-                result = publish.publish(self.data, self.state, "Publish observations", repository=self.repository, git=git)
-            except Exception:
-                self.assertFalse(acknowledge.called)
-                raise
-            self.assertEqual(acknowledge.call_args.args, (self.state, "attempt_1", result))
-            if changed:
-                self.assertEqual(calls[-1], ["push", "origin", "HEAD:refs/heads/main"])
-            return result, calls
+    def configure(self, repository):
+        publish._git(["config", "user.email", "test@example.com"], repository)
+        publish._git(["config", "user.name", "Observatory Test"], repository)
 
-    def test_degraded_evidence_publishes_before_acknowledgment(self):
-        result, calls = self.invoke()
-        self.assertEqual(result, "new")
-        self.assertLess(next(i for i, x in enumerate(calls) if x[0] == "fetch"), next(i for i, x in enumerate(calls) if x[0] == "commit"))
+    def write(self, day=DAY, **fields):
+        row = daily.blank_row("day", "", day, observation_basis="test_fixture", **fields)
+        return daily.write_day(self.data, day, [row])
 
-    def test_failed_push_does_not_advance_checkpoints(self):
-        with self.assertRaisesRegex(publish.PublicationError, "git_push_failed"):
-            self.invoke(fail_push=True)
+    def stage(self, outcome=1, days=(DAY,)):
+        publish.write_manifest(
+            self.data, self.state, publication_id=PUBLICATION, run_id=ATTEMPT, mode="collect",
+            outcome=outcome, changed_days=days, base_commit=self.base, start_date=DAY, end_date=DAY,
+        )
+        state.stage_checkpoint(self.state, "1", {"pending_ranges": []}, PUBLICATION)
 
-    def test_remote_change_requires_new_collection(self):
-        with self.assertRaisesRegex(publish.PublicationError, "remote_changed_retry_collection"):
-            self.invoke(remote="another_writer")
+    def invoke(self, outcome=1, git=None):
+        return publish.publish(self.data, self.state, outcome, repository=self.repository, git=git)
 
-    def test_no_change_acknowledges_existing_remote_revision(self):
-        result, calls = self.invoke(changed=False)
-        self.assertEqual(result, "old")
-        self.assertFalse(any(x[0] in {"commit", "push"} for x in calls))
+    def remote_tip(self):
+        return publish.capture_base(self.remote)
 
-    def test_unrelated_staged_changes_are_never_committed(self):
-        def git(arguments, repository):
-            if arguments[0] == "diff":
-                return "scripts/private.py\0observations/daily/2026/2026-12-01.csv\0"
-            return ""
-        with mock.patch.object(publish, "validate_observations"), mock.patch.object(publish, "_acknowledge") as acknowledge:
-            with self.assertRaisesRegex(publish.PublicationError, "unrelated_staged_changes"):
-                publish.publish(self.data, self.state, "message", repository=self.repository, git=git)
-            acknowledge.assert_not_called()
+    def peer(self):
+        repository = self.root / "peer"
+        self.root_git(["clone", "--quiet", str(self.remote), str(repository)])
+        self.configure(repository)
+        return repository
 
-    def test_protected_state_cannot_enter_observations(self):
-        with self.assertRaisesRegex(publish.PublicationError, "protected_state_inside_observations"):
-            publish.publish(self.data, self.data / "private", "message", repository=self.repository)
+    def advance_remote(self, repository):
+        (repository / "note.md").write_text("Concurrent independent change.\n", encoding="utf-8")
+        publish._git(["add", "--", "note.md"], repository)
+        publish._git(["commit", "--message", "Concurrent upstream change"], repository)
+        publish._git(["push", "origin", "HEAD:refs/heads/main"], repository)
 
-    def test_failed_collection_is_not_publishable(self):
-        (self.state / "publication.json").write_text(json.dumps({"publication_id": "attempt_1", "outcome": "failed"}))
-        with self.assertRaisesRegex(publish.PublicationError, "collection_not_publishable"):
+    def test_partial_or_coverage_only_publication_acknowledges_after_fast_forward(self):
+        self.write(status="unavailable")
+        self.stage(outcome=3)
+        commit = self.invoke(outcome=3)
+        self.assertNotEqual(commit, self.base)
+        self.assertEqual(self.remote_tip(), commit)
+        self.assertEqual(self.git(["rev-parse", "HEAD^"]).decode().strip(), self.base)
+        self.assertEqual(self.git(["diff", "--name-only", self.base, commit]).decode().splitlines(),
+                         ["observations/daily/2026/2026-12-01.csv"])
+        self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], commit)
+
+    def test_explicit_corpus_validation_rejects_noncanonical_file_and_targeted_publish_does_not_read_old_day(self):
+        self.write()
+        bad = self.data / "repositories.csv"
+        bad.write_text("legacy", encoding="utf-8")
+        with self.assertRaises(publish.PublicationError):
+            publish.validate_observations(self.data)
+        bad.unlink()
+        self.stage()
+        with mock.patch.object(daily, "read_day", wraps=daily.read_day) as reads:
             self.invoke()
+        self.assertEqual([call.args[1] for call in reads.call_args_list], [DAY])
+        publish.validate_observations(self.data)
 
-    def test_unvalidated_partition_prevents_any_git_work(self):
-        git = mock.Mock()
-        with mock.patch.object(publish, "validate_observations", side_effect=ValueError("invalid")):
-            with self.assertRaises(ValueError):
-                publish.publish(self.data, self.state, "message", repository=self.repository, git=git)
-        git.assert_not_called()
+    def test_remote_change_rejects_candidate_without_acknowledgment(self):
+        self.write()
+        self.stage()
+        self.advance_remote(self.peer())
+        with self.assertRaisesRegex(publish.PublicationError, "remote_changed_retry_collection"):
+            self.invoke()
+        self.assertEqual(publish.capture_base(self.repository), self.base)
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_push_ref_race_after_fetch_preserves_upstream_and_checkpoint(self):
+        self.write()
+        self.stage()
+        peer = self.peer()
+
+        def git(arguments, repository):
+            if arguments[0] == "push":
+                self.advance_remote(peer)
+            return publish._git(arguments, repository)
+
+        with self.assertRaisesRegex(publish.PublicationError, "git_push_failed"):
+            self.invoke(git=git)
+        self.assertNotEqual(self.remote_tip(), publish.capture_base(self.repository))
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_lease_refuses_recreation_if_main_disappears_after_fetch(self):
+        self.write()
+        self.stage()
+
+        def git(arguments, repository):
+            if arguments[0] == "push":
+                publish._git(["update-ref", "-d", publish.TARGET_REF], self.remote)
+            return publish._git(arguments, repository)
+
+        with self.assertRaisesRegex(publish.PublicationError, "git_push_failed"):
+            self.invoke(git=git)
+        with self.assertRaisesRegex(publish.PublicationError, "git_rev-parse_failed"):
+            self.remote_tip()
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_lost_push_receipt_confirms_remote_commit_before_acknowledgment(self):
+        self.write()
+        self.stage()
+
+        def git(arguments, repository):
+            output = publish._git(arguments, repository)
+            if arguments[0] == "push":
+                raise publish.PublicationError("git_push_timed_out")
+            return output
+
+        commit = self.invoke(git=git)
+        self.assertEqual(self.remote_tip(), commit)
+        self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], commit)
+        self.assertEqual(self.invoke(), commit)
+
+    def test_lost_push_receipt_proves_reachability_without_acking_against_changed_tip(self):
+        self.write()
+        self.stage()
+
+        def git(arguments, repository):
+            output = publish._git(arguments, repository)
+            if arguments[0] == "push":
+                self.advance_remote(self.peer())
+                raise publish.PublicationError("git_push_timed_out")
+            return output
+
+        commit = self.invoke(git=git)
+        self.assertNotEqual(self.remote_tip(), commit)
+        publish._git(["merge-base", "--is-ancestor", commit, self.remote_tip()], self.remote)
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_verified_no_change_uses_current_remote_without_new_commit(self):
+        self.stage(days=())
+        self.assertEqual(self.invoke(), self.base)
+        self.assertEqual(self.remote_tip(), self.base)
+        self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], self.base)
+
+    def test_rejects_modified_candidate_and_unlisted_observation_file(self):
+        path = self.write()
+        self.stage()
+        original = path.read_bytes()
+        path.write_bytes(original + b"\n")
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_digest_mismatch"):
+            self.invoke()
+        path.write_bytes(original)
+        (self.data / "diagnostics.tmp").write_text("source details", encoding="utf-8")
+        with self.assertRaisesRegex(publish.PublicationError, "unexpected_observation_change"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_fails_closed_on_symlink_or_unrelated_staged_changes(self):
+        path = self.write()
+        self.stage()
+        target = self.root / "copy.csv"
+        target.write_bytes(path.read_bytes())
+        path.unlink()
+        path.symlink_to(target)
+        with self.assertRaisesRegex(publish.PublicationError, "invalid_observation_path"):
+            self.invoke()
+        path.unlink()
+        path.write_bytes(target.read_bytes())
+        (self.repository / "note.md").write_text("Unrelated staged work.", encoding="utf-8")
+        self.git(["add", "--", "note.md"])
+        with self.assertRaisesRegex(publish.PublicationError, "unexpected_staged_path"):
+            self.invoke()
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_manifest_binds_outcome_attempt_schema_and_paths(self):
+        self.write()
+        self.stage()
+        with self.assertRaisesRegex(publish.PublicationError, "collection_exit_mismatch"):
+            self.invoke(outcome=3)
+        with mock.patch.dict(publish.os.environ, {"OBSERVATORY_RUN_ID": "other-run"}):
+            with self.assertRaisesRegex(publish.PublicationError, "collection_attempt_mismatch"):
+                self.invoke()
+        path = self.state / publish.MANIFEST_NAME
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["files"]["../../private.csv"] = {"size": 1, "sha256": "a" * 64}
+        path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaisesRegex(publish.PublicationError, "invalid_partition_layout"):
+            self.invoke()
 
 
 if __name__ == "__main__":

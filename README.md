@@ -1,20 +1,17 @@
 # github-observatory
 
-A compact evidence collector for the quantitative evolution of software, documents, research, knowledge and data in an automatically discovered GitHub repository portfolio.
+A compact evidence collector for the quantitative evolution of software, documents, research, knowledge, and data in an automatically discovered GitHub repository portfolio.
 
 ## Routes
 
-- `profiles/` — entry point for inspecting the observed repository landscape.
-- `observations/repositories.csv` — stable repository identities and last-known discovery metadata.
-- `observations/daily/` — one portfolio-wide CSV per closed UTC day, partitioned by year.
-- `observations/_collection/` — monthly collection-attempt and source coverage evidence.
-- [SCHEMA.md](SCHEMA.md) — field semantics, valid aggregation, provenance and recovery limits.
-- `scripts/` — collection, reconstruction, migration and safe publication.
+- [Repository profiles](profiles/) guides exploration of the observed portfolio.
+- `observations/daily/YYYY/YYYY-MM-DD.csv` holds one self-contained portfolio record per observed closed UTC day.
+- [SCHEMA.md](SCHEMA.md) defines record keys, quantities, coverage, and valid aggregation.
 
 ## Operation
 
-Run `python scripts/collect.py` with `OBSERVATORY_TOKEN` and the desired `OBSERVATORY_OWNER`. Normal collection targets the latest closed UTC day; the scheduled public workflow runs at 02:00 UTC. Source state and canonical history are pinned internally, while branch names and source content remain outside the observation product.
+The public Observatory workflow schedules collection at `02:00 UTC`. At startup, the collector selects the latest closed UTC day. Actual source acquisition times are recorded with observations. Manual daily dispatch follows the same selection rule.
 
-Historical reconstruction is manual. Use `python scripts/backfill.py --help` for bounded date and acquisition options. Migration uses `python scripts/migrate.py --source <legacy-root> --output observations`; conversion preserves supportable old facts and leaves unmeasured historical fields empty.
+Run `python scripts/collect.py --help` for local collection with `OBSERVATORY_TOKEN` and `OBSERVATORY_OWNER`. Run `python scripts/backfill.py --start YYYY-MM-DD --end YYYY-MM-DD` for bounded reconstruction over up to 366 inclusive closed UTC dates. `--max-days` limits material replay dates per repository. Backfill preserves original after-close observations. Use a disposable checkout or separate data root for local verification. Hosted acquisition uses the source token, while the publisher uses the Observatory repository’s scoped workflow token.
 
-The collector retains classified quantities and coverage. Charts, rankings, productivity judgments and other derived conclusions belong to consumers of the daily evidence.
+Collection exit codes are `0` complete, `1` degraded, `3` source unavailable, and `2` fatal. The publisher admits validated candidates for the first three outcomes. The workflow publishes an admitted degraded or source-unavailable result before reporting failure. `python scripts/publish.py --validate-all` validates the complete daily archive locally.

@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
-import daily
 import materials
 
 
@@ -23,11 +22,16 @@ def blob(path, oid="blob1", size=10, mode="100644"):
     return {"path": path, "sha": oid, "type": "blob", "size": size, "mode": mode}
 
 
+def tree(oid, entries, truncated=False):
+    return {"sha": oid, "tree": entries, "truncated": truncated}
+
+
 class Fake:
-    def __init__(self, responses, binary=False):
+    def __init__(self, responses, binary=False, blob_metadata=True):
         self.responses = responses
         self.calls = []
         self.binary = binary
+        self.blob_metadata = blob_metadata
 
     def get(self, path, params=None):
         self.calls.append((path, params))
@@ -41,34 +45,43 @@ class Fake:
         return SimpleNamespace(data=response, headers={}, status=200)
 
     def graphql(self, query, variables):
+        if not self.blob_metadata:
+            return {"repository": {}}
         return {"repository": {"b" + name[1:]: {"oid": oid, "byteSize": int(oid[4:]) if oid.startswith("size") else 10, "isBinary": self.binary} for name, oid in variables.items() if name.startswith("o") and name != "owner"}}
 
 
 class StockTests(unittest.TestCase):
     def test_logical_blob_multiplicity_symlink_and_gitlink(self):
-        fake = Fake({"/repos/owner/sample/git/trees/head": {"tree": [blob("src/a.py"), blob("src/b.py"), blob("link", "linkblob", 5, "120000"), {"path": "src", "sha": "tree", "type": "tree", "mode": "040000"}, {"path": "module", "sha": "gitlink", "type": "commit", "mode": "160000"}], "truncated": False}})
-        fields, rows = materials.collect_stock(fake, REPO, "head", context())
+        fake = Fake({"/repos/owner/sample/git/trees/root-tree": tree("root-tree", [blob("src/a.py"), blob("src/b.py"), blob("link", "linkblob", 5, "120000"), {"path": "src", "sha": "tree", "type": "tree", "mode": "040000"}, {"path": "module", "sha": "gitlink", "type": "commit", "mode": "160000"}])})
+        fields, rows = materials.collect_stock(fake, REPO, "head", context(head_tree_oid="root-tree"))
         self.assertEqual((fields["files_present"], fields["file_bytes_present"], fields["symlinks_present"], fields["gitlinks_present"]), (3, 25, 1, 1))
         self.assertEqual(sum(r["file_bytes_present"] for r in rows), 25)
         self.assertFalse(any(r["git_entry_kind"] == "gitlink" for r in rows))
-        daily.validate_day([daily.blank_row("repository", "17", "2026-12-01", **fields), *rows], "2026-12-01")
+        self.assertEqual(fake.calls[0][0], "/repos/owner/sample/git/trees/root-tree")
 
     def test_truncated_recursive_tree_expands_each_shared_subtree_path(self):
         tree_url = "/repos/owner/sample/git/trees/"
-        fake = Fake({(tree_url + "head", (("recursive", "1"),)): {"tree": [], "truncated": True}, tree_url + "head": {"tree": [{"path": name, "sha": "shared", "type": "tree", "mode": "040000"} for name in ("a", "b")]}, tree_url + "shared": {"tree": [blob("f.py")]}})
-        tree = materials.read_complete_tree(fake, REPO, "head")
-        self.assertTrue(tree.complete)
-        self.assertEqual({e["path"] for e in tree.entries}, {"a", "b", "a/f.py", "b/f.py"})
+        fake = Fake({(tree_url + "head", (("recursive", "1"),)): tree("head", [], True), tree_url + "head": tree("head", [{"path": name, "sha": "shared", "type": "tree", "mode": "040000"} for name in ("a", "b")]), tree_url + "shared": tree("shared", [blob("f.py")])})
+        result = materials.read_complete_tree(fake, REPO, "head")
+        self.assertTrue(result.complete)
+        self.assertEqual({e["path"] for e in result.entries}, {"a", "b", "a/f.py", "b/f.py"})
         self.assertEqual(sum(c[0].endswith("shared") for c in fake.calls), 1)
+
+    def test_unverified_tree_identity_or_truncation_cannot_establish_stock(self):
+        for invalid in (tree("head-commit", []), {"sha": "head-tree", "tree": []}):
+            fake = Fake({"/repos/owner/sample/git/commits/head-commit": {"sha": "head-commit", "tree": {"sha": "head-tree"}},
+                         "/repos/owner/sample/git/trees/head-tree": invalid})
+            fields, rows = materials.collect_stock(fake, REPO, "head-commit", context())
+            self.assertEqual((fields["stock_status"], fields["files_present"], fields["file_bytes_present"], rows), ("unavailable", "", "", []))
 
     def test_size_unavailable_stays_unknown(self):
         entry = blob("src/a.py")
         del entry["size"]
-        fake = Fake({"/repos/owner/sample/git/trees/head": {"tree": [entry], "truncated": False}})
-        fields, rows = materials.collect_stock(fake, REPO, "head", context())
+        fake = Fake({"/repos/owner/sample/git/trees/head": tree("head", [entry])}, blob_metadata=False)
+        fields, rows = materials.collect_stock(fake, REPO, "head-commit", context(head_tree_oid="head"))
         self.assertEqual(fields["files_present"], 1)
         self.assertEqual(fields["file_bytes_present"], "")
-        self.assertEqual(fields["stock_bytes_status"], "partial")
+        self.assertEqual(fields["stock_bytes_status"], "unavailable")
         self.assertEqual(rows[0]["file_bytes_present"], "")
 
     def test_empty_tree_is_exact_zero(self):
@@ -77,8 +90,8 @@ class StockTests(unittest.TestCase):
         self.assertEqual(rows, [])
 
     def test_optional_text_budget_does_not_invent_eligibility(self):
-        fake = Fake({"/repos/owner/sample/git/trees/head": {"tree": [blob("src/a.py", size=100)]}})
-        fields, rows = materials.collect_stock(fake, REPO, "head", context(measure_text=True, max_content_bytes=10))
+        fake = Fake({"/repos/owner/sample/git/trees/head": tree("head", [blob("src/a.py", size=100)])})
+        fields, rows = materials.collect_stock(fake, REPO, "head-commit", context(head_tree_oid="head", measure_text=True, max_content_bytes=10))
         self.assertEqual(rows[0]["stock_text_files_eligible"], "")
         self.assertEqual(fields["stock_text_files_eligible"], "")
         self.assertEqual(fields["text_lines_present"], "")
@@ -89,8 +102,8 @@ class FlowTests(unittest.TestCase):
     def source(self, status="modified", binary=False, additions=2, deletions=1, old="docs/a.md", new="docs/a.md"):
         record = {"filename": new, "status": status, "additions": additions, "deletions": deletions}
         if status == "renamed": record["previous_filename"] = old
-        fake = Fake({"/repos/owner/sample/commits/child": {"sha": "child", "parents": [{"sha": "parent"}], "files": [record]}, "/repos/owner/sample/git/trees/parent": {"tree": [blob(old, "size10", 10)]}, "/repos/owner/sample/git/trees/child": {"tree": [blob(new, "size15", 15)]}}, binary=binary)
-        node = {"oid": "child", "parents": ["parent"], "parent_count": 1, "changedFilesIfAvailable": 1}
+        fake = Fake({"/repos/owner/sample/commits/child": {"sha": "child", "parents": [{"sha": "parent"}], "files": [record]}, "/repos/owner/sample/git/trees/before-tree": tree("before-tree", [blob(old, "size10", 10)]), "/repos/owner/sample/git/trees/after-tree": tree("after-tree", [blob(new, "size15", 15)])}, binary=binary)
+        node = {"oid": "child", "parents": ["parent"], "parent_count": 1, "changedFilesIfAvailable": 1, "tree_oid": "after-tree", "parent_tree_oid": "before-tree"}
         return fake, node
 
     def test_rename_directional_classification_and_primary_unique(self):
@@ -101,7 +114,6 @@ class FlowTests(unittest.TestCase):
         self.assertEqual((research["files_renamed"], research["unique_changed_paths"], research["lines_added"], research["file_bytes_after"]), (1, 1, 2, 15))
         self.assertEqual((docs["file_change_occurrences"], docs["unique_changed_paths"], docs["lines_deleted"], docs["file_bytes_before"]), (0, 0, 1, 10))
         self.assertEqual(fields["unique_changed_paths"], 1)
-        daily.validate_day([daily.blank_row("repository", "17", "2026-12-01", **fields), *rows], "2026-12-01")
         self.assertTrue(all("path" not in r and "sha" not in r and "patch" not in r for r in rows))
 
     def test_binary_lines_inapplicable_not_numeric_zero(self):
@@ -122,22 +134,38 @@ class FlowTests(unittest.TestCase):
         base = "/repos/owner/sample/commits/root"
         page1 = {"sha": "root", "parents": [], "files": [{"filename": str(i)} for i in range(100)]}
         page2 = {"sha": "root", "parents": [], "files": [{"filename": "last"}]}
-        fake = Fake({(base, (("page", 1), ("per_page", 100))): (page1, {"link": '<https://api.github.com/next>; rel="next"'}), (base, (("page", 2), ("per_page", 100))): page2})
+        next_page = "https://api.github.com" + base + "?page=2&per_page=100"
+        fake = Fake({base: (page1, {"link": f'<{next_page}>; rel="next"'}), next_page: page2})
         files, complete, code = materials.iter_commit_file_changes(fake, REPO, {"oid": "root", "parents": [], "changedFilesIfAvailable": 101})
         self.assertEqual((len(files), complete, code), (101, True, ""))
 
     def test_commit_file_cap_remains_partial(self):
         base = "/repos/owner/sample/commits/root"
-        fake = Fake({(base, (("page", page), ("per_page", 100))): {"sha": "root", "parents": [], "files": [{"filename": str(page * 100 + i)} for i in range(100)]} for page in range(1, 31)})
+        pages = [base, *(f"https://api.github.com{base}?page={page}&per_page=100" for page in range(2, 31))]
+        fake = Fake({url: ({"sha": "root", "parents": [], "files": [{"filename": str(page * 100 + i)} for i in range(100)]},
+                          {"link": f'<{pages[page + 1]}>; rel="next"'} if page < 29 else {}) for page, url in enumerate(pages)})
         files, complete, code = materials.iter_commit_file_changes(fake, REPO, {"oid": "root", "parents": []})
         self.assertEqual((len(files), complete, code), (3000, False, "commit_file_cap"))
 
     def test_merge_requires_explicit_parent_compare(self):
         base = "/repos/owner/sample/compare/first...merge"
-        fake = Fake({base: {"merge_base_commit": {"sha": "first"}, "files": []}})
+        fake = Fake({base: {"base_commit": {"sha": "first"}, "merge_base_commit": {"sha": "first"},
+                            "commits": [{"sha": "merge"}], "status": "ahead", "files": []}})
         _, complete, _ = materials.iter_commit_file_changes(fake, REPO, {"oid": "merge", "parents": ["first", "second"], "parent_count": 2})
         self.assertTrue(complete)
         self.assertEqual(fake.calls[0][0], base)
+
+    def test_failed_diff_is_attempted_and_preserves_known_direction(self):
+        fake, node = self.source(additions=None, deletions=1)
+        missing = {"oid": "unavailable", "parents": [], "parent_count": 0}
+        fields, rows = materials.collect_flow(fake, REPO, [node, missing], context(git_profile="never", history_kind="non_merge"))
+        self.assertEqual((fields["commits_expected"], fields["commits_attempted"], fields["commits_processed"]), (2, 2, 1))
+        self.assertEqual((fields["flow_currency"], fields["flow_status"], fields["lines_deleted"], fields["lines_added"]), ("current", "partial", 1, ""))
+        self.assertEqual((rows[0]["lines_deleted"], rows[0]["lines_added"]), (1, ""))
+
+    def test_native_empty_channel_has_zero_coverage_without_acquisition(self):
+        fields, rows = materials.collect_flow(None, REPO, [], context(git_profile="always", history_kind="merge_first_parent"))
+        self.assertEqual((fields["flow_status"], fields["merge_commits_processed"], fields["merge_file_change_occurrences"], rows), ("complete", 0, 0, []))
 
 
 class NativeTests(unittest.TestCase):
@@ -168,8 +196,9 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(fields["binary_file_changes"], 1)
             self.assertEqual(fields["characters_added"], 12)
             self.assertEqual(fields["text_churn_status"], "complete")
-            daily.validate_day([daily.blank_row("repository", "17", "2026-12-01", **fields), *rows], "2026-12-01")
-            incomplete = {channel: {"complete": False, "expected": 3001, "expected_known": True, "processed": 0, "limitation": "commit_file_cap"} for channel in ("non_merge", "merge_first_parent")}
+            self.assertEqual(fields["files_copied"], "")
+            incomplete = materials._empty_coverage()
+            incomplete["non_merge"].update(complete=False, expected=3001, limitations={"commit_file_cap", "source_unavailable"})
             with mock.patch.object(materials, "_api_records", return_value=([], incomplete)):
                 auto_fields, _ = materials.collect_flow(None, REPO, nodes, context(git_profile="auto", native_factory=lambda repo, head: path))
             self.assertEqual(auto_fields["flow_metric_profile"], materials.GIT_PROFILE)

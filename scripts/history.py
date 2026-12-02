@@ -10,32 +10,24 @@ from github_api import GitHubAPIError
 
 UTC = dt.timezone.utc
 
-HEAD_QUERY = """
-query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    databaseId isEmpty
-    defaultBranchRef {
-      target { ... on Commit { oid history(first: 1) { totalCount } } }
-    }
-  }
+HEAD_FIELDS = """
+isEmpty
+defaultBranchRef {
+  target { ... on Commit { oid tree { oid } history(first: 1) { totalCount } } }
 }
 """
 
-HISTORY_QUERY = """
-query($owner: String!, $name: String!, $oid: String!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    object(expression: $oid) {
-      ... on Commit {
-        oid
-        history(first: 100, after: $after) {
-          totalCount
-          nodes {
-            oid committedDate additions deletions changedFilesIfAvailable
-            parents(first: 1) { totalCount nodes { oid } }
-          }
-          pageInfo { hasNextPage endCursor }
-        }
+HISTORY_FIELDS = """
+object(expression: $oid) {
+  ... on Commit {
+    oid
+    history(first: 100, after: $after) {
+      totalCount
+      nodes {
+        oid committedDate changedFilesIfAvailable tree { oid }
+        parents(first: 1) { totalCount nodes { oid tree { oid } } }
       }
+      pageInfo { hasNextPage endCursor }
     }
   }
 }
@@ -49,6 +41,7 @@ class HeadResolution:
     is_empty: bool
     observed_from: str = ""
     observed_to: str = ""
+    tree_oid: str | None = None
 
 
 def repo_parts(repo: Any) -> tuple[str, str, str | None]:
@@ -69,14 +62,37 @@ def _response_times(client: Any) -> tuple[str, str]:
     return getattr(response, "observed_from", ""), getattr(response, "observed_to", "")
 
 
-def resolve_head(client: Any, repo: Any) -> HeadResolution:
+def _read_repository(client: Any, repo: Any, fields: str, *, parameters: tuple[str, ...] = (), **variables: Any) -> dict:
     owner, name, identity = repo_parts(repo)
-    data = client.graphql(HEAD_QUERY, {"owner": owner, "name": name})
-    repository = data.get("repository")
+    node_id = repo.get("node_id") if isinstance(repo, Mapping) else getattr(repo, "node_id", None)
+    if isinstance(node_id, str) and node_id:
+        declarations = ("$repositoryId: ID!", *parameters)
+        selection = f"repository: node(id: $repositoryId) {{ ... on Repository {{ id {fields} }} }}"
+        variables["repositoryId"] = node_id
+        field, expected = "id", node_id
+    else:
+        declarations = ("$owner: String!", "$name: String!", *parameters)
+        selection = f"repository(owner: $owner, name: $name) {{ databaseId {fields} }}"
+        variables.update(owner=owner, name=name)
+        field, expected = "databaseId", identity
+    query = f"query({', '.join(declarations)}) {{ {selection} }}"
+    repository = client.graphql(query, variables).get("repository")
     if not isinstance(repository, dict):
         raise GitHubAPIError(None, "graphql_unavailable")
-    if identity is not None and repository.get("databaseId") is not None and str(repository["databaseId"]) != identity:
+    if expected is None or str(repository.get(field)) != expected:
         raise GitHubAPIError(None, "invalid_payload")
+    return repository
+
+
+def _object_oid(value: Any) -> str:
+    oid = value.get("oid") if isinstance(value, dict) else None
+    if not isinstance(oid, str) or not oid:
+        raise GitHubAPIError(None, "invalid_payload")
+    return oid
+
+
+def resolve_head(client: Any, repo: Any) -> HeadResolution:
+    repository = _read_repository(client, repo, HEAD_FIELDS)
     first, last = _response_times(client)
     if repository.get("isEmpty") is True:
         if repository.get("defaultBranchRef"):
@@ -86,12 +102,12 @@ def resolve_head(client: Any, repo: Any) -> HeadResolution:
     if repository.get("isEmpty") is not False or not isinstance(reference, dict):
         raise GitHubAPIError(None, "graphql_unavailable")
     target = reference.get("target")
-    if not isinstance(target, dict) or not isinstance(target.get("oid"), str) or not target["oid"]:
+    oid = _object_oid(target)
+    census = target.get("history")
+    total = _nonnegative(census.get("totalCount") if isinstance(census, dict) else None)
+    if total < 1:
         raise GitHubAPIError(None, "invalid_payload")
-    total = (target.get("history") or {}).get("totalCount")
-    if isinstance(total, bool) or not isinstance(total, int) or total < 1:
-        raise GitHubAPIError(None, "invalid_payload")
-    return HeadResolution(target["oid"], total, False, first, last)
+    return HeadResolution(oid, total, False, first, last, _object_oid(target.get("tree")))
 
 
 def _nonnegative(value: Any, *, nullable: bool = False) -> int | None:
@@ -126,33 +142,28 @@ def _normalize(node: Any) -> dict[str, Any]:
     parent_nodes = parents.get("nodes")
     if not isinstance(parent_nodes, list) or len(parent_nodes) != min(count, 1):
         raise GitHubAPIError(None, "invalid_payload")
-    parent_oids = []
-    for parent in parent_nodes:
-        if not isinstance(parent, dict) or not isinstance(parent.get("oid"), str) or not parent["oid"]:
-            raise GitHubAPIError(None, "invalid_payload")
-        parent_oids.append(parent["oid"])
     return {
         "oid": node["oid"], "committedDate": node["committedDate"],
-        "parent_count": count, "parents": parent_oids,
-        "additions": _nonnegative(node.get("additions"), nullable=True),
-        "deletions": _nonnegative(node.get("deletions"), nullable=True),
+        "parent_count": count, "parents": [_object_oid(parent) for parent in parent_nodes],
+        "tree_oid": _object_oid(node.get("tree")),
+        "parent_tree_oid": _object_oid(parent_nodes[0].get("tree")) if parent_nodes else None,
         "changedFilesIfAvailable": _nonnegative(node.get("changedFilesIfAvailable"), nullable=True),
     }
 
 
-def list_commits(client: Any, repo: Any, oid: str | None) -> list[dict[str, Any]]:
+def list_commits(client: Any, repo: Any, oid: str | None, *, expected_total: int | None = None) -> list[dict[str, Any]]:
     """Enumerate all reachable commits at an immutable head; never date-stop."""
     if oid is None:
+        if expected_total not in (None, 0):
+            raise GitHubAPIError(None, "history_incomplete")
         return []
-    owner, name, _ = repo_parts(repo)
     after = None
     seen_cursors: set[str] = set()
     commits: dict[str, dict[str, Any]] = {}
-    expected: int | None = None
+    expected = expected_total
     while True:
-        data = client.graphql(HISTORY_QUERY, {"owner": owner, "name": name, "oid": oid, "after": after})
-        repository = data.get("repository")
-        obj = repository.get("object") if isinstance(repository, dict) else None
+        repository = _read_repository(client, repo, HISTORY_FIELDS, parameters=("$oid: String!", "$after: String"), oid=oid, after=after)
+        obj = repository.get("object")
         if not isinstance(obj, dict) or obj.get("oid") != oid:
             raise GitHubAPIError(None, "graphql_unavailable")
         history = obj.get("history")
@@ -167,7 +178,7 @@ def list_commits(client: Any, repo: Any, oid: str | None) -> list[dict[str, Any]
             raise GitHubAPIError(None, "invalid_payload")
         for raw in nodes:
             node = _normalize(raw)
-            if node["oid"] in commits and commits[node["oid"]] != node:
+            if node["oid"] in commits:
                 raise GitHubAPIError(None, "history_incomplete")
             commits[node["oid"]] = node
         page = history.get("pageInfo")
@@ -180,7 +191,7 @@ def list_commits(client: Any, repo: Any, oid: str | None) -> list[dict[str, Any]
             raise GitHubAPIError(None, "pagination_stalled")
         seen_cursors.add(next_cursor)
         after = next_cursor
-    if len(commits) != expected or oid not in commits:
+    if len(commits) != expected or oid not in commits or any(parent not in commits for node in commits.values() for parent in node["parents"]):
         raise GitHubAPIError(None, "history_incomplete")
     return list(commits.values())
 
