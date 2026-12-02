@@ -1,147 +1,92 @@
-# Data contract
+# Daily observation contract
 
-All CSV files are UTF-8 with a header row. Empty means unknown/unavailable unless explicitly stated otherwise. Unknown is not converted to zero.
+The canonical statistical owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Each file contains one closed UTC day across the applicable repository population. The registry is `observations/repositories.csv`; collection attempts are partitioned under `observations/_collection/YYYY/MM/`.
 
-## Time convention
+## Identity, serialization, and grain
 
-The Observatory uses UTC calendar days.
+Repository GitHub ID is an exact decimal string and owns continuity across renames. Names are observation labels. Discovery is automatic within the credential-visible owner universe. Missing on a completed scan does not establish deletion; a failed scan cannot establish absence.
 
-The scheduled collector runs at **02:00 UTC**. `data_date_utc` is the latest fully closed UTC day, normally the previous calendar date. `observed_at` is the exact UTC timestamp when GitHub was queried.
+All tables use UTF-8 CSV with a fixed header, deterministic row ordering, ISO UTC timestamps, and unrounded decimal integers. Empty quantities mean unknown or inapplicable according to the accompanying status. Zero always requires evidence. `scripts/daily.py` owns the exact ordered `DAILY_FIELDS`, allowed enums, row keys, applicability rules, and validation; unknown fields are rejected.
 
-The two-hour delay is an operational buffer. Repository size, stars, forks, subscribers, total canonical commits, and language bytes are delayed snapshots observed after the day boundary and attributed to the just-closed `data_date_utc`. They are not claims that GitHub exposed an exact historical 00:00 UTC snapshot.
+| Record type | Unique daily grain | Quantities |
+| --- | --- | --- |
+| `repository` | Repository ID | Commit controls, observed metadata/stock, daily audience counts, source provenance and coverage. |
+| `material_flow` | Repository ID × history kind × material tuple | Operation occurrences, daily distinct primary paths, directional lines and endpoint sizes. |
+| `material_stock` | Repository ID × material tuple at the admitted stock observation | Tracked blob files and bytes, plus explicitly measured optional text/LFS quantities. |
+| `github_language` | Repository ID × source language | GitHub/Linguist language bytes. |
+| `traffic_referrer` | Repository ID × public referrer | Rolling top-referrer counts. |
+| `traffic_path` | Repository ID × public Traffic path | Rolling popular-path counts and source title. |
 
-The current UTC day is excluded from `activity.csv`, `views.csv`, and `clones.csv`.
+The material tuple is `(file_extension, file_format, language, material_type, material_origin, git_entry_kind, content_kind)`. It preserves intersections. Independent marginal tables are derived, rather than maintained as separate canonical stores. A repository control and its detail rows are two grains: summing both doubles observations.
 
-## Branch/ref boundary
+## Time and canonical Git history
 
-Branch/ref names are not stored observation dimensions.
+`date_utc` must match the filename and year directory. `data_cutoff_utc` is the next midnight, exclusive. Daily activity uses Git committer timestamps; the open UTC day is excluded. The normal schedule targets 02:00 UTC, but actual source times govern observation freshness.
 
-Internally, the collector resolves GitHub's current default ref and treats the commit graph reachable from it as the repository's current canonical history. The stored data does not expose the ref name.
+History is the distinct commit graph reachable from one internally resolved and pinned canonical head. Branch names and raw source OIDs are not public dimensions. Merges or rewrites can revise old event dates. Pushed time, integration time, and first-observed time are not substituted for committer time. Future-dated commits become eligible only when their UTC dates close, including when the head remains unchanged.
 
-A later merge or rebase can revise older activity dates if older commits newly become reachable. Such commits remain assigned to their own Git `committedDate`; they are not reassigned to the merge date.
+`canonical_commits_observed` is a stock quantity owned by the pinned stock observation and its `stock_` provenance. It may include open/future-dated commits. Reconstructing event history does not replace that original stock value or its observation time. `commits` counts all eligible reachable commits for the day. `non_merge_commits` includes root and single-parent commits; `merge_commits` counts multi-parent commits. Ordinary/root file metrics use `history_kind=non_merge`, with a root compared against the empty tree. `merge_first_parent` compares a merge with its first parent and remains a separate series. Adding merge integration to ordinary changes never produces unique work or productivity.
 
-## `ForestTiger-GH/repositories.csv`
+Observed stock is the pinned head/tree actually obtained after close. The partition date does not assert an exact historical midnight stock. Metadata, stock, languages, and Traffic retain independent acquisition times and source bases. The repository row's common time identifies assembly; its family-prefixed provenance identifies each actual acquisition. Source intervals remain distinct from execution start/end.
 
-Registry of repositories ever discovered:
+## Provenance and completeness
 
-- `repository_id`: stable GitHub repository ID.
-- `name`, `full_name`: latest observed names.
-- `description`: latest GitHub repository description; empty when GitHub reports no description.
-- `visibility`, `archived`: latest GitHub metadata.
-- `first_seen_at`, `last_seen_at`: Observatory discovery timestamps.
-- `present_on_last_scan`: whether the repository was present in the latest universe scan.
+Common provenance includes `schema_version`, `metric_profile`, classifier edition/fingerprint, `run_id`, opaque `source_revision`, observation interval, basis, and event cutoff. A source revision is an opaque token, not a private Git OID. The stateless execution profile can derive a deterministic repository-day membership token using HMAC with the existing GitHub credential as key. The token incorporates the complete eligible day membership and measurement/classification method; the raw OIDs and per-commit record set remain transient. This permits safe day reuse without a durable commit ledger or a new secret. Credential rotation changes tokens and causes safe replay rather than changing numerical meaning. Material rows own single-family provenance. Repository rows separately preserve provenance prefixes for discovery, metadata, history, flow, stock, GitHub languages, views, clones, referrers, and paths.
 
-No branch name is stored.
+| Status | Meaning |
+| --- | --- |
+| `complete` | The declared quantity/population is fully measured under this method. |
+| `partial` | A known subtotal or incomplete population remains. |
+| `unavailable` | The source or required measurement could not be obtained. |
+| `not_observed` | Measurement was not performed. |
+| `not_applicable` | This quantity or source capability is outside the declared population. |
 
-## `<repo>/repository.csv`
+Availability is family-specific. Complete operation counts can coexist with unavailable lines or missing endpoint sizes. Operations, distinct paths, line statistics, endpoint bytes, content applicability, stock counts/bytes, optional stock text, LFS, and classification have separate quality fields. Expected populations remain unknown when the source cannot establish them. Classification unknown retains its measured file/byte volume; it does not omit materials.
 
-One delayed repository snapshot per `data_date_utc`. Rerunning the same closed day replaces that row.
+`flow_currency` is `current`, `stale`, or `unknown`. A complete measurement of an old graph remains old-basis evidence after a rewrite. A new incomplete observation cannot make it current. Dirty dates not yet replayed expose attempted-basis metadata and stale/unknown currency. A missing detail tuple means zero only when its enclosing current population and quantity are complete.
 
-Fields:
+Known subtotals may remain numeric with `partial`; unavailable amounts remain empty. Binary text statistics are inapplicable, while omitted patches alone do not prove binary content. A confirmed zero-flow repository still has its repository row. Sparse migrated activity or absent source days remain unknown.
 
-- `data_date_utc`, `observed_at`
-- `repository_id`, `name`, `full_name`, `description`, `visibility`
-- `archived`, `fork`
-- `created_at`, `updated_at`, `pushed_at`
-- `size_kb`: GitHub repository `size`
-- `files`: exact number of Git `blob` entries in the complete recursive tree of the exact canonical commit observed at `observed_at`; empty when the recursive tree is incomplete
-- `files_status`: `exact`, `exact_empty_repository`, or `unknown_truncated`; this distinguishes a known zero from an unavailable complete count
-- `commits`: GitHub GraphQL `CommitHistoryConnection.totalCount` reachable from the internally resolved canonical/default ref at `observed_at`
-- `stars`: `stargazers_count`
-- `forks`: `forks_count`
-- `subscribers`: `subscribers_count`
+## File operations, classification, and volume
 
-Backfill does not fabricate historical rows here. Repository descriptions are refreshed in the current registry during discovery, but historical descriptions and historical file counts are not reconstructed.
+A file operation is one occurrence in one selected commit diff: add, modify, delete, rename, copy, type change, or unknown. Rename/copy detection belongs to the method profile. Unsupported detection is not proof of no copying. A primary path is the destination for A/M/R/C/T and the source for D. It is counted once per bucket/day; repository distinct paths are computed independently. Bucket distincts can overlap after a path changes category.
 
-## `<repo>/activity.csv`
+Operation counts belong to the destination classification except deletion uses the source. Deleted lines and old endpoint bytes belong to the source tuple; added lines and new endpoint bytes belong to the destination. Consequently a directional-only bucket can have nonzero removed volume and zero primary operations. Classification changes or pure renames do not manufacture content additions.
 
-Current canonical Git history grouped by UTC Git `committedDate`.
+Material roles are implementation, tests, documentation, specification, research, knowledge, data, configuration, automation, build, assets, other, and unknown. Rules are deterministic and versioned. Origin is an exclusive operational partition with precedence `generated > vendored > imported > explicitly first_party > unknown`; it does not identify human/AI authorship. Format and role remain independent. GitHub languages are separately reported Linguist observations, not the complete material classifier.
 
-Fields:
+`files_present` counts tracked blob entries, including symlink blobs; `symlinks_present` is a subset. Material-stock rows include files/symlinks only. Gitlinks are separately counted repository references; their embedded repositories are not traversed. Directory counts exclude the root. Duplicate blob OIDs at different paths contribute once per path.
 
-- `activity_date_utc`
-- `commits`
-- `changed_file_occurrences`: sum of GitHub GraphQL `changedFilesIfAvailable` where available
-- `commits_with_unknown_changed_files`: commits for which GitHub returned `null`
-- `last_observed_at`
+`file_bytes_present` is the sum of tracked blob sizes. Symlink bytes are stored link text, and LFS tree bytes are pointer bytes. Validated declared payload sizes, if measured, have separate fields. GitHub-reported repository storage remains `github_repository_size_kb` and need not equal current blob volume.
 
-Rows from the current UTC day are excluded.
+Canonical sizes are integer bytes. Readers derive decimal kB = bytes/1000 or binary KiB = bytes/1024. `file_bytes_before` and `file_bytes_after` sum complete endpoint file sizes over change occurrences; they are neither changed-content bytes nor network traffic. Exact text-byte/character churn requires complete explicitly decoded changes; unsupported/unmeasured quantities remain empty.
 
-`changed_file_occurrences` is not a unique-file count. No per-commit dataset, commit message, author identity, file path, diff, or patch is persisted.
+## Valid aggregation
 
-## `<repo>/languages.csv`
+| Quantity | Supported operation |
+| --- | --- |
+| Commit counts and supported operation/line quantities | Sum comparable current event-day observations with coverage. |
+| Endpoint bytes | Sum as repeated affected-file endpoint volume, not stock growth. |
+| Daily unique paths | Sum only as explicitly named path-days; exact period uniques require replay. |
+| File count/bytes and other stocks | Select a valid first/last/as-of snapshot; do not time-sum. |
+| Daily views and clones | Sum source daily counts. |
+| Audience uniques | Do not call a sum unique people across days/repositories. |
+| Rolling top lists | Select observations; do not sum overlapping windows or infer daily deltas. |
 
-Long-format delayed snapshot:
+Method and classifier changes are comparison boundaries. Shares, churn, net deltas, rankings, and other conclusions are downstream calculations. File count and byte sum support average size; medians, percentiles, per-file listings and arbitrary historical reclassification require replay or a separately specified extension.
 
-- `data_date_utc`
-- `observed_at`
-- `language`
-- `bytes`
+## Audience windows and publication boundary
 
-No percentages are stored. Backfill does not fabricate historical language snapshots.
+Views/clones retain returned closed UTC source buckets and refresh while available. No missing bucket becomes zero merely because the endpoint responded. Rolling paths/referrers retain actual observation time, returned count, top-N limit and source-window basis. Exact window endpoints are empty unless established by source evidence. Top-list absence is not zero, and separate referrer/path marginals do not establish a join.
 
-## `<repo>/traffic/views.csv`
+Private navigation and referral detail is suppressed. Public Traffic paths are an explicitly permitted audience surface, distinct from Git source-file inventories. Source bodies, changed paths, directory trees, patches, author identities, messages and raw private OIDs never enter tracked outputs, service logs or workflow artifacts.
 
-Daily GitHub Traffic views:
+## Corrections, migration, and recovery
 
-- `traffic_date_utc`
-- `count`
-- `uniques`
-- `last_observed_at`
+A correction replaces the affected repository/family inside the same canonical day file. Flow replay preserves original metadata, stock, languages, and expired Traffic. Whole repository-days are rebuilt after graph membership changes so that daily distinct paths stay exact. Small protected checkpoints contain planning head, method, cutoff, publication acknowledgment, and pending ranges; no durable file/commit ledger exists.
 
-Only fully closed UTC days are stored. Existing rows are refreshed while still present in GitHub's rolling Traffic window.
+Daily files are staged, validated and atomically replaced. Multi-day publication is one Git commit. Publication acknowledgment advances protected state only after a successful push. A degraded run may publish sound evidence plus coverage before returning a nonzero result. Public monthly run/source tables retain safe recoverable attempt evidence, while quantitative day files retain the admitted family versions.
 
-## `<repo>/traffic/clones.csv`
+Migrated observations use declared legacy profiles and `legacy_observation` basis. Original recorded timestamps remain legacy run-start timestamps, not newly verified query instants. Existing all-reachable changed-file sums use `legacy_changed_file_occurrences` and `legacy_commits_with_unknown_changed_files`; they never populate the new ordinary-channel file metrics. Merge breakdowns, material distributions, bytes and other absent historical measurements remain empty. Legacy source statuses retain their original text in monthly service rows and do not become modern completeness claims.
 
-Same schema and closed-day rule as `views.csv`, for clones and unique cloners.
-
-## `<repo>/traffic/referrers.csv`
-
-Public repositories only. Snapshot of GitHub's current rolling top-referrer table:
-
-- `data_date_utc`
-- `observed_at`
-- `referrer`
-- `count`
-- `uniques`
-
-These are rolling-window snapshots, not daily referrer counts. Backfill does not fabricate historical snapshots from the current table.
-
-## `<repo>/traffic/paths.csv`
-
-Public repositories only. Snapshot of GitHub's current rolling popular-path table:
-
-- `data_date_utc`
-- `observed_at`
-- `path`
-- `title`
-- `count`
-- `uniques`
-
-These are rolling-window snapshots, not daily path counts. Private paths/titles are never persisted.
-
-## `_collection/repository-status.csv`
-
-Per-repository collection/source status for each `data_date_utc`.
-
-Backfill marks non-historical snapshot families as `skipped_backfill_current_snapshot`. Error/unavailable states are explicit and are never interpreted as zero.
-
-## `_collection/runs.csv`
-
-One row per `data_date_utc` and mode (`collect` or `backfill`) with exact start/end timestamps and repository success/error counts.
-
-## Backfill boundary
-
-Backfill reconstructs only historically supportable observations:
-
-- canonical commit activity for all reachable commits whose `committedDate` is before the current UTC date;
-- closed daily views/clones rows still available in GitHub's Traffic window.
-
-Backfill does not reconstruct historical repository snapshots, language snapshots, rolling referrer/path snapshots, or commits no longer reachable from the current canonical history.
-
-## Scope limitations
-
-- `activity.csv` is a view of the current canonical reachable Git graph grouped by commit date, not an immutable log of every temporary branch.
-- A later merge/rebase/history rewrite can revise older activity rows.
-- GitHub Traffic history is limited to the recent window exposed by the Traffic API.
-- Private Traffic availability depends on GitHub access/plan and token authorization; unavailable is recorded as unavailable, never zero.
+Backfill replays currently available canonical Git facts under a declared method. It cannot fabricate historical stars, descriptions, exact wall-clock default heads, asynchronous language snapshots, expired Traffic, or lost Git objects. Historical tree measurements require explicit source states and remain distinct from original-time observations.

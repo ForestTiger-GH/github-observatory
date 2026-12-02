@@ -1,40 +1,15 @@
 # Repository profiles
 
-Start here when the goal is to inspect the repositories observed by github-observatory.
+Start here to inspect the repository portfolio. This directory routes readers to generated evidence rather than maintaining copies of metrics.
 
-This directory is a routing layer. It does not duplicate generated metrics.
+## Portfolio and repository views
 
-## Repository universe
+Use `../observations/repositories.csv` to resolve stable repository IDs, mutable names, descriptions, visibility, archive state and discovery provenance. Discovery covers the credential-visible owner universe; absence does not prove deletion.
 
-Open:
+Read the required dates under `../observations/daily/`, using the date/year partition rule and filtering `repository_id`. Repository rows carry controls and source status; material-flow and material-stock rows carry joint composition. GitHub language and permitted public rolling Traffic observations have their own record types in the same daily file.
 
-`../ForestTiger-GH/repositories.csv`
+Use `../observations/_collection/` for attempt-level source availability and freshness. A present partition can still contain partial or unobserved families. A missing day is missing evidence, and measured zero differs from unknown.
 
-It is the current registry of discovered repositories and includes the latest repository name, GitHub description, visibility, archived state, and discovery provenance.
+## Interpretation
 
-The observatory intentionally covers the full discovered repository universe at a high level; GitHub visibility is retained as profile metadata.
-
-## One repository
-
-For a repository named `<repository>`, continue to:
-
-`../ForestTiger-GH/<repository>/`
-
-Use the available files as follows:
-
-- `repository.csv` — delayed daily repository snapshots such as description, size, exact file count when available, canonical commits, stars, forks, and subscribers.
-- `activity.csv` — canonical commit activity grouped by UTC commit date.
-- `languages.csv` — GitHub/Linguist language-byte snapshots.
-- `traffic/views.csv` — daily views.
-- `traffic/clones.csv` — daily clones.
-- `traffic/referrers.csv`, `traffic/paths.csv` — rolling Traffic surfaces when collected.
-
-A file may legitimately be absent before its first supportable observation.
-
-## Semantics
-
-For exact meanings, source boundaries, missing-value rules, backfill limits, and merge/rebase behavior, read:
-
-`../SCHEMA.md`
-
-Do not infer source code, internal documentation, authors, paths, or other content-level facts from profile-level observations.
+`../SCHEMA.md` owns exact meanings, merge and history-revision policy, valid aggregation, source windows and historical limits. Select one statistical grain before aggregation; repository controls and their material details must not be summed together. Source content, private paths, authors and effort cannot be inferred from aggregate observations.

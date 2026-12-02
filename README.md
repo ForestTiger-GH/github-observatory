@@ -1,27 +1,20 @@
 # github-observatory
 
-A compact repository-level observatory for the GitHub repositories discovered under one owner account.
-
-It preserves reusable, high-level observations over time without copying repository contents. Collection is automatic, branch names are not an observation dimension, and daily data is tied to fully closed UTC calendar days.
+A compact evidence collector for the quantitative evolution of software, documents, research, knowledge and data in an automatically discovered GitHub repository portfolio.
 
 ## Routes
 
-- `profiles/` — start here when the goal is to inspect the repository landscape.
-- `ForestTiger-GH/` — generated registry and per-repository observations.
-- `SCHEMA.md` — exact field semantics, provenance boundaries, and known limitations.
-- `scripts/` — collector implementation.
-- `.github/workflows/` — scheduled collection and manual backfill.
+- `profiles/` — entry point for inspecting the observed repository landscape.
+- `observations/repositories.csv` — stable repository identities and last-known discovery metadata.
+- `observations/daily/` — one portfolio-wide CSV per closed UTC day, partitioned by year.
+- `observations/_collection/` — monthly collection-attempt and source coverage evidence.
+- [SCHEMA.md](SCHEMA.md) — field semantics, valid aggregation, provenance and recovery limits.
+- `scripts/` — collection, reconstruction, migration and safe publication.
 
-## Collection model
+## Operation
 
-The routine collector runs daily at **02:00 UTC** and records the latest fully closed UTC day. Activity is reconstructed from the current canonical Git history reachable from GitHub's default ref, but ref names are not persisted.
+Run `python scripts/collect.py` with `OBSERVATORY_TOKEN` and the desired `OBSERVATORY_OWNER`. Normal collection targets the latest closed UTC day; the scheduled public workflow runs at 02:00 UTC. Source state and canonical history are pinned internally, while branch names and source content remain outside the observation product.
 
-Stored observations include repository metadata and descriptions, canonical file and commit counts, language bytes, daily commit activity, changed-file occurrences, and available GitHub Traffic data.
+Historical reconstruction is manual. Use `python scripts/backfill.py --help` for bounded date and acquisition options. Migration uses `python scripts/migrate.py --source <legacy-root> --output observations`; conversion preserves supportable old facts and leaves unmeasured historical fields empty.
 
-Historical backfill is manual and only reconstructs observations that GitHub can support historically; it does not fabricate past snapshots.
-
-## Boundary
-
-Observatory stores repository-level evidence, not repository contents or analytical conclusions. It does not persist source files, commit messages, author identities, diffs, changed paths, or directory trees.
-
-See [SCHEMA.md](SCHEMA.md) for the data contract.
+The collector retains classified quantities and coverage. Charts, rankings, productivity judgments and other derived conclusions belong to consumers of the daily evidence.

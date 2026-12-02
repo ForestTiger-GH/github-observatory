@@ -16,37 +16,56 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OBSERVATORY_OWNER: ForestTiger-GH
+      OBSERVATORY_DATA_ROOT: observations
 
     steps:
       - name: Checkout observatory
         uses: actions/checkout@v7
         with:
+          ref: main
           fetch-depth: 1
+
+      - name: Prepare protected ephemeral runtime
+        shell: bash
+        run: |
+          mkdir -m 700 -p "$RUNNER_TEMP/observatory-state"
+          echo "OBSERVATORY_STATE_ROOT=$RUNNER_TEMP/observatory-state" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
-      - name: Validate collector
-        run: python -m py_compile scripts/*.py
-
       - name: Collect closed-day observations
+        id: collection
+        shell: bash
         env:
           OBSERVATORY_TOKEN: ${{ secrets.OBSERVATORY_TOKEN }}
-          OBSERVATORY_OWNER: ForestTiger-GH
-        run: python scripts/collect.py
+        run: |
+          set +e
+          python scripts/collect.py --max-days 30 --max-requests 5000 --timeout-seconds 1200
+          result=$?
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
 
-      - name: Commit observations
+      - name: Publish admitted observations
+        if: steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ForestTiger-GH
-          if git diff --cached --quiet; then
-            echo "No observable changes."
-            exit 0
+          python scripts/publish.py --message "Collect repository observations $(date -u +%F)"
+
+      - name: Report collection outcome
+        if: always()
+        shell: bash
+        env:
+          COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
+        run: |
+          if [[ "$COLLECTION_EXIT" != "0" ]]; then
+            echo "Collection finished with incomplete or failed source coverage."
+            exit 1
           fi
-          git commit -m "Collect repository observations $(date -u +%F)"
-          git push

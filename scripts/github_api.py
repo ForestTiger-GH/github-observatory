@@ -1,26 +1,43 @@
+"""Bounded, dependency-free GitHub transport with safe public error codes."""
 from __future__ import annotations
 
+import datetime as dt
+import email.utils
 import json
+import re
+import socket
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any
-
+from typing import Any, Callable
 
 DEFAULT_API_VERSION = "2026-03-10"
 REST_ROOT = "https://api.github.com"
-GRAPHQL_URL = "https://api.github.com/graphql"
+GRAPHQL_URL = f"{REST_ROOT}/graphql"
+UTC = dt.timezone.utc
+
+
+def _timestamp() -> str:
+    return dt.datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 class GitHubAPIError(RuntimeError):
-    def __init__(self, status: int | None, message: str, url: str, headers: dict[str, str] | None = None):
-        super().__init__(f"GitHub API error {status or 'unknown'} for {url}: {message}")
+    """Only a bounded error code is printable; source URLs and bodies are discarded."""
+
+    def __init__(self, status: int | None, code: str, url: str = "", headers: dict[str, str] | None = None):
+        safe = code if code in {
+            "permission_denied", "not_found", "rate_limited", "server_error",
+            "transport_error", "invalid_payload", "graphql_error", "budget_exhausted",
+            "deadline_exhausted", "pagination_stalled", "unsafe_url", "response_too_large",
+            "unexpected_status", "graphql_unavailable", "history_incomplete",
+        } else "invalid_payload"
         self.status = status
-        self.message = message
-        self.url = url
-        self.headers = headers or {}
+        self.code = safe
+        self.message = safe
+        self.headers = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+        super().__init__(f"github_{safe}" + (f"_http_{status}" if status else ""))
 
 
 @dataclass
@@ -28,96 +45,191 @@ class GitHubResponse:
     data: Any
     headers: dict[str, str]
     status: int
+    observed_from: str = ""
+    observed_to: str = ""
+
+
+def next_link(headers: dict[str, str]) -> str | None:
+    """Read an RFC-style Link header without splitting URL query-string commas."""
+    value = headers.get("link", headers.get("Link", ""))
+    for match in re.finditer(r"<([^>]+)>\s*([^<]*)", value):
+        attributes = match.group(2).rstrip(", ")
+        rel = re.search(r'(?:^|;)\s*rel\s*=\s*(?:"([^"]*)"|([^;\s,]+))', attributes)
+        if rel and "next" in (rel.group(1) or rel.group(2)).split():
+            return match.group(1)
+    return None
+
+
+class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        try:
+            parsed = urllib.parse.urlsplit(new_url)
+            valid = parsed.scheme == "https" and parsed.hostname == "api.github.com" and not parsed.username and not parsed.password and parsed.port in (None, 443)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise GitHubAPIError(None, "unsafe_url")
+        return super().redirect_request(request, fp, code, message, headers, new_url)
 
 
 class GitHubClient:
-    """Small stdlib-only GitHub REST/GraphQL client for Observatory."""
+    """Small stdlib-only client. Budgets cover retries as well as successful calls."""
 
-    def __init__(self, token: str, api_version: str = DEFAULT_API_VERSION, user_agent: str = "github-observatory"):
+    def __init__(
+        self, token: str, api_version: str = DEFAULT_API_VERSION,
+        user_agent: str = "github-observatory", *, max_requests: int = 4500,
+        deadline_seconds: float = 1500, deadline: float | None = None, max_retries: int = 3,
+        timeout: float = 60, max_response_bytes: int = 16 * 1024 * 1024,
+        opener: Callable[..., Any] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
+    ):
         if not token:
             raise ValueError("A GitHub token is required")
-        self.token = token
-        self.api_version = api_version
-        self.user_agent = user_agent
+        if max_requests < 1 or deadline_seconds <= 0 or max_retries < 0:
+            raise ValueError("Invalid request budget")
+        self.token, self.api_version, self.user_agent = token, api_version, user_agent
+        self.max_requests, self.max_retries = max_requests, max_retries
+        self.timeout, self.max_response_bytes = timeout, max_response_bytes
+        self._opener, self._sleep = opener or urllib.request.build_opener(_GitHubRedirectHandler()).open, sleep
+        self._monotonic, self._clock = monotonic, clock
+        self.deadline = deadline if deadline is not None else monotonic() + deadline_seconds
+        self.request_count = 0
+        self.last_response: GitHubResponse | None = None
 
     def _headers(self, graphql: bool = False) -> dict[str, str]:
         return {
-            "Accept": "application/vnd.github+json" if not graphql else "application/json",
+            "Accept": "application/json" if graphql else "application/vnd.github+json",
             "Authorization": f"Bearer {self.token}",
             "X-GitHub-Api-Version": self.api_version,
             "User-Agent": self.user_agent,
         }
 
-    def _request(self, request: urllib.request.Request, retries: int = 3) -> GitHubResponse:
-        for attempt in range(retries + 1):
+    def _url(self, path: str) -> str:
+        url = path if path.startswith(("http://", "https://")) else f"{REST_ROOT}{path}"
+        try:
+            parts = urllib.parse.urlsplit(url)
+            valid = parts.scheme == "https" and parts.hostname == "api.github.com" and not parts.username and not parts.password and parts.port in (None, 443)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise GitHubAPIError(None, "unsafe_url")
+        return url
+
+    def _budget(self) -> None:
+        if self.request_count >= self.max_requests:
+            raise GitHubAPIError(None, "budget_exhausted")
+        if self._monotonic() >= self.deadline:
+            raise GitHubAPIError(None, "deadline_exhausted")
+
+    def _wait(self, seconds: float) -> None:
+        seconds = max(0.0, seconds)
+        if self._monotonic() + seconds >= self.deadline:
+            raise GitHubAPIError(None, "deadline_exhausted")
+        self._sleep(seconds)
+
+    def _retry_delay(self, headers: dict[str, str], attempt: int, rate_limited: bool) -> float:
+        retry_after = headers.get("retry-after")
+        if retry_after:
             try:
-                with urllib.request.urlopen(request, timeout=60) as response:
-                    raw = response.read()
-                    data = json.loads(raw) if raw else None
-                    return GitHubResponse(
-                        data=data,
-                        headers={k.lower(): v for k, v in response.headers.items()},
-                        status=response.status,
-                    )
-            except urllib.error.HTTPError as exc:
-                body = exc.read().decode("utf-8", errors="replace")
+                return max(0, float(retry_after))
+            except ValueError:
                 try:
-                    parsed = json.loads(body)
-                    message = parsed.get("message", body)
-                except json.JSONDecodeError:
-                    message = body or str(exc)
+                    parsed = email.utils.parsedate_to_datetime(retry_after)
+                    return max(0, parsed.timestamp() - self._clock())
+                except (TypeError, ValueError, OverflowError):
+                    pass
+        if headers.get("x-ratelimit-remaining") == "0":
+            try:
+                return max(0, float(headers["x-ratelimit-reset"]) - self._clock()) + 1
+            except (KeyError, ValueError):
+                pass
+        return float((60 if rate_limited else 1) * (2 ** attempt))
+
+    def _request(self, request: urllib.request.Request) -> GitHubResponse:
+        observed_from = _timestamp()
+        for attempt in range(self.max_retries + 1):
+            self._budget()
+            self.request_count += 1
+            try:
+                # Reject cross-host redirects before credentials can leave GitHub.
+                with self._opener(request, timeout=min(self.timeout, max(0.1, self.deadline - self._monotonic()))) as response:
+                    final_url = getattr(response, "url", request.full_url)
+                    if isinstance(final_url, str):
+                        self._url(final_url)
+                    raw = response.read(self.max_response_bytes + 1)
+                    if len(raw) > self.max_response_bytes:
+                        raise GitHubAPIError(response.status, "response_too_large")
+                    try:
+                        data = json.loads(raw) if raw else None
+                    except (ValueError, UnicodeDecodeError) as exc:
+                        raise GitHubAPIError(response.status, "invalid_payload") from exc
+                    result = GitHubResponse(data, {k.lower(): v for k, v in response.headers.items()}, response.status, observed_from, _timestamp())
+                    self.last_response = result
+                    return result
+            except urllib.error.HTTPError as exc:
+                # Inspect bounded message only to classify throttling, never persist it.
+                body = exc.read(min(self.max_response_bytes, 8192)).decode("utf-8", errors="replace")
                 headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
-                if exc.code in {502, 503, 504} and attempt < retries:
-                    time.sleep(2 ** attempt)
+                rate_limited = exc.code == 429 or (exc.code == 403 and (
+                    "retry-after" in headers or headers.get("x-ratelimit-remaining") == "0"
+                    or "rate limit" in body.lower() or "secondary rate" in body.lower()))
+                retriable = rate_limited or exc.code in {500, 502, 503, 504}
+                if retriable and attempt < self.max_retries:
+                    self._wait(self._retry_delay(headers, attempt, rate_limited))
                     continue
-                raise GitHubAPIError(exc.code, message, request.full_url, headers) from exc
-            except urllib.error.URLError as exc:
-                if attempt < retries:
-                    time.sleep(2 ** attempt)
+                code = "rate_limited" if rate_limited else {403: "permission_denied", 404: "not_found"}.get(exc.code, "server_error" if exc.code >= 500 else "unexpected_status")
+                raise GitHubAPIError(exc.code, code, headers=headers) from None
+            except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as exc:
+                if attempt < self.max_retries:
+                    self._wait(self._retry_delay({}, attempt, False))
                     continue
-                raise GitHubAPIError(None, str(exc.reason), request.full_url) from exc
-        raise AssertionError("unreachable")
+                raise GitHubAPIError(None, "transport_error") from None
+        raise AssertionError("Unreachable request state")
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> GitHubResponse:
-        if path.startswith("http://") or path.startswith("https://"):
-            url = path
-        else:
-            url = f"{REST_ROOT}{path}"
+        url = self._url(path)
         if params:
             query = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-            url = f"{url}{'&' if '?' in url else '?'}{query}"
-        request = urllib.request.Request(url, headers=self._headers(), method="GET")
-        return self._request(request)
+            url += ("&" if "?" in url else "?") + query
+        return self._request(urllib.request.Request(url, headers=self._headers(), method="GET"))
 
     def get_paginated(self, path: str, params: dict[str, Any] | None = None) -> list[Any]:
-        params = dict(params or {})
-        params.setdefault("per_page", 100)
-        page = 1
+        parameters = {"per_page": 100, **(params or {})}
+        url: str | None = path
+        visited: set[str] = set()
         items: list[Any] = []
-        while True:
-            params["page"] = page
-            response = self.get(path, params)
-            chunk = response.data
-            if not isinstance(chunk, list):
-                raise GitHubAPIError(response.status, "Expected a list response", path, response.headers)
-            items.extend(chunk)
-            if len(chunk) < int(params["per_page"]):
-                break
-            page += 1
+        while url is not None:
+            marker = self._url(url)
+            if marker in visited:
+                raise GitHubAPIError(None, "pagination_stalled")
+            visited.add(marker)
+            response = self.get(url, parameters)
+            if not isinstance(response.data, list):
+                raise GitHubAPIError(response.status, "invalid_payload")
+            items.extend(response.data)
+            url = next_link(response.headers)
+            parameters = None
         return items
 
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
-        request = urllib.request.Request(
-            GRAPHQL_URL,
-            data=payload,
-            headers={**self._headers(graphql=True), "Content-Type": "application/json"},
-            method="POST",
-        )
-        response = self._request(request)
-        if not isinstance(response.data, dict):
-            raise GitHubAPIError(response.status, "Unexpected GraphQL response", GRAPHQL_URL, response.headers)
-        if response.data.get("errors"):
-            message = "; ".join(str(error.get("message", error)) for error in response.data["errors"])
-            raise GitHubAPIError(response.status, message, GRAPHQL_URL, response.headers)
-        return response.data["data"]
+        request = urllib.request.Request(GRAPHQL_URL, data=payload, headers=self._headers(graphql=True), method="POST")
+        for attempt in range(self.max_retries + 1):
+            response = self._request(request)
+            if not isinstance(response.data, dict):
+                raise GitHubAPIError(response.status, "graphql_error")
+            errors = response.data.get("errors")
+            if errors:
+                limited = isinstance(errors, list) and any(isinstance(error, dict) and (
+                    error.get("type") == "RATE_LIMITED" or "rate limit" in str(error.get("message", "")).lower()
+                ) for error in errors)
+                if limited and attempt < self.max_retries:
+                    self._wait(self._retry_delay(response.headers, attempt, True))
+                    continue
+                raise GitHubAPIError(response.status, "rate_limited" if limited else "graphql_error")
+            if not isinstance(response.data.get("data"), dict):
+                raise GitHubAPIError(response.status, "graphql_error")
+            return response.data["data"]
+        raise AssertionError("Unreachable GraphQL state")

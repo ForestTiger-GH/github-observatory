@@ -4,7 +4,7 @@
 
 The Engineering Subject is the bounded development of **GitHub Observatory** as a compact, recoverable system for observing GitHub repositories and preserving evidence about their state and activity.
 
-This workspace is the Work plane. It does not replace the repository's current Product, collection, or data-semantics owners. Repository operating rules remain in `AGENTS.md`; stored-field semantics remain in `SCHEMA.md`; canonical collected observations remain under `ForestTiger-GH/`.
+This workspace is the Work plane. It does not replace the repository's current Product, collection, or data-semantics owners. Repository operating rules remain in `AGENTS.md`; stored-field semantics remain in `SCHEMA.md`; canonical collected observations remain under `observations/`.
 
 ## Bootstrap Work Architecture
 
@@ -49,7 +49,7 @@ Status: **ACTIVE / RESEARCH AND DEVELOPMENT**.
 | Repository orientation | `README.md` |
 | Repository development rules | `AGENTS.md` |
 | Stored data semantics | `SCHEMA.md` |
-| Collected observations | `ForestTiger-GH/` |
+| Collected observations | `observations/` |
 | Repository profiles | `profiles/` |
 | Collector implementation | `scripts/` and `.github/workflows/` |
 | Workspace passport / Work Architecture | `_mw/AGENTS.md` |
@@ -121,3 +121,4 @@ Cold recovery route:
 `AGENTS.md → _mw/AGENTS.md → active epoch README`.
 
 Selectively revise this architecture when a material new owner, lifecycle, coordination need, interaction channel, persistent Knowledge/Product surface, epoch transition, or routing ambiguity actually appears. Do not design those structures in advance.
+

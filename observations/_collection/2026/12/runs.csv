@@ -1,0 +1,2 @@
+run_id,mode,date_utc,data_date_utc,started_at,finished_at,status,outcome,publication_id,repositories_seen,repositories_succeeded,repositories_with_errors,repositories_degraded,repositories_failed,requests,request_count,limitation_code,source_mode,stateless
+legacy-04d0958f-2885-5223-a1ff-cf99ff1ed9cf,collect,2026-11-30,,2026-12-01T18:18:40Z,2026-12-01T18:28:02Z,,legacy_observation,,35,35,0,,,,,legacy_outcome_not_coverage,,

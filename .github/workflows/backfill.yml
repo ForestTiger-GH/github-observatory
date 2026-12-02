@@ -2,6 +2,20 @@ name: Backfill GitHub Observatory
 
 on:
   workflow_dispatch:
+    inputs:
+      start:
+        description: "First UTC date (YYYY-MM-DD); empty uses the available history"
+        required: false
+        type: string
+      end:
+        description: "Last UTC date (YYYY-MM-DD); empty uses the latest closed day"
+        required: false
+        type: string
+      max_days:
+        description: "Maximum repository-days processed per repository in this attempt"
+        required: false
+        default: "30"
+        type: string
 
 permissions:
   contents: write
@@ -14,37 +28,62 @@ jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      OBSERVATORY_OWNER: ForestTiger-GH
+      OBSERVATORY_DATA_ROOT: observations
 
     steps:
       - name: Checkout observatory
         uses: actions/checkout@v7
         with:
+          ref: main
           fetch-depth: 1
+
+      - name: Prepare protected ephemeral runtime
+        shell: bash
+        run: |
+          mkdir -m 700 -p "$RUNNER_TEMP/observatory-state"
+          echo "OBSERVATORY_STATE_ROOT=$RUNNER_TEMP/observatory-state" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
-      - name: Validate collector
-        run: python -m py_compile scripts/*.py
-
-      - name: Backfill closed-day history
+      - name: Reconstruct bounded closed-day history
+        id: collection
+        shell: bash
         env:
           OBSERVATORY_TOKEN: ${{ secrets.OBSERVATORY_TOKEN }}
-          OBSERVATORY_OWNER: ForestTiger-GH
-        run: python scripts/backfill.py
+          BACKFILL_START: ${{ inputs.start }}
+          BACKFILL_END: ${{ inputs.end }}
+          BACKFILL_MAX_DAYS: ${{ inputs.max_days }}
+        run: |
+          args=(--max-days "$BACKFILL_MAX_DAYS" --max-requests 5000 --timeout-seconds 6300)
+          if [[ -n "$BACKFILL_START" ]]; then args+=(--start "$BACKFILL_START"); fi
+          if [[ -n "$BACKFILL_END" ]]; then args+=(--end "$BACKFILL_END"); fi
+          set +e
+          python scripts/backfill.py "${args[@]}"
+          result=$?
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
 
-      - name: Commit backfill
+      - name: Publish admitted backfill
+        if: steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ForestTiger-GH
-          if git diff --cached --quiet; then
-            echo "No observable changes."
-            exit 0
+          python scripts/publish.py --message "Backfill repository observations $(date -u +%F)"
+
+      - name: Report backfill outcome
+        if: always()
+        shell: bash
+        env:
+          COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
+        run: |
+          if [[ "$COLLECTION_EXIT" != "0" ]]; then
+            echo "Backfill finished with pending ranges or failed source coverage."
+            exit 1
           fi
-          git commit -m "Backfill repository observations $(date -u +%F)"
-          git push

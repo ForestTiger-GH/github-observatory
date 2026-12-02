@@ -1,0 +1,10 @@
+run_id,mode,date_utc,data_date_utc,started_at,finished_at,status,outcome,publication_id,repositories_seen,repositories_succeeded,repositories_with_errors,repositories_degraded,repositories_failed,requests,request_count,limitation_code,source_mode,stateless
+legacy-097ccd25-196f-57cb-8cc9-72a7f14f9af2,collect,2026-09-27,,2026-09-28T07:56:25Z,2026-09-28T08:00:26Z,,legacy_observation,,28,28,0,,,,,legacy_outcome_not_coverage,,
+legacy-0e46dd2d-c085-55f8-8c50-ec8fe98b2c80,collect,2026-09-22,,2026-09-23T06:57:33Z,2026-09-23T07:01:12Z,,legacy_observation,,25,25,0,,,,,legacy_outcome_not_coverage,,
+legacy-10d4b746-fe46-5279-9878-fff45a2a6e19,collect,2026-09-26,,2026-09-27T07:19:11Z,2026-09-27T07:22:39Z,,legacy_observation,,26,26,0,,,,,legacy_outcome_not_coverage,,
+legacy-2216f71c-c6f1-5152-93fd-7fa7a13f4605,collect,2026-09-28,,2026-09-29T07:39:41Z,2026-09-29T07:43:25Z,,legacy_observation,,28,28,0,,,,,legacy_outcome_not_coverage,,
+legacy-bb552574-7de0-58b9-9657-4fa938f96398,collect,2026-09-29,,2026-09-30T07:41:31Z,2026-09-30T07:46:06Z,,legacy_observation,,28,28,0,,,,,legacy_outcome_not_coverage,,
+legacy-c6b126df-cc4e-5a94-b80e-0288e9a150b1,backfill,2026-09-21,,2026-09-22T20:28:31Z,2026-09-22T20:31:29Z,,legacy_observation,,23,23,0,,,,,legacy_outcome_not_coverage,,
+legacy-cb5cf332-52d7-5f8c-a602-b34eab1ee1ff,collect,2026-09-23,,2026-09-24T06:55:48Z,2026-09-24T06:59:39Z,,legacy_observation,,26,26,0,,,,,legacy_outcome_not_coverage,,
+legacy-dcb4e2d5-e8b6-5321-bbab-25e23de0997d,collect,2026-09-24,,2026-09-25T06:50:11Z,2026-09-25T06:53:43Z,,legacy_observation,,26,26,0,,,,,legacy_outcome_not_coverage,,
+legacy-e667d525-cfcd-5c90-a394-2e6a34a93abd,collect,2026-09-25,,2026-09-26T06:50:11Z,2026-09-26T06:53:35Z,,legacy_observation,,26,26,0,,,,,legacy_outcome_not_coverage,,

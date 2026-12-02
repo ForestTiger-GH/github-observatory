@@ -12,7 +12,7 @@ That route is for questions such as:
 - how large they are at a high level;
 - how their commit activity, file count, languages, or GitHub Traffic look over time.
 
-Follow the routes from `profiles/` into the generated evidence under `ForestTiger-GH/`. Do not start with collector code unless the task is specifically about implementation.
+Follow the routes from `profiles/` into the canonical observations under `observations/`. Do not start with collector code unless the task is specifically about implementation.
 
 Repository profiles cover the discovered repository universe regardless of visibility. Names, descriptions, visibility, and other stored high-level observations are part of the intended observatory surface.
 
@@ -20,7 +20,7 @@ When interpreting data:
 
 - use `SCHEMA.md` for exact field semantics;
 - preserve `missing != zero` and `unknown != zero`;
-- treat `activity.csv` as the current canonical reachable Git history grouped by commit date, not as an immutable log of every temporary branch;
+- treat daily flow as the current canonical reachable Git history grouped by UTC commit date; check currency and coverage before using retained amounts;
 - do not infer content that Observatory does not store.
 
 ## 2. If the task is to develop github-observatory
@@ -32,14 +32,18 @@ Core rules:
 1. Repository discovery remains automatic; do not maintain a normal-operation allow-list.
 2. The scheduled collection runs at **02:00 UTC** and writes the latest fully closed UTC day. Current-day daily activity and Traffic rows are excluded.
 3. Branch/ref names are internal resolution details and must not become stored observation dimensions.
-4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings.
-5. Canonical Git-tree entries may be processed transiently to count files, but paths must not be persisted. Store an exact blob count only when the recursive tree is complete; otherwise preserve the count as unknown.
+4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed Git paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings. Public Traffic paths are the explicit source-specific audience exception; private navigation remains suppressed.
+5. Process pinned canonical trees and file changes transiently for joint material classification, counts, line statistics and exact blob-byte sizes. Store no file inventory. Exact complete totals require complete enumeration; partial known amounts retain explicit coverage. Count logical blob paths, including symlink blobs; gitlinks are separate references.
 6. Store observations, not derived conclusions. Do not add rankings, scores, trends, growth rates, moving averages, or similar analytics to the collection layer.
 7. Preserve provenance and `unknown != zero`. Never turn an unavailable value into zero.
-8. Historical backfill remains manual and must not fabricate historical repository, language, file-count, or rolling Traffic snapshots that GitHub cannot reconstruct.
-9. Keep implementation dependency-light and API-based; prefer Python standard library and GitHub APIs.
+8. Historical backfill remains manual and bounded. Reconstruct available canonical Git facts without fabricating historical GitHub metadata, observed-head snapshots, language bytes, or expired Traffic. Preserve independently observed families during flow corrections.
+9. Keep implementation dependency-light and API-first using the Python standard library and GitHub APIs. A selected bounded native-Git profile may process temporary objects for demonstrated exactness needs; it never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
 10. Keep descriptive files route-oriented. Do not manually duplicate generated observations into documentation.
 11. Update `SCHEMA.md` whenever stored field semantics change, and update README only when the repository-level route or operating model changes.
+12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`, one whole-portfolio partition per closed UTC day. Registry and attempt-level service records have separate compact owners under `observations/`. No dual-write compatibility store is maintained.
+13. Keep ordinary/root flows separate from merge-first-parent flows. Joint material quantities have their declared grain; repository controls are never added to their own detail rows.
+14. Protected checkpoints advance only after coherent remote publication. Publish valid degraded evidence before returning its nonzero collection outcome; failed validation or publication retains the previous remote product.
+15. Run development verification locally. Do not launch hosted Actions for development testing or private-repository workflow execution.
 
 
 
@@ -72,3 +76,4 @@ Core rules:
 >  - [SFR]: Do not create links to individual items in any catalog of files, as files may change dynamically.
 >  - [SFR]: Service files and documents should contain precise, minimally necessary provisions and wording; examples may be included where needed, but only for the purpose of generalizing their functions and meaning.
 >  - [TR]: When developing tests, you should anticipate that they will eventually expand considerably in both scale and execution time. Therefore, you should proactively segment and optimize them—including the structure of the associated files and directories—from the outset.
+
