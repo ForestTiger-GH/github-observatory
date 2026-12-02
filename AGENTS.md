@@ -14,13 +14,13 @@ That route is for questions such as:
 
 Follow the routes from `profiles/` into the canonical observations under `observations/`. Do not start with collector code unless the task is specifically about implementation.
 
-Repository profiles cover the discovered repository universe regardless of visibility. Names, descriptions, visibility, and other stored high-level observations are part of the intended observatory surface.
+Repository profiles cover the discovered repository universe regardless of visibility. Latest descriptive facts are under `metadata/`. The separately maintained analytical groups never limit discovery.
 
 When interpreting data:
 
 - use `SCHEMA.md` for exact field semantics;
 - preserve `missing != zero` and `unknown != zero`;
-- treat daily flow as the current canonical reachable Git history grouped by UTC commit date; check currency and coverage before using retained amounts;
+- interpret daily flow under the pinned reachable graph and its UTC committer date. Select the required reconciliation horizon and check its evidence before using the amounts;
 - do not infer content that Observatory does not store.
 
 ## 2. If the task is to develop github-observatory
@@ -40,10 +40,11 @@ Core rules:
 9. Keep implementation dependency-light and API-first using the Python standard library and GitHub APIs. A selected bounded native-Git profile may process temporary objects for demonstrated exactness needs; it never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
 10. Keep descriptive files route-oriented. Do not manually duplicate generated observations into documentation.
 11. Update `SCHEMA.md` whenever stored field semantics change, and update README only when the repository-level route or operating model changes.
-12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Store portfolio scope, admitted source families, coverage, and essential attempt outcomes as typed rows in each date. Derive repository profiles from the dated observations.
-13. Keep ordinary/root flows separate from merge-first-parent flows. Joint material quantities have their declared grain; repository controls are never added to their own detail rows.
+12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Store metric facts and scope controls in its single active contract. Latest descriptive state belongs to `metadata/repositories.csv`. Keep run and publication diagnostics in protected state or workflow output.
+13. Keep root and ordinary flows separate from merge-first-parent flows. Preserve joint material coordinates. Resolve a query against one admissible grain and evaluate its coverage before summing.
 14. Reconcile verified Git history independently of material replay. Retract superseded flow quantities under a confirmed basis change and retain pending coverage for deferred work. Publish only validated candidate paths in one remote update. Report degraded and source-unavailable outcomes after valid evidence is published. Advance optional protected checkpoints only after remote confirmation.
-15. Run development verification locally. Do not launch hosted Actions for development testing or private-repository workflow execution.
+15. Keep material classification and owner-assigned portfolio rules independent. Apply portfolio groups only during analytical reads.
+16. Run development verification locally. Do not launch hosted Actions for development testing or private-repository workflow execution.
 
 
 

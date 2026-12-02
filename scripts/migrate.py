@@ -1,4 +1,4 @@
-"""Convert the pre-cutover daily-v1 evidence in a separate, offline data tree."""
+"""One-time offline conversion of the sealed wide archive to the observation contract."""
 from __future__ import annotations
 
 import argparse
@@ -8,515 +8,335 @@ import hashlib
 import json
 import os
 import pathlib
-import shutil
 import tempfile
 from collections import Counter, defaultdict
-from typing import Any
 
 import daily
+import metadata
 
-METADATA = (
-    "description", "visibility", "archived", "fork", "created_at", "updated_at", "pushed_at",
-    "github_repository_size_kb", "stars", "forks", "subscribers",
-)
-LEGACY_ACTIVITY = ("commits", "legacy_changed_file_occurrences", "legacy_commits_with_unknown_changed_files")
-REGISTRY_FIELDS = ("repository_id", "name", "full_name", "description", "visibility", "archived",
-                   "first_seen_at", "last_seen_at", "present_on_last_scan")
-RUN_COUNTS = ("repositories_seen", "repositories_succeeded", "repositories_with_errors")
-RUN_FIELDS = ("run_id", "date_utc", "mode", "started_at", "finished_at", "outcome", "limitation_code") + RUN_COUNTS
-SOURCE_FIELDS = ("run_id", "date_utc", "repository_id", "repository_name", "family", "status",
-                 "legacy_status", "observed_at", "limitation_code")
-PROVENANCE_SUFFIXES = ("run_id", "source_revision", "metric_profile", "observed_at", "basis", "status")
-LEGACY_PROFILES = {
+REPOSITORY_METRICS = ("github_repository_size_kb", "stars", "forks", "subscribers")
+HISTORICAL_ACTIVITY = {
+    "commits": "legacy_observed_commits",
+    "legacy_changed_file_occurrences": "legacy_changed_file_occurrences",
+    "legacy_commits_with_unknown_changed_files": "legacy_commits_with_unknown_changed_files",
+}
+DESCRIPTIVE_FIELDS = ("description", "created_at", "visibility", "archived", "fork")
+KEYS = {
+    "day": (),
+    "repository": ("repository_id",),
+    "metadata": ("repository_id",),
+    "stock_total": ("repository_id",),
+    "coverage": ("repository_id", "coverage_kind"),
+    "github_languages": ("repository_id",),
+    "github_language": ("repository_id", "language"),
+    "traffic_daily": ("repository_id", "family"),
+    "traffic_top": ("repository_id", "family"),
+    "traffic_path": ("repository_id", "traffic_path"),
+    "traffic_referrer": ("repository_id", "referrer"),
+    "legacy_activity": ("repository_id",),
+    "collection_run": ("run_id",),
+}
+BASE = {"schema_version", "date_utc", "record_type", "repository_id"}
+CLOCK = {"observed_at", "observation_basis", "status"}
+LABEL = {"repository_name", "repository_full_name"}
+ADMITTED_FIELDS = {
+    "day": CLOCK | {"repositories_seen", "limitation_code"},
+    "repository": CLOCK | LABEL | {"present_on_scan"},
+    "metadata": CLOCK | LABEL | set(REPOSITORY_METRICS + DESCRIPTIVE_FIELDS)
+        | {"metric_profile", "updated_at", "pushed_at"},
+    "stock_total": CLOCK | {"metric_profile", "files_present", "canonical_commits_observed"},
+    "coverage": {"status", "family", "coverage_kind"},
+    "github_languages": CLOCK | {"metric_profile", "returned_count"},
+    "github_language": {"language", "github_language_bytes"},
+    "traffic_daily": CLOCK | {"metric_profile", "family", "count", "uniques"},
+    "traffic_top": CLOCK | LABEL | {
+        "metric_profile", "family", "returned_count", "top_n_limit", "visibility",
+        "window_basis", "window_start_utc", "window_end_utc", "limitation_code",
+    },
+    "traffic_path": {"traffic_path", "traffic_title", "count", "uniques", "rank"},
+    "traffic_referrer": {"referrer", "count", "uniques", "rank"},
+    "legacy_activity": CLOCK | set(HISTORICAL_ACTIVITY) | {"metric_profile", "currency"},
+    "collection_run": {
+        "observation_basis", "metric_profile", "run_id", "mode", "attempt_role", "outcome",
+        "started_at", "finished_at", "repositories_seen", "repositories_succeeded",
+        "repositories_with_errors", "scope_start_utc", "scope_end_utc",
+    },
+}
+REQUIRED_FIELDS = BASE | set().union(*ADMITTED_FIELDS.values())
+PROFILE = {
     "metadata": "legacy_repository_snapshot",
-    "history": "legacy_canonical_activity",
-    "flow": "legacy_graphql_all_reachable_known_sum",
-    "stock": "legacy_tree_blob_count",
+    "stock_total": "legacy_tree_blob_count",
     "github_languages": "legacy_github_languages",
-    "views": "legacy_github_daily_traffic",
-    "clones": "legacy_github_daily_traffic",
-    "referrers": "legacy_github_rolling_traffic",
-    "paths": "legacy_github_rolling_traffic",
+    "traffic_daily": "legacy_github_daily_traffic",
+    "traffic_top": "legacy_github_rolling_traffic",
+    "legacy_activity": "legacy_canonical_activity",
+    "collection_run": "legacy_closed_history_collection",
 }
-LEGACY_STATUS = {"history": "partial", "flow": "not_observed", "stock": "partial"}
-BASIC_FIELDS = ("schema_version", "date_utc", "record_type", "repository_id", "repository_name",
-                "repository_full_name", "data_cutoff_utc", "observation_basis", "observed_at", "run_id",
-                "limitation_code")
-REPOSITORY_FIELDS = (BASIC_FIELDS + METADATA + LEGACY_ACTIVITY +
-                     ("discovery_status", "flow_currency", "stock_count_status", "stock_bytes_status",
-                      "canonical_commits_observed", "files_present", "views_count", "views_uniques",
-                      "clones_count", "clones_uniques") +
-                     tuple(f"{family}_{suffix}" for family in LEGACY_PROFILES for suffix in PROVENANCE_SUFFIXES) +
-                     tuple(f"{family}_{suffix}" for family in ("referrers", "paths")
-                           for suffix in ("window_basis", "top_n_limit", "returned_count")))
-DETAIL_FIELDS = {
-    "github_language": ("language", "github_language_bytes"),
-    "traffic_referrer": ("traffic_referrer",),
-    "traffic_path": ("traffic_path", "traffic_title"),
-}
-ROLLING_FIELDS = ("traffic_count", "traffic_uniques", "traffic_window_basis", "traffic_top_n_limit",
-                  "traffic_returned_count")
-TOP_FAMILIES = {"referrers": "traffic_referrer", "paths": "traffic_path"}
-OBSERVED_FROM_RUN = "legacy_run_start"
 
 
-def _rows(path: pathlib.Path, required: tuple[str, ...]):
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle, strict=True)
-        header = reader.fieldnames or []
-        if len(set(header)) != len(header) or set(required) - set(header):
-            raise ValueError(f"Invalid predecessor header in {path.name}")
-        for row in reader:
-            if None in row or None in row.values():
-                raise ValueError(f"Predecessor row width differs from header in {path.name}")
-            yield row
-
-
-def _supported(row: dict[str, str], fields: tuple[str, ...], scope: str) -> None:
-    extras = sorted(key for key, value in row.items() if value and key not in fields)
-    if extras:
-        raise ValueError(f"Unmapped populated fields in {scope}: {', '.join(extras)}")
-
-
-def _expect(row: dict[str, str], **values: str) -> None:
-    inconsistent = sorted(key for key, value in values.items() if row.get(key, "") != value)
-    if inconsistent:
-        raise ValueError(f"Predecessor evidence disagrees for {', '.join(inconsistent)}")
-
-
-def _unique(rows, key_fields: tuple[str, ...], scope: str) -> dict:
-    result = {}
-    for row in rows:
-        key = tuple(row[field] for field in key_fields)
-        if not all(key) or key in result:
-            raise ValueError(f"Missing or duplicate predecessor key in {scope}")
-        result[key] = row
-    return result
-
-
-def _canonical_date(value: str) -> str:
-    result = dt.date.fromisoformat(value).isoformat()
-    if value != result:
-        raise ValueError("Predecessor requires canonical UTC dates")
-    return result
-
-
-def _sealed_layout(source: pathlib.Path):
-    days = {}
-    services = defaultdict(list)
-    for path in sorted(source.rglob("*")):
+def source_partitions(root: pathlib.Path) -> dict[str, pathlib.Path]:
+    dates = {}
+    for path in sorted(root.rglob("*")):
         if path.is_symlink():
-            raise ValueError("Symlinks are not part of the predecessor archive")
+            raise ValueError("The sealed archive cannot contain symbolic links")
         if path.is_dir():
             continue
-        parts = path.relative_to(source).parts
-        if parts == ("repositories.csv",):
-            continue
-        if len(parts) == 3 and parts[0] == "daily" and path.suffix == ".csv":
-            date = _canonical_date(path.stem)
-            if date[:4] != parts[1] or date in days:
-                raise ValueError("Mismatched or duplicate predecessor day path")
-            days[date] = path
-        elif len(parts) == 4 and parts[0] == "_collection" and path.name in ("runs.csv", "sources.csv"):
-            _canonical_date(f"{parts[1]}-{parts[2]}-01")
-            services[path.stem].append(path)
-        else:
-            raise ValueError("Unknown file in predecessor archive")
-    if not days:
-        raise ValueError("Predecessor archive contains no daily data")
-    return days, services
+        parts = path.relative_to(root).parts
+        if len(parts) != 3 or parts[0] != "daily" or path.suffix != ".csv":
+            raise ValueError("Unexpected file in the sealed archive")
+        date = dt.date.fromisoformat(path.stem).isoformat()
+        if path.stem != date or parts[1] != date[:4] or date in dates:
+            raise ValueError("Incorrect or duplicate partition path in the sealed archive")
+        dates[date] = path
+    if not dates:
+        raise ValueError("No wide daily partitions found")
+    return dates
 
 
-def _read_services(source: pathlib.Path, paths: dict, days: dict):
-    registries = _unique(_rows(source / "repositories.csv", REGISTRY_FIELDS), ("repository_id",), "registry")
-    registry = {key[0]: row for key, row in registries.items()}
-    for row in registry.values():
-        _supported(row, REGISTRY_FIELDS, "registry")
-    runs = {}
-    run_dates = set()
-    run_times = set()
-    for path in paths["runs"]:
-        for row in _rows(path, RUN_FIELDS):
-            _supported(row, RUN_FIELDS, "collection run")
-            _expect(row, outcome="legacy_observation", limitation_code="legacy_outcome_not_coverage")
-            run_id, date, started = row["run_id"], row["date_utc"], row["started_at"]
-            if (not run_id.startswith("legacy-") or run_id in runs or date in run_dates or started in run_times
-                    or date not in days or started[:7] != path.parent.parent.name + "-" + path.parent.name
-                    or row["mode"] not in ("collect", "backfill")):
-                raise ValueError("Unexpected legacy run identity, mode, time, or day")
-            runs[run_id] = row
-            run_dates.add(date)
-            run_times.add(started)
-    if not runs:
-        raise ValueError("Pinned conversion requires its recorded collection runs")
-    cohorts = defaultdict(dict)
-    source_keys = set()
-    for path in paths["sources"]:
-        for row in _rows(path, SOURCE_FIELDS):
-            _supported(row, SOURCE_FIELDS, "collection source")
-            _expect(row, status="legacy_observation", limitation_code="legacy_status_not_metric_coverage")
-            run_id, repo_id, family = row["run_id"], row["repository_id"], row["family"]
-            run = runs.get(run_id)
-            key = (run_id, repo_id, family)
-            if (not run or repo_id not in registry or key in source_keys
-                    or row["observed_at"][:7] != path.parent.parent.name + "-" + path.parent.name):
-                raise ValueError("Unexpected legacy source identity, timestamp, or duplicate")
-            _expect(row, date_utc=run["date_utc"], observed_at=run["started_at"])
-            source_keys.add(key)
-            cohorts[run["date_utc"]].setdefault(repo_id, {})[family] = row
-    for run in runs.values():
-        cohort = cohorts[run["date_utc"]]
-        if (row_count := str(len(cohort))) != run["repositories_seen"] or (
-            run["repositories_succeeded"], run["repositories_with_errors"]
-        ) != (row_count, "0"):
-            raise ValueError("Pinned conversion requires every legacy cohort and run count to reconcile")
-    return registry, runs, cohorts, len(source_keys)
+def read_source(path: pathlib.Path, date: str) -> dict[str, dict[tuple, dict[str, str]]]:
+    index = {kind: {} for kind in KEYS}
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, strict=True)
+        header = reader.fieldnames or []
+        if not REQUIRED_FIELDS <= set(header) or len(header) != len(set(header)):
+            raise ValueError(f"{date}: invalid sealed source header")
+        for record in reader:
+            if None in record or None in record.values():
+                raise ValueError(f"{date}: incorrect source row width")
+            kind = record["record_type"]
+            if kind not in KEYS or record["schema_version"] != "daily-v2" or record["date_utc"] != date:
+                raise ValueError(f"{date}: unsupported sealed source row")
+            fields = BASE | ADMITTED_FIELDS[kind]
+            if extra := sorted(field for field, value in record.items() if value and field not in fields):
+                raise ValueError(f"{date}: unhandled populated fields in {kind}: {', '.join(extra)}")
+            if kind in PROFILE and record["metric_profile"] != PROFILE[kind]:
+                raise ValueError(f"{date}: unsupported historical measurement basis for {kind}")
+            key = tuple(record[name] for name in KEYS[kind])
+            if not all(key) or key in index[kind]:
+                raise ValueError(f"{date}: missing or duplicate source key for {kind}")
+            index[kind][key] = record
+    if set(index["day"]) != {()}:
+        raise ValueError(f"{date}: exactly one old day control is required")
+    identities = {key[0] for key in index["repository"]}
+    for kind, records in index.items():
+        if kind in ("day", "collection_run"):
+            if any(record["repository_id"] for record in records.values()):
+                raise ValueError(f"{date}: repo-scoped {kind}")
+        elif any(record["repository_id"] not in identities for record in records.values()):
+            raise ValueError(f"{date}: unbound repository for {kind}")
+    if any(row["family"] != "stock" or row["coverage_kind"] not in ("stock_count", "stock_bytes", "stock_head_commits")
+           for row in index["coverage"].values()):
+        raise ValueError(f"{date}: unsupported historical stock coverage")
+    if any((repo_id,) not in index["stock_total"] for repo_id, _ in index["coverage"]):
+        raise ValueError(f"{date}: historical stock coverage has no matching stock")
+    return index
 
 
-def _provenance(row: dict, kind: str, runs: dict, family: str = "") -> dict[str, str]:
-    prefix = f"{family}_" if family else ""
-    observed = row.get(prefix + "observed_at", "")
-    if not observed:
+def clock(source: dict[str, str]) -> dict[str, str]:
+    observed_at = source.get("observed_at", "")
+    basis = source.get("observation_basis", "")
+    if not observed_at and not basis:
         return {}
-    profile = LEGACY_PROFILES[kind]
-    run = runs.get(row.get(prefix + "run_id"))
-    basis_field = prefix + "basis" if family else "observation_basis"
-    _expect(row, **{prefix + "metric_profile": profile, basis_field: "legacy_observation"})
-    if not row.get(prefix + "source_revision", "").startswith("legacy-") or not run or run["started_at"] != observed:
-        raise ValueError("Legacy family provenance lacks its recorded run")
-    if family:
-        _expect(row, **{prefix + "status": LEGACY_STATUS.get(kind, "complete")})
-    return {"observation_basis": OBSERVED_FROM_RUN, "observed_at": observed, "metric_profile": profile}
+    if not observed_at or basis != "legacy_run_start":
+        raise ValueError("Unestablished acquisition clock in the sealed archive")
+    return {"observed_at": observed_at, "time_basis": "run_start_proxy"}
 
 
-def _facts(row: dict, fields: tuple[str, ...]) -> dict[str, str]:
-    return {field: row.get(field, "") for field in fields}
+def require_numeric_pair(record: dict[str, str]) -> None:
+    def number(field: str) -> int:
+        value = record[field]
+        if not value.isascii() or not value.isdecimal() or value != str(int(value)):
+            raise ValueError("Malformed source Traffic count")
+        return int(value)
+    if number("uniques") > number("count"):
+        raise ValueError("Source Traffic uniques exceed count")
 
 
-def _plain(row: dict) -> dict[str, str]:
-    return {key: value for key, value in row.items() if value != ""}
+def project(index: dict, latest: dict, audit: Counter) -> list[dict[str, str]]:
+    expected = {}
+    labels = {
+        repo_id: identity["repository_full_name"] or index["metadata"].get((repo_id,), {}).get("repository_full_name", "")
+        for (repo_id,), identity in index["repository"].items()
+    }
 
-
-class DayConversion:
-    def __init__(self, date: str, run: dict, runs: dict, cohort: dict, registry: dict,
-                 counts: Counter):
-        self.date = date
-        self.run = run
-        self.runs = runs
-        self.cohort = cohort
-        self.registry = registry
-        self.counts = counts
-        self.expected: dict[tuple, dict] = {}
-
-    def add(self, kind: str, repo_id: str = "", **fields: Any) -> None:
-        row = _plain(daily.blank_row(kind, repo_id, self.date, **fields))
+    def emit(metric: str, source: dict, value: str = "", *, acquired: dict | None = None, status: str | None = None, **coordinates):
+        repo_id = source["repository_id"]
+        row = daily.row(metric, repo_id, repository=labels.get(repo_id, ""), value=value,
+                        status=source.get("status", "") if status is None else status,
+                        **clock(source if acquired is None else acquired), **coordinates)
         key = daily.row_key(row)
-        if key in self.expected:
-            raise ValueError("Two predecessor facts map to one canonical key")
-        self.expected[key] = row
+        if key in expected:
+            raise ValueError("Duplicate observation after projection")
+        expected[key] = row
+        audit[f"target_{metric}"] += 1
+        if value == "0":
+            audit[f"zero_{metric}"] += 1
 
-    def _read_old_day(self, path: pathlib.Path):
-        source_controls = {}
-        details = defaultdict(list)
-        cutoff = (dt.date.fromisoformat(self.date) + dt.timedelta(days=1)).isoformat() + "T00:00:00Z"
-        for row in _rows(path, BASIC_FIELDS):
-            _expect(row, schema_version="daily-v1", date_utc=self.date, data_cutoff_utc=cutoff)
-            kind, repo_id = row["record_type"], row["repository_id"]
-            if repo_id not in self.registry:
-                raise ValueError("Predecessor day references an unknown repository ID")
-            if kind == "repository":
-                if repo_id in source_controls:
-                    raise ValueError("Duplicate predecessor repository control")
-                _supported(row, REPOSITORY_FIELDS, kind)
-                _expect(row, observation_basis="mixed_families", flow_currency="unknown",
-                        limitation_code="legacy_measurements_not_reconstructed", discovery_status="not_observed")
-                source_controls[repo_id] = row
-            elif kind in DETAIL_FIELDS:
-                extra = ROLLING_FIELDS if kind != "github_language" else ()
-                _supported(row, BASIC_FIELDS + ("metric_profile", "source_revision") + DETAIL_FIELDS[kind] + extra, kind)
-                _expect(row, limitation_code="legacy_run_start_timestamp")
-                details[repo_id, kind].append(row)
-            else:
-                raise ValueError("Unsupported predecessor row type in one-time legacy conversion")
-        if any(repo_id not in source_controls for repo_id, _ in details) or set(self.cohort) - set(source_controls):
-            raise ValueError("Predecessor observation or sighting lacks a repository control")
-        return source_controls, details
+    source = index["day"][()]
+    emit("coverage.discovery", source, source["repositories_seen"])
+    population = 0
+    has_discovery = False
+    for identity in index["repository"].values():
+        presence = identity["present_on_scan"]
+        if presence:
+            if presence not in ("true", "false") or identity["status"] != "complete" or not identity["repository_full_name"]:
+                raise ValueError("Invalid source repository sighting")
+            has_discovery = True
+            population += presence == "true"
+            emit("repository_present", identity, "1" if presence == "true" else "0")
+    if has_discovery and source["status"] != "complete":
+        raise ValueError("Source sightings have no complete discovery control")
+    if source["status"] == "complete" and str(population) != source["repositories_seen"]:
+        raise ValueError("Source population does not match discovery")
 
-    def _coverage(self, repo_id: str, kind: str, status: str) -> None:
-        self.add("coverage", repo_id, family="stock", coverage_kind=kind, status=status)
-
-    def _convert_repository(self, row: dict, details: dict) -> None:
-        repo_id = row["repository_id"]
-        provenance = {family: _provenance(row, family, self.runs, family) for family in LEGACY_PROFILES}
-        for family, value in provenance.items():
-            if not value:
-                inactive = {f"{family}_{key}": "" for key in PROVENANCE_SUFFIXES if key != "status"}
-                _expect(row, **inactive, **{f"{family}_status": "not_observed"})
-        observations = [value["observed_at"] for value in provenance.values() if value]
-        if observations:
-            assembly = self.runs.get(row["run_id"], {})
-            _expect(row, observed_at=max(observations))
-            if assembly.get("started_at") != row["observed_at"]:
-                raise ValueError("Legacy assembly does not summarize its family clocks")
+    for (repo_id,), snapshot in index["metadata"].items():
+        if snapshot["status"] != "complete" or any(not snapshot[name] for name in REPOSITORY_METRICS):
+            raise ValueError("Incomplete legacy metadata snapshot")
+        for metric in REPOSITORY_METRICS:
+            emit(metric, snapshot, snapshot[metric])
+        state = metadata.row(repo_id, repository=snapshot["repository_full_name"],
+                             **{field: snapshot[field] for field in DESCRIPTIVE_FIELDS}, **clock(snapshot))
+        prior = latest.get(repo_id)
+        if prior is None:
+            latest[repo_id] = state
         else:
-            _expect(row, observed_at="", run_id="")
-        if not observations and repo_id not in self.cohort:
-            registered = self.registry[repo_id]
-            _expect(row, repository_name=registered["name"], repository_full_name=registered["full_name"])
-            self.counts["unobserved_placeholders_removed"] += 1
+            prior_time = dt.datetime.fromisoformat(prior["observed_at"])
+            state_time = dt.datetime.fromisoformat(state["observed_at"])
+            if prior_time == state_time and prior != state:
+                raise ValueError("Inconsistent historical metadata at the same acquisition time")
+            if prior_time < state_time:
+                latest[repo_id] = state
+
+    for (repo_id,), snapshot in index["stock_total"].items():
+        known = index["coverage"].get((repo_id, "stock_count"), {})
+        byte_status = index["coverage"].get((repo_id, "stock_bytes"), {}).get("status")
+        head_status = index["coverage"].get((repo_id, "stock_head_commits"), {}).get("status")
+        if known.get("status") != "complete" or not snapshot["files_present"] or byte_status != "not_observed":
+            raise ValueError("Unsupported legacy stock measurement")
+        head_count = snapshot["canonical_commits_observed"]
+        # The old source defaulted a missing ref or totalCount to zero. A zero
+        # therefore cannot establish an empty repository without head evidence.
+        if head_count == "0":
+            audit["unverified_head_zeros"] += 1
+        elif head_count and head_status == "complete":
+            emit("reachable_commits", snapshot, head_count, status="complete")
         else:
-            self.add("repository", repo_id, **self._sighting(repo_id, row, provenance))
-
-        names = _facts(row, ("repository_name", "repository_full_name"))
-        if provenance["metadata"]:
-            self.add("metadata", repo_id, **names, **provenance["metadata"], status="complete", **_facts(row, METADATA))
-            self.counts["metadata_snapshots"] += 1
+            raise ValueError("Unsupported legacy reachable-count measurement")
+        if snapshot["files_present"] == "0" and head_count == "0":
+            audit["unverified_tree_zeros"] += 1
         else:
-            _expect(row, **dict.fromkeys(METADATA, ""))
+            emit("files_present", snapshot, snapshot["files_present"], status="complete")
+        emit("coverage.stock_files_detail", known, status="not_observed")
+        emit("coverage.stock_bytes", index["coverage"][(repo_id, "stock_bytes")])
 
-        if provenance["stock"]:
-            stock_status = row.get("stock_count_status", "")
-            if stock_status not in ("complete", "partial", "not_observed"):
-                raise ValueError("Unmapped predecessor stock count status")
-            if (stock_status == "complete") != bool(row.get("files_present")):
-                raise ValueError("Legacy stock count status and value disagree")
-            _expect(row, stock_bytes_status="not_observed")
-            self.add("stock_total", repo_id, **provenance["stock"], status="partial",
-                     **_facts(row, ("files_present", "canonical_commits_observed")))
-            self._coverage(repo_id, "stock_count", stock_status)
-            self._coverage(repo_id, "stock_bytes", row["stock_bytes_status"])
-            head_status = "complete" if row.get("canonical_commits_observed") else "not_observed"
-            self._coverage(repo_id, "stock_head_commits", head_status)
-            self.counts["stock_snapshots"] += 1
-        else:
-            _expect(row, files_present="", canonical_commits_observed="", stock_count_status="", stock_bytes_status="")
+    for source in index["legacy_activity"].values():
+        if source["status"] != "partial" or source["currency"] != "unknown" or any(not source[key] for key in HISTORICAL_ACTIVITY):
+            raise ValueError("Unsupported legacy activity measurement")
+        for old, metric in HISTORICAL_ACTIVITY.items():
+            emit(metric, source, source[old])
 
-        if provenance["history"]:
-            _expect(row, flow_observed_at=provenance["history"]["observed_at"], flow_run_id=row["history_run_id"])
-            if any(not row.get(field) for field in LEGACY_ACTIVITY):
-                raise ValueError("Legacy activity row lacks one of its original integers")
-            self.add("legacy_activity", repo_id, **provenance["history"], status="partial", currency="unknown",
-                     **_facts(row, LEGACY_ACTIVITY))
-            self.counts["legacy_activity_rows"] += 1
-        else:
-            _expect(row, **dict.fromkeys(LEGACY_ACTIVITY + ("flow_observed_at",), ""))
+    languages = defaultdict(list)
+    for (repo_id, _), source in index["github_language"].items():
+        languages[repo_id].append(source)
+    for (repo_id,), snapshot in index["github_languages"].items():
+        selected = languages.pop(repo_id, [])
+        if snapshot["status"] != "complete" or snapshot["returned_count"] != str(len(selected)):
+            raise ValueError("Inconsistent old GitHub Languages list")
+        emit("coverage.github_languages", snapshot, snapshot["returned_count"])
+        for source in selected:
+            emit("github_language_bytes", source, source["github_language_bytes"], language=source["language"], acquired={})
+    if languages:
+        raise ValueError("GitHub Languages observation has no source control")
 
-        for family in ("views", "clones"):
-            values = {field: row.get(f"{family}_{field}", "") for field in ("count", "uniques")}
-            if provenance[family]:
-                if not all(values.values()):
-                    raise ValueError("Legacy Traffic bucket lacks one of its original integers")
-                self.add("traffic_daily", repo_id, family=family, **provenance[family], status="complete", **values)
-                self.counts[f"{family}_buckets"] += 1
-            elif any(values.values()):
-                raise ValueError("Legacy Traffic bucket has quantities without provenance")
+    for (_, family), source in index["traffic_daily"].items():
+        if family not in ("views", "clones") or source["status"] != "complete":
+            raise ValueError("Unsupported historical daily Traffic observation")
+        require_numeric_pair(source)
+        emit(family, source, source["count"])
+        emit("unique_" + family, source, source["uniques"])
 
-        for family in TOP_FAMILIES:
-            if not provenance[family]:
-                _expect(row, **{f"{family}_{key}": "" for key in ("returned_count", "top_n_limit", "window_basis")})
-        self._lists(repo_id, row, provenance, details)
+    traffic_items = defaultdict(list)
+    for family, kind, key in (("paths", "traffic_path", "traffic_path"), ("referrers", "traffic_referrer", "referrer")):
+        for (repo_id, _), source in index[kind].items():
+            traffic_items[repo_id, family].append((source, source[key]))
+    for (repo_id, family), snapshot in index["traffic_top"].items():
+        selected = traffic_items.pop((repo_id, family), [])
+        status = snapshot["status"]
+        if family not in ("paths", "referrers"):
+            raise ValueError("Unsupported historical rolling Traffic family")
+        if status in ("complete", "partial"):
+            if (snapshot["visibility"] != "public" or snapshot["returned_count"] != str(len(selected))
+                    or snapshot["window_basis"] != "source_rolling_window" or snapshot["top_n_limit"] != "10"):
+                raise ValueError("Inconsistent historical rolling Traffic snapshot")
+        elif status != "not_applicable" or selected or snapshot["returned_count"]:
+            raise ValueError("Unsupported historical rolling Traffic coverage")
+        bounds = {field: snapshot[field] for field in ("window_start_utc", "window_end_utc")}
+        emit("coverage.traffic_" + family, snapshot, snapshot["returned_count"], **bounds)
+        item_kind = "path" if family == "paths" else "referrer"
+        for source, item in selected:
+            require_numeric_pair(source)
+            for column, suffix in (("count", "views"), ("uniques", "unique_views"), ("rank", "rank")):
+                if source[column]:
+                    emit(f"{item_kind}_{suffix}", source, source[column], item=item, acquired={})
 
-    def _sighting(self, repo_id: str, row: dict, provenance: dict) -> dict[str, str]:
-        if repo_id not in self.cohort:
-            if not provenance["metadata"]:
-                registered = self.registry[repo_id]
-                _expect(row, repository_name=registered["name"], repository_full_name=registered["full_name"])
-            return {}
-        source_rows = self.cohort[repo_id]
-        if set(source_rows) != {"metadata", "github_languages", "history", "traffic"}:
-            raise ValueError("Pinned cohort lacks one of its four source outcomes")
-        name = source_rows["metadata"]["repository_name"]
-        if any(source["repository_name"] != name for source in source_rows.values()):
-            raise ValueError("Legacy cohort outcome labels disagree for one stable ID")
-        owner, sep, recorded_name = row["repository_full_name"].partition("/")
-        if not sep or recorded_name != name or row["repository_name"] != name:
-            raise ValueError("No coherent dated repository label for an observed member")
-        mode = self.run["mode"]
-        outcomes = {family: source["legacy_status"] for family, source in source_rows.items()}
-        if mode == "collect":
-            traffic = "ok" if row.get("visibility") == "public" else "ok_aggregate_only_private"
-            if (row.get("visibility") not in ("public", "private", "internal")
-                    or provenance["metadata"].get("observed_at") != self.run["started_at"]):
-                raise ValueError("Legacy metadata or visibility does not corroborate its source outcome")
-            expected = dict(metadata="ok", github_languages="ok", traffic=traffic)
-        else:
-            if provenance["metadata"] or provenance["github_languages"] or any(provenance[x] for x in TOP_FAMILIES):
-                raise ValueError("Legacy backfill carries unexpected current snapshot evidence")
-            expected = dict(metadata="skipped_backfill_current_snapshot",
-                            github_languages="skipped_backfill_current_snapshot", traffic="ok_closed_days_only")
-        if outcomes != {**expected, "history": "full_canonical_history_closed_days"}:
-            raise ValueError("Legacy source outcome requires an explicit conversion rule")
-        self.counts["positive_sightings"] += 1
-        self.counts.update(f"source:{family}:{status}" for family, status in outcomes.items())
-        return dict(repository_name=name, repository_full_name=f"{owner}/{name}", present_on_scan="true",
-                    status="complete", observed_at=self.run["started_at"], observation_basis=OBSERVED_FROM_RUN)
-
-    def _lists(self, repo_id: str, control: dict, provenance: dict, details: dict) -> None:
-        in_collect = repo_id in self.cohort and self.run["mode"] == "collect"
-        for family in ("github_languages", *TOP_FAMILIES):
-            kind = TOP_FAMILIES.get(family, "github_language")
-            items = details.get((repo_id, kind), [])
-            prov = provenance[family]
-            if bool(items) != bool(prov):
-                raise ValueError("Legacy list control and detail presence disagree")
-            if not in_collect:
-                if items:
-                    raise ValueError("Legacy list lies outside its recorded collection attempt")
-                continue
-            observed = self.run["started_at"]
-            if prov and prov["observed_at"] != observed:
-                raise ValueError("Legacy list belongs to a different acquisition")
-            prov = dict(observed_at=observed, observation_basis=OBSERVED_FROM_RUN, metric_profile=LEGACY_PROFILES[family])
-            if family == "github_languages":
-                self.add("github_languages", repo_id, **prov, status="complete", returned_count=len(items))
-            elif control.get("visibility") != "public":
-                if items:
-                    raise ValueError("Legacy private navigation detail cannot be published")
-                self.add("traffic_top", repo_id, family=family, **prov, status="not_applicable",
-                         limitation_code="private_navigation_suppressed")
-                continue
-            else:
-                names = _facts(control, ("repository_name", "repository_full_name"))
-                self.add("traffic_top", repo_id, family=family, **prov, **names, visibility="public",
-                         status="complete" if items else "partial", returned_count=len(items), top_n_limit=10,
-                         window_basis="source_rolling_window", limitation_code="" if items else "legacy_empty_list_unverified")
-                if items:
-                    _expect(control, **{f"{family}_returned_count": str(len(items)),
-                                        f"{family}_top_n_limit": "10", f"{family}_window_basis": "source_rolling_window"})
-            self.counts[f"{family}_lists"] += 1
-            if not items:
-                self.counts[f"{family}_empty_lists"] += 1
-            for row in items:
-                item_provenance = _provenance(row, family, self.runs)
-                if not item_provenance or item_provenance["observed_at"] != observed:
-                    raise ValueError("Legacy list item does not match the observed list provenance")
-                # v1 detail labels were filled from the final registry, rather than the dated source.
-                registered = self.registry[repo_id]
-                _expect(row, repository_name=registered["name"], repository_full_name=registered["full_name"])
-                if family == "github_languages":
-                    values = _facts(row, DETAIL_FIELDS[kind])
-                    if not all(values.values()):
-                        raise ValueError("Legacy language item has a missing name or value")
-                else:
-                    _expect(row, traffic_window_basis="source_rolling_window", traffic_top_n_limit="10",
-                            traffic_returned_count=str(len(items)))
-                    values = dict(count=row.get("traffic_count", ""), uniques=row.get("traffic_uniques", ""))
-                    if not all(values.values()):
-                        raise ValueError("Legacy rolling Traffic item has a missing quantity")
-                    if kind == "traffic_referrer":
-                        values["referrer"] = row["traffic_referrer"]
-                    else:
-                        values.update(_facts(row, DETAIL_FIELDS[kind]))
-                self.add(kind, repo_id, **values)
-                self.counts[f"{family}_items"] += 1
-
-    def convert(self, path: pathlib.Path):
-        controls, details = self._read_old_day(path)
-        if self.run:
-            stamp = self.run["started_at"]
-            self.add("day", status="complete", repositories_seen=self.run["repositories_seen"],
-                     observed_at=stamp, observation_basis=OBSERVED_FROM_RUN)
-            self.add("collection_run", run_id=self.run["run_id"], mode=self.run["mode"], outcome="legacy_observed",
-                     attempt_role="target", started_at=stamp, finished_at=self.run["finished_at"],
-                     metric_profile="legacy_closed_history_collection", observation_basis=OBSERVED_FROM_RUN,
-                     **_facts(self.run, RUN_COUNTS))
-        else:
-            self.add("day", status="not_observed", limitation_code="legacy_cohort_not_observed")
-        for row in controls.values():
-            self._convert_repository(row, details)
-        return list(self.expected.values())
+    if traffic_items:
+        raise ValueError("Rolling Traffic item has no source control")
+    audit["archived_attempts"] += len(index["collection_run"])
+    return list(expected.values())
 
 
-def _check_derived_registry(registry: dict, sightings: dict, metadata: dict, last_scan: str) -> None:
-    for repo_id, row in registry.items():
-        seen = sightings.get(repo_id, [])
-        latest = metadata.get(repo_id, {})
-        if not seen or not latest:
-            raise ValueError("Predecessor registry includes a fact without dated evidence")
-        _expect(row, first_seen_at=min(seen), last_seen_at=max(seen),
-                present_on_last_scan=str(max(seen) == last_scan).lower(),
-                name=latest.get("repository_name", ""), full_name=latest.get("repository_full_name", ""),
-                **_facts(latest, ("description", "visibility", "archived")))
-
-
-def migrate(source: str | pathlib.Path, output: str | pathlib.Path, *, replace: bool = False) -> dict[str, Any]:
-    """Reconcile the pinned legacy daily corpus by typed key, then install the isolated output."""
+def migrate(source: str | pathlib.Path, output: str | pathlib.Path) -> dict:
+    """Validate, project, and publish the complete offline result to a new directory."""
     source = pathlib.Path(source).resolve()
     output = pathlib.Path(output)
     if output.is_symlink():
-        raise ValueError("Migration output cannot be a symbolic link")
+        raise ValueError("Output cannot be a symbolic link")
     output = output.resolve()
-    if not source.is_dir() or not (source / "repositories.csv").is_file():
-        raise ValueError("Migration requires the pre-cutover observations directory")
     if source == output or source in output.parents or output in source.parents:
-        raise ValueError("Migration source and output must be separate directory trees")
-    if output.exists() and not replace:
-        raise FileExistsError("Output exists; use --replace for an intentional complete reconversion")
-    if output.exists() and not output.is_dir():
-        raise ValueError("Migration output must be a directory")
-    paths, service_paths = _sealed_layout(source)
-    registry, runs, cohorts, source_count = _read_services(source, service_paths, paths)
-    daily_runs = {run["date_utc"]: run for run in runs.values()}
-    counts = Counter(day_files=len(paths), repositories=len(registry), legacy_runs=len(runs), legacy_source_rows=source_count)
-    sightings = defaultdict(list)
-    metadata = {}
+        raise ValueError("Use separate source and output trees")
+    if output.exists():
+        raise FileExistsError("Output must be a new directory")
+    partitions = source_partitions(source)
+    latest = {}
+    audit = Counter(day_files=len(partitions))
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".migration-", dir=output.parent) as work_dir:
-        work = pathlib.Path(work_dir)
-        staged = work / "output"
+    with tempfile.TemporaryDirectory(prefix=".migration-", dir=output.parent) as temp:
+        staged = pathlib.Path(temp) / "output"
+        observation_root = staged / "observations"
         digest = hashlib.sha256()
-        for date, path in paths.items():
-            converter = DayConversion(date, daily_runs.get(date, {}), runs, cohorts[date], registry, counts)
-            rows = converter.convert(path)
-            target = daily.write_day(staged, date, rows)
-            reloaded = {daily.row_key(row): _plain(row) for row in daily.read_day(staged, date)}
-            if reloaded != converter.expected:
-                raise ValueError("Keyed reconciliation changed an admitted record or field")
-            for row in reloaded.values():
-                repo_id = row.get("repository_id")
-                if row["record_type"] == "repository" and row.get("present_on_scan") == "true":
-                    sightings[repo_id].append(row["observed_at"])
-                if row["record_type"] == "metadata":
-                    if row["observed_at"] > metadata.get(repo_id, {}).get("observed_at", ""):
-                        metadata[repo_id] = row
-            counts["output_rows"] += len(reloaded)
-            digest.update(date.encode("ascii") + b"\x00" + hashlib.sha256(target.read_bytes()).digest())
-        if set(daily.list_days(staged)) != set(paths):
-            raise ValueError("Keyed reconciliation changed the set of archive days")
-        _check_derived_registry(registry, sightings, metadata, max(run["started_at"] for run in runs.values()))
-        if sum(value for key, value in counts.items() if key.startswith("source:")) != source_count:
-            raise ValueError("Keyed reconciliation failed to represent all recorded source outcomes")
-        if not output.exists():
-            os.replace(staged, output)
-        else:
-            if not replace:
-                raise FileExistsError("Output was created during conversion")
-            # Keep the backup outside temporary staging so a failed restoration
-            # still leaves the last coherent tree available for recovery.
-            previous = pathlib.Path(tempfile.mkdtemp(prefix=".migration-backup-", dir=output.parent))
-            backup = previous / "observations"
-            try:
-                os.replace(output, backup)
-                try:
-                    os.replace(staged, output)
-                except BaseException:
-                    os.replace(backup, output)
-                    raise
-                shutil.rmtree(backup)
-            finally:
-                if not backup.exists():
-                    previous.rmdir()
-    return {"counts": dict(counts), "daily_sha256": digest.hexdigest(), "reconciliation": "exact_by_typed_key"}
+        for date, path in partitions.items():
+            index = read_source(path, date)
+            audit["input_rows"] += sum(map(len, index.values()))
+            audit["input_bytes"] += path.stat().st_size
+            rows = project(index, latest, audit)
+            target = daily.write_day(observation_root, date, rows)
+            reloaded = {daily.row_key(row): row for row in daily.read_day(observation_root, date)}
+            if reloaded != {daily.row_key(row): row for row in rows}:
+                raise ValueError(f"{date}: keyed reconciliation changed an admitted value")
+            data = target.read_bytes()
+            audit["output_rows"] += len(rows)
+            audit["output_bytes"] += len(data)
+            digest.update(date.encode("ascii") + b"\0" + hashlib.sha256(data).digest())
+        catalog = staged / "metadata" / "repositories.csv"
+        catalog.parent.mkdir()
+        metadata.write(catalog, latest.values())
+        if {row["repository_id"]: row for row in metadata.read(catalog)} != latest:
+            raise ValueError("Catalog reconciliation changed an admitted state")
+        audit["metadata_repositories"] = len(latest)
+        audit["metadata_bytes"] = catalog.stat().st_size
+        digest.update(hashlib.sha256(catalog.read_bytes()).digest())
+        if output.exists():
+            raise FileExistsError("Output was created during conversion")
+        os.replace(staged, output)
+    return {"counts": dict(sorted(audit.items())), "sha256": digest.hexdigest(), "reconciliation": "exact_by_observation_key"}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=pathlib.Path, required=True)
-    parser.add_argument("--output", type=pathlib.Path, required=True)
-    parser.add_argument("--replace", action="store_true", help="Intentionally replace an existing converted output")
+    parser.add_argument("--source", type=pathlib.Path, required=True, help="Wide archive's observations directory")
+    parser.add_argument("--output", type=pathlib.Path, required=True, help="New directory for observations and metadata")
     args = parser.parse_args(argv)
-    report = migrate(args.source, args.output, replace=args.replace)
-    print(json.dumps(report, sort_keys=True, indent=2))
+    print(json.dumps(migrate(args.source, args.output), indent=2))
     return 0
 
 

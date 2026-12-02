@@ -1,0 +1,487 @@
+"""Read admitted evidence with explicit population, time and reduction semantics."""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import daily
+from metrics import CHANNELS, MATERIAL_AXES, METRICS, OPERATIONS, Metric, coverage_key
+
+if TYPE_CHECKING:
+    from portfolio import RepositoryGroups
+
+Row = Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Scope:
+    day: str
+    repository_id: str
+    channel: str
+    value: int | None
+    status: str
+    observed_at: str = ""
+    time_basis: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class Result:
+    """An exact answer or known subtotal, with explicit denominator and evidence scopes."""
+
+    exact: int | None
+    subtotal: int | None
+    status: str
+    measured_scopes: int
+    expected_scopes: int | None
+    scopes: tuple[Scope, ...]
+
+
+@dataclass(frozen=True)
+class SourceItems:
+    """One bounded source list, with its level of coverage and acquisition clock."""
+
+    items: tuple[tuple[str, int], ...]
+    status: str
+    observed_at: str
+    time_basis: str
+    window_start_utc: str
+    window_end_utc: str
+
+
+class _Partition:
+    def __init__(self, rows: Iterable[Row]) -> None:
+        self.keys = {}
+        self.groups = defaultdict(list)
+        for row in rows:
+            self.keys[daily.row_key(row)] = row
+            self.groups[(row["repository_id"], row["metric"], row["channel"])].append(row)
+
+    def rows(self, repository: str, metric: str, channel: str = "") -> list[Row]:
+        return self.groups.get((repository, metric, channel), [])
+
+    def control(self, repository: str, metric: str, channel: str = "") -> Row:
+        rows = self.rows(repository, metric, channel)
+        return rows[0] if rows else {}
+
+    def coverage(self, row: Row, *, material: bool = False) -> Row:
+        return self.keys.get(coverage_key(row, material=material), {})
+
+
+def _day(value: str | dt.date) -> dt.date:
+    if isinstance(value, dt.date) and not isinstance(value, dt.datetime):
+        return value
+    if isinstance(value, str):
+        day = dt.date.fromisoformat(value)
+        if day.isoformat() == value:
+            return day
+    raise ValueError("Use an ISO YYYY-MM-DD partition date")
+
+
+def _instant(value: str | dt.datetime) -> dt.datetime:
+    instant = dt.datetime.fromisoformat(value) if isinstance(value, str) else value
+    if not isinstance(instant, dt.datetime) or instant.tzinfo is None:
+        raise ValueError("An aware UTC comparison instant is required")
+    return instant.astimezone(dt.timezone.utc)
+
+
+def _repository_id(value: str | int) -> str:
+    text = str(value)
+    if not text.isascii() or not text.isdecimal() or text.startswith("0"):
+        raise ValueError("Use stable positive decimal GitHub repository IDs")
+    return text
+
+
+def _descriptor(metric: str) -> Metric:
+    descriptor = METRICS.get(metric)
+    if descriptor is None or descriptor.control:
+        raise ValueError("Select a known statistical measure")
+    return descriptor
+
+
+def _axes(descriptor: Metric) -> tuple[str, ...]:
+    if descriptor.material:
+        return MATERIAL_AXES
+    if descriptor.grain == "language":
+        return ("language",)
+    if descriptor.grain == "item":
+        return ("item",)
+    return ()
+
+
+def _number(row: Row) -> int | None:
+    value = row.get("value", "")
+    return int(value) if value != "" else None
+
+
+def _choices(
+    descriptor: Metric, metric: str, channel: str | None, operator: str | None,
+) -> tuple[str, ...]:
+    if channel is not None and channel not in CHANNELS:
+        raise ValueError("Unknown Git channel")
+    if descriptor.channel:
+        if channel is not None:
+            channels = (channel,)
+        elif metric == "commits":
+            channels = CHANNELS
+        else:
+            raise ValueError("Select one material-change channel explicitly")
+    elif channel is not None:
+        raise ValueError("This measure does not have a Git channel")
+    else:
+        channels = ("",)
+
+    if operator == "path_days" and descriptor.reduction != "path_days":
+        raise ValueError("Path-days require a distinct-path measure")
+    if operator == "sum" and descriptor.reduction not in ("additive", "selection", "identity"):
+        raise ValueError("This measure cannot be summed")
+    if operator not in (None, "sum", "path_days"):
+        raise ValueError("Unknown statistical reducer")
+    return channels
+
+
+def _scope(
+    day: str, repository: str, channel: str, source: Row | None = None, *,
+    status: str | None = None, value: int | None = None, reason: str = "",
+) -> Scope:
+    source = source or {}
+    return Scope(
+        day, repository, channel, value, status or source.get("status", "not_observed"),
+        source.get("observed_at", ""), source.get("time_basis", ""), reason,
+    )
+
+
+def _merge_status(scopes: Iterable[str], base: str) -> str:
+    if base != "complete":
+        return base
+    return "complete" if set(scopes) <= {"complete", "not_applicable"} else "partial"
+
+
+def _occurrences(index: _Partition, repository: str, channel: str) -> list[Row]:
+    explicit = {
+        tuple(row[axis] for axis in MATERIAL_AXES): row
+        for row in index.rows(repository, "file_change_occurrences", channel)
+    }
+    by_tuple = defaultdict(list)
+    for operation in OPERATIONS:
+        for fact in index.rows(repository, operation, channel):
+            by_tuple[tuple(fact[axis] for axis in MATERIAL_AXES)].append(fact)
+    output = list(explicit.values())
+    for coordinates, facts in by_tuple.items():
+        if coordinates in explicit:
+            continue
+        numbers = [int(fact["value"]) for fact in facts if fact["value"]]
+        values = {**facts[0], "metric": "file_change_occurrences"}
+        values["value"] = str(sum(numbers)) if numbers else ""
+        statuses = {fact["status"] for fact in facts}
+        if statuses - {"", "complete", "not_applicable"}:
+            values["status"] = "partial" if numbers else "not_observed"
+        output.append(values)
+    return output
+
+
+def _vector_scope(
+    index: _Partition, day: str, repository: str, metric: str, descriptor: Metric,
+    channel: str, dimensions: Mapping[str, str], rows: list[Row],
+    shared: Row, require_resolved: bool,
+) -> Scope:
+    archetype = {"metric": metric, "repository_id": repository, "channel": channel, **dimensions}
+    full_tuple = descriptor.material and dimensions.keys() == set(MATERIAL_AXES)
+    requested = index.coverage(archetype, material=True) if full_tuple else {}
+    parent = requested or shared
+    base = parent.get("status", "not_observed")
+    status_checks = []
+    observed_values = []
+    unresolved = False
+
+    for row in rows:
+        applicable = all(row[axis] == value for axis, value in dimensions.items())
+        if not applicable:
+            if require_resolved and any(value != "unknown" for value in dimensions.values()):
+                possibly_matches = all(row[axis] in (value, "unknown") for axis, value in dimensions.items())
+                unresolved |= possibly_matches and _number(row) != 0
+            continue
+        own = index.coverage(row, material=True) if descriptor.material else {}
+        status = row["status"] or (own or parent).get("status", "not_observed")
+        status_checks.append(status)
+        if own:
+            status_checks.append(own["status"])
+        value = _number(row)
+        if value is not None:
+            observed_values.append(value)
+
+    if descriptor.material and not full_tuple:
+        for control in index.rows(repository, descriptor.coverage, channel):
+            if control is shared or not all(control[axis] for axis in MATERIAL_AXES):
+                continue
+            if all(control[axis] == value for axis, value in dimensions.items()):
+                status_checks.append(control["status"])
+
+    settled = _merge_status(status_checks, base)
+    if unresolved and settled == "complete":
+        settled = "partial"
+    if observed_values:
+        value = sum(observed_values)
+        return _scope(
+            day, repository, channel, parent, value=value,
+            status="complete" if settled == "complete" else "partial",
+            reason="unresolved_classification" if unresolved else "",
+        )
+    if settled == "complete" and not unresolved:
+        return _scope(day, repository, channel, parent, status="complete", value=0)
+    return _scope(
+        day, repository, channel, parent, status=settled,
+        reason="unresolved_classification" if unresolved else "",
+    )
+
+
+def _canonical_status(
+    index: _Partition, repository: str, descriptor: Metric, evidence: Row,
+    history_after: dt.datetime | None,
+) -> str:
+    if descriptor.family not in ("history", "flow"):
+        return ""
+    census = index.control(repository, "coverage.history")
+    if not census or census["status"] != "complete" or not census["observed_at"]:
+        return "history_not_verified"
+    if history_after is not None and _instant(census["observed_at"]) < history_after:
+        return "history_outside_requested_reconciliation"
+    if descriptor.family == "flow" and evidence.get("observed_at") != census["observed_at"]:
+        return "flow_basis_not_verified"
+    return ""
+
+
+def _evaluate(
+    index: _Partition, day: str, repository: str, metric: str, descriptor: Metric,
+    channel: str, dimensions: Mapping[str, str], history_after: dt.datetime | None,
+    require_resolved: bool,
+) -> Scope:
+    archetype = {"metric": metric, "repository_id": repository, "channel": channel}
+    shared = index.coverage(archetype)
+    error = _canonical_status(index, repository, descriptor, shared, history_after)
+    if error:
+        status = shared.get("status", "not_observed")
+        if status in ("complete", "partial") or error == "history_outside_requested_reconciliation":
+            status = "not_observed"
+        return _scope(day, repository, channel, shared, status=status, reason=error)
+
+    rows = (
+        _occurrences(index, repository, channel)
+        if metric == "file_change_occurrences"
+        else index.rows(repository, metric, channel)
+    )
+    if descriptor.material:
+        scalars = [row for row in rows if not any(row[axis] for axis in MATERIAL_AXES)]
+        if not dimensions and scalars:
+            scalar = scalars[0]
+            number = _number(scalar)
+            if scalar["status"] == "complete":
+                return _scope(day, repository, channel, scalar, value=number)
+        else:
+            scalar = {}
+        result = _vector_scope(
+            index, day, repository, metric, descriptor, channel, dimensions,
+            [row for row in rows if any(row[axis] for axis in MATERIAL_AXES)],
+            shared, require_resolved,
+        )
+        if result.value is None and _number(scalar) is not None:
+            return _scope(day, repository, channel, scalar, value=_number(scalar))
+        return result
+
+    if descriptor.grain == "language":
+        return _vector_scope(
+            index, day, repository, metric, descriptor, channel, dimensions,
+            rows, shared, require_resolved,
+        )
+
+    if descriptor.grain == "item":
+        rows = [row for row in rows if row["item"] == dimensions["item"]]
+        if not rows:
+            return _scope(
+                day, repository, channel, shared,
+                status="not_observed" if shared.get("status") == "complete" else None,
+                reason="item_not_admitted",
+            )
+
+    if rows:
+        row = rows[0]
+        status = row["status"] or shared.get("status", "not_observed")
+        value = _number(row)
+        if descriptor.reduction == "path_days" and shared.get("status") == "partial" and value is not None:
+            status = "partial"
+        source = row if row["observed_at"] else shared
+        return _scope(day, repository, channel, source, status=status, value=value)
+
+    if metric == "symlinks_present":
+        return _evaluate(
+            index, day, repository, "files_present", METRICS["files_present"],
+            channel, {"git_kind": "symlink"}, history_after, require_resolved,
+        )
+
+    status = shared.get("status", "not_observed")
+    return _scope(
+        day, repository, channel, shared,
+        status=status if status != "complete" else "not_observed",
+    )
+
+
+def _aggregation(scopes: list[Scope], *, known_population: bool) -> Result:
+    applicable = [scope for scope in scopes if scope.status != "not_applicable"]
+    measured = [scope for scope in applicable if scope.value is not None]
+    count = len(measured)
+    expected = len(applicable) if known_population else None
+    total = sum(scope.value for scope in measured if scope.value is not None)
+
+    if scopes and not applicable:
+        return Result(None, None, "not_applicable", 0, 0, tuple(scopes))
+    if known_population and count == expected and all(scope.status == "complete" for scope in applicable):
+        return Result(total, None, "complete", count, expected, tuple(scopes))
+    if count:
+        return Result(None, total, "partial", count, expected, tuple(scopes))
+    states = {scope.status for scope in applicable}
+    status = states.pop() if len(states) == 1 else "not_observed"
+    return Result(None, None, status, count, expected, tuple(scopes))
+
+
+def query(
+    root, metric: str, start: str | dt.date, end: str | dt.date | None = None, *,
+    repository_ids: Iterable[str | int] | None = None, channel: str | None = None,
+    dimensions: Mapping[str, str] | None = None, sectors: Iterable[str] = (),
+    cohorts: Iterable[str] = (), taxonomy: RepositoryGroups | None = None,
+    snapshot: str = "partition", operator: str | None = None,
+    history_after: str | dt.datetime | None = None, require_resolved: bool = False,
+) -> Result:
+    """Query inclusive UTC partitions, binding the expected scope before reducing.
+
+    An omitted repository list requests the discovery cohort of each partition.
+    Use an explicit repository list to query reconstructed history independently
+    of discovery. Snapshot ranges require an explicit first or latest
+    per-repository policy. Flow needs an admitted census basis. A history watermark requests
+    verification at or after a known reconciliation instant.
+    """
+    descriptor = _descriptor(metric)
+    first, last = _day(start), _day(end if end is not None else start)
+    if first > last:
+        raise ValueError("Query range must be ordered")
+    if snapshot not in ("partition", "first_per_repository", "latest_per_repository"):
+        raise ValueError("Unknown snapshot selection")
+    if snapshot != "partition" and descriptor.temporal != "snapshot":
+        raise ValueError("Snapshot selection only applies to stocks")
+    if descriptor.temporal == "snapshot" and first != last and snapshot == "partition":
+        raise ValueError("Select a common partition or an explicit per-repository stock policy")
+    if descriptor.temporal == "rolling" and (first != last or operator is not None):
+        raise ValueError("Select one rolling source observation without aggregation")
+
+    if dimensions is None:
+        dimensions = {}
+    if set(dimensions) - set(_axes(descriptor)) or any(not isinstance(value, str) or not value for value in dimensions.values()):
+        raise ValueError("Invalid dimension for this metric")
+    if descriptor.grain == "item" and "item" not in dimensions:
+        raise ValueError("Select a source item or use read_items")
+    channels = _choices(descriptor, metric, channel, operator)
+    watermark = None if history_after is None else _instant(history_after)
+    if watermark is not None and descriptor.family not in ("history", "flow"):
+        raise ValueError("History watermark only applies to canonical Git quantities")
+
+    if isinstance(repository_ids, str):
+        raise ValueError("Supply repository IDs as an iterable of separate IDs")
+    explicit = None if repository_ids is None else {_repository_id(value) for value in repository_ids}
+    one_repository = explicit is not None and len(explicit) == 1
+    if (descriptor.reduction == "unique" or descriptor.grain == "item") and (first != last or not one_repository):
+        raise ValueError("Audience uniques and rolling items require one explicit repository and day")
+    if descriptor.reduction == "path_days" and operator is None and (first != last or not one_repository):
+        raise ValueError("Use operator='path_days' to aggregate distinct path observations")
+
+    if isinstance(sectors, str) or isinstance(cohorts, str):
+        raise ValueError("Supply sector or cohort IDs as an iterable")
+    selected_sectors, selected_cohorts = tuple(sectors), tuple(cohorts)
+    cohort_members = None
+    if selected_sectors or selected_cohorts:
+        if taxonomy is None:
+            from portfolio import load_repository_groups
+
+            taxonomy = load_repository_groups()
+        if set(selected_sectors) - set(taxonomy.sector_labels):
+            raise ValueError("Unknown portfolio sector")
+        if selected_cohorts:
+            cohort_members = taxonomy.cohort_members(*selected_cohorts)
+
+    def included(repository: str) -> bool:
+        return (
+            (cohort_members is None or repository in cohort_members)
+            and (not selected_sectors or taxonomy.sector(repository) in selected_sectors)
+        )
+
+    scopes = []
+    known_population = True
+    latest = defaultdict(list)
+    for offset in range((last - first).days + 1):
+        day = (first + dt.timedelta(days=offset)).isoformat()
+        index = _Partition(daily.read_day(root, day))
+        repositories = explicit
+        if repositories is None:
+            discovery = index.control("", "coverage.discovery")
+            repositories = {
+                repository for repository, code, scope_channel in index.groups
+                if code == "repository_present"
+                and index.control(repository, code, scope_channel)["value"] == "1"
+            }
+            if discovery.get("status") != "complete":
+                known_population = False
+                scopes.append(_scope(day, "", "", discovery, reason="discovery_cohort_unverified"))
+        for repository in sorted(repositories, key=int):
+            if not included(repository):
+                continue
+            for scope_channel in channels:
+                scope = _evaluate(
+                    index, day, repository, metric, descriptor, scope_channel,
+                    dimensions, watermark, require_resolved,
+                )
+                if snapshot != "partition":
+                    latest[repository].append(scope)
+                else:
+                    scopes.append(scope)
+    select = min if snapshot == "first_per_repository" else max
+    for candidates in latest.values():
+        observed = [
+            scope for scope in candidates
+            if scope.observed_at and scope.status in ("complete", "partial")
+        ]
+        if observed:
+            selected = select(observed, key=lambda scope: (_instant(scope.observed_at), scope.day))
+        else:
+            selected = select(candidates, key=lambda scope: scope.day)
+        scopes.append(selected)
+
+    if not scopes and (descriptor.reduction == "unique" or descriptor.grain == "item"):
+        return Result(None, None, "not_applicable", 0, 0, ())
+    return _aggregation(scopes, known_population=known_population)
+
+
+def read_items(root, metric: str, day: str | dt.date, repository_id: str | int) -> SourceItems:
+    """Return one observed rolling list. A missing item is never an inferred zero."""
+    descriptor = _descriptor(metric)
+    if descriptor.grain != "item":
+        raise ValueError("Select an itemized rolling measure")
+    date, repository = _day(day).isoformat(), _repository_id(repository_id)
+    index = _Partition(daily.read_day(root, date))
+    control = index.control(repository, descriptor.coverage)
+    rank_metric = "referrer_rank" if descriptor.family == "referrers" else "path_rank"
+    ranks = {
+        row["item"]: int(row["value"])
+        for row in index.rows(repository, rank_metric) if row["value"]
+    }
+    rows = sorted(
+        index.rows(repository, metric),
+        key=lambda row: (ranks.get(row["item"], float("inf")), row["item"]),
+    )
+    return SourceItems(
+        tuple((row["item"], int(row["value"])) for row in rows if row["value"]),
+        control.get("status", "not_observed"), control.get("observed_at", ""),
+        control.get("time_basis", ""), control.get("window_start_utc", ""),
+        control.get("window_end_utc", ""),
+    )

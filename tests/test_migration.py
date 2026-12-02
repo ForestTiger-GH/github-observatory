@@ -1,220 +1,161 @@
-"""The offline cutover preserves recorded evidence by typed key."""
+"""One-time projection preserves source facts, dates, and missing evidence."""
 from __future__ import annotations
 
 import csv
-import datetime as dt
 import pathlib
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import daily
-from migrate import (BASIC_FIELDS, DETAIL_FIELDS, LEGACY_PROFILES, REGISTRY_FIELDS, REPOSITORY_FIELDS,
-                     ROLLING_FIELDS, RUN_FIELDS, SOURCE_FIELDS, migrate)
+import metadata
+from migrate import PROFILE, REQUIRED_FIELDS, migrate
 
 
-ANCHOR_DAY = "2026-11-30"
+FINAL_DAY = "2026-11-30"
 EVENT_DAY = "2025-01-02"
-REPO_ID = "12"
-RUN_ID = "legacy-run-a"
-START = "2026-12-01T02:00:00Z"
-RUN_END = "2026-12-01T02:01:00Z"
-LABELS = {"repository_name": "demo", "repository_full_name": "owner/demo"}
-FAMILY_FIELDS = {family + "_status": "not_observed" for family in LEGACY_PROFILES}
+REPO = "12"
+STAMP = "2026-12-01T18:18:40Z"
+SOURCE = {"observed_at": STAMP, "observation_basis": "legacy_run_start"}
+LABEL = {"repository_name": "demo", "repository_full_name": "owner/demo"}
 
 
-def write(path, fields, rows):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=tuple(dict.fromkeys(fields)), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+def source_row(kind, day, repo_id=REPO, **fields):
+    measurement = {"metric_profile": PROFILE[kind]} if kind in PROFILE else {}
+    return {"record_type": kind, "repository_id": repo_id, "schema_version": "daily-v2",
+            "date_utc": day, **measurement, **fields}
 
 
-def old_row(record_type, day, **fields):
-    cutoff = dt.date.fromisoformat(day) + dt.timedelta(days=1)
-    return {
-        "schema_version": "daily-v1", "repository_id": REPO_ID, "date_utc": day,
-        "record_type": record_type, "data_cutoff_utc": cutoff.isoformat() + "T00:00:00Z",
-        **LABELS, **fields,
-    }
+def index(rows):
+    return {(row["metric"], row["item"] or row["language"]): row for row in rows}
 
 
-def provenance(family, status="complete"):
-    return {
-        f"{family}_run_id": RUN_ID,
-        f"{family}_source_revision": "legacy-revision-a",
-        f"{family}_metric_profile": LEGACY_PROFILES[family],
-        f"{family}_observed_at": START,
-        f"{family}_basis": "legacy_observation",
-        f"{family}_status": status,
-    }
-
-
-def control(day, **values):
-    return old_row("repository", day, observation_basis="mixed_families", flow_currency="unknown",
-                   limitation_code="legacy_measurements_not_reconstructed", discovery_status="not_observed",
-                   **{**FAMILY_FIELDS, **values})
-
-
-def select(rows, record_type, **keys):
-    return next(row for row in rows if row["record_type"] == record_type
-                and all(row.get(field) == value for field, value in keys.items()))
-
-
-class MigrationTests(unittest.TestCase):
+class OfflineMigrationTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = pathlib.Path(self.temp.name)
-        self.source = self.root / "old"
-        self.out = self.root / "observations"
-        write(self.source / "repositories.csv", REGISTRY_FIELDS, [{
-            "repository_id": REPO_ID, "name": "demo", "full_name": "owner/demo", "description": "small\nfixture",
-            "visibility": "public", "archived": "false", "first_seen_at": START, "last_seen_at": START,
-            "present_on_last_scan": "true",
-        }])
-        predecessor_service = self.source / "_collection" / "2026" / "12"
-        write(predecessor_service / "runs.csv", RUN_FIELDS, [{
-            "run_id": RUN_ID, "date_utc": ANCHOR_DAY, "mode": "collect", "started_at": START,
-            "finished_at": RUN_END, "outcome": "legacy_observation", "limitation_code": "legacy_outcome_not_coverage",
-            "repositories_seen": "1", "repositories_succeeded": "1", "repositories_with_errors": "0",
-        }])
-        write(predecessor_service / "sources.csv", SOURCE_FIELDS, [
-            {"run_id": RUN_ID, "date_utc": ANCHOR_DAY, "observed_at": START, "repository_id": REPO_ID,
-             "repository_name": "demo", "family": family, "status": "legacy_observation",
-             "legacy_status": status, "limitation_code": "legacy_status_not_metric_coverage"}
-            for family, status in (("metadata", "ok"), ("github_languages", "ok"),
-                                   ("history", "full_canonical_history_closed_days"), ("traffic", "ok"))
-        ])
-        self.closed = control(
-            ANCHOR_DAY, observed_at=START, run_id=RUN_ID, visibility="public", archived="false", fork="false",
-            description="small\nfixture", github_repository_size_kb="25", stars="0", forks="0", subscribers="1",
-            files_present="3", canonical_commits_observed="4", stock_count_status="complete", stock_bytes_status="not_observed",
-            views_count="0", views_uniques="0", paths_window_basis="source_rolling_window", paths_top_n_limit="10",
-            paths_returned_count="1", **provenance("metadata"), **provenance("views"), **provenance("paths"),
-            **provenance("stock", status="partial"),
-        )
-        self.rolling_path = old_row(
-            "traffic_path", ANCHOR_DAY, observed_at=START, run_id=RUN_ID, source_revision="legacy-revision-b",
-            metric_profile=LEGACY_PROFILES["paths"], observation_basis="legacy_observation",
-            limitation_code="legacy_run_start_timestamp", traffic_path="/owner/demo/wiki",
-            traffic_title="A, B", traffic_count="7", traffic_uniques="3", traffic_top_n_limit="10",
-            traffic_returned_count="1", traffic_window_basis="source_rolling_window",
-        )
-        self.event = control(
-            EVENT_DAY, observed_at=START, run_id=RUN_ID, commits="4",
-            legacy_changed_file_occurrences="13", legacy_commits_with_unknown_changed_files="0",
-            **provenance("history", status="partial"), **provenance("flow", status="not_observed"),
-        )
-        self.write_fixtures()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name)
+        self.source = self.root / "sealed"
+        self.output = self.root / "output"
+        self.snapshot = [
+            source_row("day", FINAL_DAY, "", **SOURCE, status="complete", repositories_seen="1"),
+            source_row("repository", FINAL_DAY, **LABEL, **SOURCE, status="complete", present_on_scan="true"),
+            source_row("metadata", FINAL_DAY, **LABEL, **SOURCE, status="complete",
+                       description="small, old fixture", created_at="2025-01-02T03:04:05Z",
+                       visibility="public", archived="false", fork="false",
+                       github_repository_size_kb="25", stars="0", forks="2", subscribers="1"),
+            source_row("stock_total", FINAL_DAY, **SOURCE, status="partial",
+                       files_present="3", canonical_commits_observed="7"),
+            source_row("coverage", FINAL_DAY, family="stock", coverage_kind="stock_count", status="complete"),
+            source_row("coverage", FINAL_DAY, family="stock", coverage_kind="stock_bytes", status="not_observed"),
+            source_row("coverage", FINAL_DAY, family="stock", coverage_kind="stock_head_commits", status="complete"),
+            source_row("github_languages", FINAL_DAY, **SOURCE, status="complete", returned_count="1"),
+            source_row("github_language", FINAL_DAY, language="Python", github_language_bytes="700"),
+            source_row("traffic_daily", FINAL_DAY, **SOURCE, family="views", status="complete", count="0", uniques="0"),
+            source_row("traffic_top", FINAL_DAY, **LABEL, **SOURCE, family="paths",
+                       status="complete", visibility="public", returned_count="1", top_n_limit="10",
+                       window_basis="source_rolling_window"),
+            source_row("traffic_path", FINAL_DAY, traffic_path="/owner/demo/wiki", traffic_title="Old title",
+                       count="9", uniques="3", rank="1"),
+            source_row("traffic_top", FINAL_DAY, **LABEL, **SOURCE, family="referrers", status="partial",
+                       limitation_code="legacy_empty_list_unverified", visibility="public", returned_count="0",
+                       top_n_limit="10", window_basis="source_rolling_window"),
+            source_row("collection_run", FINAL_DAY, "", observation_basis="legacy_run_start",
+                       run_id="recorded-run", mode="collect", outcome="legacy_observed",
+                       started_at=STAMP, finished_at="2026-12-01T18:30:01Z"),
+        ]
+        self.events = [
+            source_row("day", EVENT_DAY, "", status="not_observed", limitation_code="legacy_cohort_not_observed"),
+            source_row("repository", EVENT_DAY),
+            source_row("legacy_activity", EVENT_DAY, **SOURCE, status="partial", currency="unknown", commits="3",
+                       legacy_changed_file_occurrences="15", legacy_commits_with_unknown_changed_files="0"),
+        ]
+        self.write(FINAL_DAY, self.snapshot)
+        self.write(EVENT_DAY, self.events)
 
-    def write_fixtures(self):
-        write(self.source / "daily" / "2025" / f"{EVENT_DAY}.csv", REPOSITORY_FIELDS, [self.event])
-        fields = (REPOSITORY_FIELDS + BASIC_FIELDS + ("source_revision", "metric_profile")
-                  + DETAIL_FIELDS["traffic_path"] + ROLLING_FIELDS)
-        write(self.source / "daily" / "2026" / f"{ANCHOR_DAY}.csv", fields, [self.closed, self.rolling_path])
+    def write(self, day, records, extra_fields=()):
+        path = self.source / "daily" / day[:4] / f"{day}.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=sorted(REQUIRED_FIELDS | set(extra_fields)), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(records)
 
-    def test_exact_recorded_values_and_empty_new_measurements(self):
-        report = migrate(self.source, self.out)
-        self.assertEqual(report["reconciliation"], "exact_by_typed_key")
-        self.assertEqual(report["counts"]["positive_sightings"], 1)
-        self.assertEqual(report["counts"]["legacy_activity_rows"], 1)
-        self.assertEqual(report["counts"]["legacy_source_rows"], 4)
-        self.assertEqual(daily.list_days(self.out), [EVENT_DAY, ANCHOR_DAY])
-        event = daily.read_day(self.out, EVENT_DAY)
-        admitted = select(event, "legacy_activity")
-        self.assertEqual(admitted["commits"], "4")
-        self.assertEqual(admitted["legacy_changed_file_occurrences"], "13")
-        self.assertEqual(admitted["legacy_commits_with_unknown_changed_files"], "0")
-        self.assertEqual(admitted["currency"], "unknown")
-        self.assertEqual(admitted["observed_at"], START)
-        self.assertEqual(admitted["observation_basis"], "legacy_run_start")
-        self.assertEqual(select(event, "repository").get("present_on_scan", ""), "")
-        self.assertEqual(select(event, "day")["status"], "not_observed")
-        self.assertFalse(any(row["record_type"] in ("history", "material_flow", "flow_total") for row in event))
+    def test_scoped_evidence_converts_deterministically(self):
+        report = migrate(self.source, self.output)
+        self.assertEqual(report["reconciliation"], "exact_by_observation_key")
+        self.assertEqual(report["counts"]["day_files"], 2)
+        self.assertEqual(report["counts"]["archived_attempts"], 1)
+        repeated = self.root / "repeated"
+        self.assertEqual(migrate(self.source, repeated), report)
+        for path in self.output.rglob("*.csv"):
+            self.assertEqual(path.read_bytes(), (repeated / path.relative_to(self.output)).read_bytes())
 
-        closed = daily.read_day(self.out, ANCHOR_DAY)
-        self.assertEqual(select(closed, "repository")["present_on_scan"], "true")
-        self.assertEqual(select(closed, "metadata")["description"], "small\nfixture")
-        stock = select(closed, "stock_total")
-        self.assertEqual(stock["files_present"], "3")
-        self.assertEqual(stock["canonical_commits_observed"], "4")
-        self.assertEqual(stock["observed_at"], START)
-        self.assertEqual(stock.get("file_bytes_present", ""), "")
-        self.assertEqual(select(closed, "coverage", coverage_kind="stock_count")["status"], "complete")
-        self.assertEqual(select(closed, "coverage", coverage_kind="stock_bytes")["status"], "not_observed")
-        self.assertEqual(select(closed, "traffic_daily", family="views")["count"], "0")
-        self.assertFalse(any(row.get("family") == "clones" for row in closed))
-        self.assertEqual(select(closed, "github_languages")["returned_count"], "0")
-        empty_top = select(closed, "traffic_top", family="referrers")
-        self.assertEqual(empty_top["returned_count"], "0")
-        self.assertEqual(empty_top["status"], "partial")
-        self.assertEqual(empty_top["limitation_code"], "legacy_empty_list_unverified")
-        top = select(closed, "traffic_top", family="paths")
-        self.assertEqual(top["returned_count"], "1")
-        self.assertEqual(top.get("window_start_utc", ""), "")
-        path = select(closed, "traffic_path")
-        self.assertEqual((path["traffic_path"], path["count"], path["uniques"]), ("/owner/demo/wiki", "7", "3"))
-        attempt = select(closed, "collection_run")
-        self.assertEqual((attempt["date_utc"], attempt["started_at"], attempt["finished_at"]), (ANCHOR_DAY, START, RUN_END))
-        self.assertEqual(attempt["run_id"], RUN_ID)
-        self.assertFalse((self.out / "_collection").exists())
-        self.assertFalse((self.out / "repositories.csv").exists())
-        self.assertTrue((self.source / "repositories.csv").exists())
+        observations = self.output / "observations"
+        self.assertEqual(set(daily.list_days(observations)), {EVENT_DAY, FINAL_DAY})
+        rows = index(daily.read_day(observations, FINAL_DAY))
+        self.assertEqual(rows["coverage.discovery", ""]["value"], "1")
+        self.assertEqual(rows["repository_present", ""]["value"], "1")
+        self.assertEqual(rows["files_present", ""]["value"], "3")
+        self.assertEqual(rows["files_present", ""]["language"], "")
+        self.assertEqual(rows["coverage.stock_files_detail", ""]["status"], "not_observed")
+        self.assertEqual(rows["coverage.stock_bytes", ""]["value"], "")
+        self.assertEqual(rows["reachable_commits", ""]["value"], "7")
+        self.assertEqual(rows["github_language_bytes", "Python"]["value"], "700")
+        self.assertEqual(rows["views", ""]["value"], "0")
+        self.assertEqual(rows["unique_views", ""]["value"], "0")
+        self.assertEqual(rows["views", ""]["observed_at"], STAMP)
+        self.assertEqual(rows["views", ""]["time_basis"], "run_start_proxy")
+        self.assertEqual(rows["path_views", "/owner/demo/wiki"]["value"], "9")
+        self.assertEqual(rows["path_rank", "/owner/demo/wiki"]["value"], "1")
+        self.assertEqual(rows["coverage.traffic_paths", ""]["window_start_utc"], "")
+        self.assertEqual(rows["coverage.traffic_referrers", ""]["value"], "0")
+        self.assertEqual(rows["coverage.traffic_referrers", ""]["status"], "partial")
+        self.assertNotIn(("clones", ""), rows)
 
-    def test_remote_ready_bytes_are_deterministic(self):
-        report = migrate(self.source, self.out)
-        original = {p.relative_to(self.out): p.read_bytes() for p in self.out.rglob("*.csv")}
-        replacement = migrate(self.source, self.out, replace=True)
-        current = {p.relative_to(self.out): p.read_bytes() for p in self.out.rglob("*.csv")}
-        self.assertEqual(original, current)
-        self.assertEqual(report, replacement)
+        historic = index(daily.read_day(observations, EVENT_DAY))
+        self.assertEqual(historic["coverage.discovery", ""]["status"], "not_observed")
+        self.assertEqual(historic["legacy_observed_commits", ""]["value"], "3")
+        self.assertEqual(historic["legacy_changed_file_occurrences", ""]["value"], "15")
+        self.assertNotIn(("repository_present", ""), historic)
+        self.assertNotIn(("commits", ""), historic)
+        catalog = metadata.read(self.output / "metadata" / "repositories.csv")
+        self.assertEqual(catalog[0]["description"], "small, old fixture")
+        self.assertEqual(catalog[0]["time_basis"], "run_start_proxy")
 
-    def test_unmapped_input_does_not_replace_existing_output(self):
-        self.out.mkdir()
-        marker = self.out / "keep.txt"
-        marker.write_text("last-good")
-        with self.assertRaises(FileExistsError):
-            migrate(self.source, self.out)
-        write(self.source / "daily" / "2025" / f"{EVENT_DAY}.csv", REPOSITORY_FIELDS + ("lines_added",),
-              [{**self.event, "lines_added": "0"}])
-        with self.assertRaisesRegex(ValueError, "Unmapped populated fields"):
-            migrate(self.source, self.out, replace=True)
-        self.assertEqual(marker.read_text(), "last-good")
+    def test_old_default_zeroes_do_not_become_observed_empty_stock(self):
+        snapshot = next(row for row in self.snapshot if row["record_type"] == "stock_total")
+        snapshot.update(canonical_commits_observed="0", files_present="0")
+        self.write(FINAL_DAY, self.snapshot)
+        report = migrate(self.source, self.output)
+        self.assertEqual(report["counts"]["unverified_head_zeros"], 1)
+        self.assertEqual(report["counts"]["unverified_tree_zeros"], 1)
+        rows = index(daily.read_day(self.output / "observations", FINAL_DAY))
+        self.assertNotIn(("reachable_commits", ""), rows)
+        self.assertNotIn(("files_present", ""), rows)
 
-    def test_keyed_reconciliation_rejects_a_changed_quantity(self):
-        real_write = daily.write_day
+    def test_unmapped_populated_rows_are_rejected_without_installing_output(self):
+        self.events[-1]["source_revision"] = "newly-populated"
+        self.write(EVENT_DAY, self.events, extra_fields=("source_revision",))
+        with self.assertRaisesRegex(ValueError, "unhandled populated fields"):
+            migrate(self.source, self.output)
+        self.assertFalse(self.output.exists())
 
-        def changed_write(root, date, rows):
-            changed = [dict(row) for row in rows]
-            if date == EVENT_DAY:
-                select(changed, "legacy_activity")["legacy_changed_file_occurrences"] = "12"
-            return real_write(root, date, changed)
-
-        with mock.patch.object(daily, "write_day", side_effect=changed_write):
-            with self.assertRaisesRegex(ValueError, "Keyed reconciliation"):
-                migrate(self.source, self.out)
-        self.assertFalse(self.out.exists())
-
-    def test_unsafe_legacy_traffic_path_blocks_public_candidate(self):
-        self.rolling_path["traffic_path"] = "/owner/another/private-view"
-        self.write_fixtures()
+    def test_cannot_overwrite_existing_or_source_tree(self):
         with self.assertRaises(ValueError):
-            migrate(self.source, self.out)
-        self.assertFalse(self.out.exists())
+            migrate(self.source, self.source)
+        self.output.mkdir()
+        with self.assertRaises(FileExistsError):
+            migrate(self.source, self.output)
 
-    def test_unknown_legacy_status_cannot_be_silently_removed(self):
-        path = self.source / "_collection" / "2026" / "12" / "sources.csv"
-        with path.open(newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        rows[0]["legacy_status"] = "error_new_source_failure"
-        write(path, SOURCE_FIELDS, rows)
-        with self.assertRaisesRegex(ValueError, "outcome requires an explicit conversion rule"):
-            migrate(self.source, self.out)
-        self.assertFalse(self.out.exists())
+    def test_private_rolling_items_cannot_cross_the_conversion(self):
+        snapshot = next(row for row in self.snapshot if row.get("family") == "paths")
+        snapshot["visibility"] = "private"
+        self.write(FINAL_DAY, self.snapshot)
+        with self.assertRaisesRegex(ValueError, "Inconsistent historical rolling"):
+            migrate(self.source, self.output)
+        self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":

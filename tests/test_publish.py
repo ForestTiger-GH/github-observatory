@@ -7,6 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import daily
+import metadata
 import publish
 import state
 
@@ -30,7 +31,8 @@ class PublicationTests(unittest.TestCase):
         self.root_git(["clone", "--quiet", str(self.remote), str(self.repository)])
         self.configure(self.repository)
         self.write(OLD_DAY)
-        self.git(["add", "--", "observations"])
+        self.write_metadata("Original description")
+        self.git(["add", "--", "observations", "metadata"])
         self.git(["commit", "--message", "Initial observations"])
         self.git(["push", "origin", "HEAD:refs/heads/main"])
         self.base = publish.capture_base(self.repository)
@@ -46,13 +48,21 @@ class PublicationTests(unittest.TestCase):
         publish._git(["config", "user.name", "Observatory Test"], repository)
 
     def write(self, day=DAY, **fields):
-        row = daily.blank_row("day", "", day, observation_basis="test_fixture", **fields)
+        row = daily.row("coverage.discovery", status=fields.pop("status", "complete"), **fields)
+        if row["status"] == "complete":
+            row["value"] = "0"
         return daily.write_day(self.data, day, [row])
 
-    def stage(self, outcome=1, days=(DAY,)):
+    def write_metadata(self, description):
+        return metadata.write(metadata.path_for(self.data), [
+            metadata.row("1", repository="owner/repo", visibility="private", description=description),
+        ])
+
+    def stage(self, outcome=1, days=(DAY,), metadata_path=None, mode="collect"):
         publish.write_manifest(
-            self.data, self.state, publication_id=PUBLICATION, run_id=ATTEMPT, mode="collect",
+            self.data, self.state, publication_id=PUBLICATION, run_id=ATTEMPT, mode=mode,
             outcome=outcome, changed_days=days, base_commit=self.base, start_date=DAY, end_date=DAY,
+            metadata_path=metadata_path,
         )
         state.stage_checkpoint(self.state, "1", {"pending_ranges": []}, PUBLICATION)
 
@@ -219,6 +229,44 @@ class PublicationTests(unittest.TestCase):
         path.write_text(json.dumps(document), encoding="utf-8")
         with self.assertRaisesRegex(publish.PublicationError, "invalid_partition_layout"):
             self.invoke()
+
+    def test_metadata_and_observations_are_published_in_the_same_commit(self):
+        self.write()
+        path = self.write_metadata("Revised, quoted \"description\"\r\nwith two lines")
+        self.stage(metadata_path=path)
+        commit = self.invoke()
+        self.assertEqual(self.git(["diff", "--name-only", self.base, commit]).decode().splitlines(), [
+            "metadata/repositories.csv", "observations/daily/2026/2026-12-01.csv",
+        ])
+        self.assertEqual(metadata.read(path)[0]["description"], "Revised, quoted \"description\"\r\nwith two lines")
+
+    def test_backfill_rejects_partitions_outside_the_range_and_metadata(self):
+        self.write()
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_partition_outside_scope"):
+            self.stage(days=(OLD_DAY,), mode="backfill")
+        with self.assertRaisesRegex(publish.PublicationError, "backfill_metadata_change"):
+            self.stage(metadata_path=metadata.path_for(self.data), mode="backfill")
+
+    def test_retry_reuses_completed_candidate_and_refuses_mismatched_attempt(self):
+        self.write()
+        self.stage(outcome=1)
+        arguments = dict(base_commit=self.base, start_date=DAY, end_date=DAY, mode="collect")
+        manifest_path = self.state / publish.MANIFEST_NAME
+        initial = manifest_path.read_bytes()
+        self.assertEqual(publish.resume_candidate(self.data, self.state, run_id=ATTEMPT, **arguments), 1)
+        with self.assertRaisesRegex(publish.PublicationError, "unfinished_publication_candidate"):
+            publish.resume_candidate(self.data, self.state, run_id="different", **arguments)
+        self.assertEqual(manifest_path.read_bytes(), initial)
+        self.assertEqual(self.invoke(), self.remote_tip())
+
+    def test_interrupted_write_before_manifest_cannot_be_read_as_admitted(self):
+        self.write()
+        with self.assertRaisesRegex(publish.PublicationError, "incomplete_candidate_requires_clean_checkout"):
+            publish.resume_candidate(
+                self.data, self.state, run_id=ATTEMPT, mode="collect",
+                base_commit=self.base, start_date=DAY, end_date=DAY,
+            )
+        self.assertEqual(self.remote_tip(), self.base)
 
 
 if __name__ == "__main__":

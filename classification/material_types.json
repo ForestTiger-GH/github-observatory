@@ -1,0 +1,127 @@
+{
+  "material_types": [
+    {
+      "id": "observatory-daily-data-role",
+      "priority": 200,
+      "value": "data",
+      "match": [
+        {"repository_ids": ["1381835317"], "path_globs": ["observations/daily/**"]}
+      ]
+    },
+    {
+      "id": "named-documentation-role",
+      "priority": 120,
+      "value": "documentation",
+      "match": [
+        {"name_globs": ["readme*", "license*", "licence*", "copying*", "changelog*", "contributing*"]}
+      ]
+    },
+    {
+      "id": "named-configuration-role",
+      "priority": 120,
+      "value": "configuration",
+      "match": [
+        {"name_globs": [".gitignore", ".gitattributes", ".env", ".env.*", ".editorconfig", "pyproject.toml", "package.json", "requirements*.txt", "cargo.toml"]}
+      ]
+    },
+    {
+      "id": "named-build-role",
+      "priority": 120,
+      "value": "build",
+      "match": [
+        {"name_globs": ["dockerfile", "dockerfile.*", "makefile", "makefile.*", "gnumakefile", "cmakelists.txt"]}
+      ]
+    },
+    {
+      "id": "documentation-role",
+      "priority": 105,
+      "value": "documentation",
+      "match": [
+        {"path_globs": ["docs/**", "documentation/**"]}
+      ]
+    },
+    {
+      "id": "tests-role",
+      "priority": 100,
+      "value": "tests",
+      "match": [
+        {"path_globs": ["**/tests/**", "**/test/**"]},
+        {"name_globs": ["test_*.py", "*_test.py", "*.test.js", "*.spec.ts"]}
+      ]
+    },
+    {
+      "id": "specification-role",
+      "priority": 95,
+      "value": "specification",
+      "match": [
+        {"path_globs": ["spec/**", "specs/**", "**/schemas/**", "contracts/**"]},
+        {"name_globs": ["*.schema.json"]}
+      ]
+    },
+    {
+      "id": "research-role",
+      "priority": 90,
+      "value": "research",
+      "match": [
+        {"path_globs": ["**/research/**", "_mw/**"]}
+      ]
+    },
+    {
+      "id": "knowledge-role",
+      "priority": 85,
+      "value": "knowledge",
+      "match": [
+        {"path_globs": ["knowledge/**", "knowledge-base/**", "methodology/**"]}
+      ]
+    },
+    {
+      "id": "data-role",
+      "priority": 80,
+      "value": "data",
+      "match": [
+        {"path_globs": ["data/**", "datasets/**", "reports/**", "corpus/**"]}
+      ]
+    },
+    {
+      "id": "automation-role",
+      "priority": 80,
+      "value": "automation",
+      "match": [
+        {"path_globs": [".github/workflows/**", "automation/**", "scripts/**"]}
+      ]
+    },
+    {
+      "id": "build-role",
+      "priority": 80,
+      "value": "build",
+      "match": [
+        {"path_globs": ["build/**", "packaging/**", "deploy/**"]}
+      ]
+    },
+    {
+      "id": "configuration-role",
+      "priority": 75,
+      "value": "configuration",
+      "match": [
+        {"path_globs": ["config/**", "configuration/**"]}
+      ]
+    },
+    {
+      "id": "implementation-role",
+      "priority": 60,
+      "value": "implementation",
+      "match": [
+        {"path_globs": ["src/**", "lib/**", "app/**", "applications/**", "packages/**"], "format_families": ["source_text", "notebooks"]}
+      ]
+    },
+    {
+      "id": "assets-role",
+      "priority": 50,
+      "value": "assets",
+      "match": [
+        {"path_globs": ["assets/**", "images/**", "media/**"]},
+        {"format_families": ["images", "audio", "video"]}
+      ]
+    }
+  ]
+}

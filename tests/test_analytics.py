@@ -1,0 +1,208 @@
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import analytics
+import daily
+
+DAY = "2026-01-03"
+NEXT = "2026-01-04"
+WHEN = "2026-01-04T02:03:00Z"
+LATER = "2026-01-05T02:03:00Z"
+
+PYTHON = dict(
+    language="Python", extension="py", format="python", material_type="implementation",
+    origin="first_party", generation="unknown", git_kind="file", content_kind="text",
+)
+
+
+class AnalyticsTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = directory.name
+
+    def row(self, metric, rid="1", *, clock=WHEN, status="complete", **kwargs):
+        return daily.row(
+            metric, rid, status=status, observed_at=clock,
+            time_basis="source_observation" if clock else "", **kwargs,
+        )
+
+    def scope(self, *repo_ids, clock=WHEN, status="complete"):
+        return [
+            self.row("coverage.discovery", "", clock=clock, status=status, value=len(repo_ids)),
+            *(
+                self.row("repository_present", rid, clock=clock, value=1, repository=f"owner/repo-{rid}")
+                for rid in repo_ids
+            ),
+        ]
+
+    def census(self, *, count, rid="1", clock=WHEN):
+        return [
+            self.row("coverage.history", rid, clock=clock, value=count),
+            self.row("commits", rid, clock=clock, value=count, channel="non_merge"),
+            self.row("commits", rid, clock=clock, value=0, channel="merge_first_parent"),
+        ]
+
+    def write(self, day, *rows):
+        daily.write_day(self.root, day, rows)
+
+    def test_strict_scope_does_not_skip_missing_days(self):
+        self.write(DAY, *self.scope("1"), *self.census(count=7))
+        self.write(NEXT, *self.scope("1", clock=LATER))
+        result = analytics.query(self.root, "commits", DAY, NEXT, channel="non_merge")
+        self.assertEqual((result.exact, result.subtotal, result.status), (None, 7, "partial"))
+        self.assertEqual((result.measured_scopes, result.expected_scopes), (1, 2))
+        self.assertEqual(result.scopes[1].reason, "history_not_verified")
+
+    def test_unknown_cohort_and_explicit_repository_have_different_denominators(self):
+        self.write(DAY, *self.scope("1", status="partial"), *self.census(count=7))
+        result = analytics.query(self.root, "commits", DAY, channel="non_merge")
+        self.assertEqual((result.exact, result.subtotal, result.expected_scopes), (None, 7, None))
+        result = analytics.query(self.root, "commits", DAY, repository_ids=[1])
+        self.assertEqual((result.exact, result.expected_scopes), (7, 2))
+        result = analytics.query(self.root, "commits", DAY, repository_ids=[1], history_after=LATER)
+        self.assertEqual(result.status, "not_observed")
+        self.assertTrue(all(scope.reason == "history_outside_requested_reconciliation" for scope in result.scopes))
+
+    def test_unique_and_path_days_have_separate_reducers(self):
+        self.write(
+            DAY, *self.scope("1"), *self.census(count=2),
+            self.row("views", value=7), self.row("unique_views", value=4),
+            self.row("coverage.flow_paths", channel="non_merge", value=5),
+            self.row("unique_changed_paths", channel="non_merge", value=3),
+        )
+        self.write(
+            NEXT, *self.scope("1", clock=LATER), *self.census(count=1, clock=LATER),
+            self.row("views", clock=LATER, value=5),
+            self.row("unique_views", clock=LATER, value=3),
+            self.row("coverage.flow_paths", clock=LATER, channel="non_merge", value=2),
+            self.row("unique_changed_paths", clock=LATER, channel="non_merge", value=2),
+        )
+        self.assertEqual(analytics.query(self.root, "views", DAY, NEXT).exact, 12)
+        self.assertEqual(analytics.query(self.root, "unique_views", DAY, repository_ids=[1]).exact, 4)
+        with self.assertRaises(ValueError):
+            analytics.query(self.root, "unique_views", DAY, NEXT, repository_ids=[1])
+        with self.assertRaises(ValueError):
+            analytics.query(self.root, "unique_changed_paths", DAY, NEXT, channel="non_merge")
+        result = analytics.query(
+            self.root, "unique_changed_paths", DAY, NEXT, channel="non_merge", operator="path_days",
+        )
+        self.assertEqual(result.exact, 5)
+
+    def test_language_vector_selects_latest_snapshot_before_filtering(self):
+        self.write(
+            DAY, *self.scope("1"),
+            self.row("coverage.github_languages", value=1),
+            daily.row("github_language_bytes", "1", language="Rust", value=93),
+        )
+        self.write(
+            NEXT, *self.scope("1", clock=LATER),
+            self.row("coverage.github_languages", clock=LATER, value=0),
+        )
+        result = analytics.query(
+            self.root, "github_language_bytes", DAY, NEXT, dimensions={"language": "Rust"},
+            snapshot="latest_per_repository",
+        )
+        self.assertEqual((result.exact, result.scopes[0].day), (0, NEXT))
+        result = analytics.query(
+            self.root, "github_language_bytes", DAY, NEXT, dimensions={"language": "Rust"},
+            snapshot="first_per_repository",
+        )
+        self.assertEqual((result.exact, result.scopes[0].day), (93, DAY))
+        with self.assertRaises(ValueError):
+            analytics.query(self.root, "github_language_bytes", DAY, NEXT)
+
+    def test_languages_empty_and_unavailable_have_different_results(self):
+        self.write(
+            DAY, *self.scope("1", "2"),
+            self.row("coverage.github_languages", "1", value=0),
+            self.row("coverage.github_languages", "2", status="unavailable"),
+        )
+        exact = analytics.query(self.root, "github_language_bytes", DAY, repository_ids=[1])
+        missing = analytics.query(self.root, "github_language_bytes", DAY, repository_ids=[2])
+        total = analytics.query(self.root, "github_language_bytes", DAY)
+        self.assertEqual((exact.exact, exact.status), (0, "complete"))
+        self.assertEqual((missing.exact, missing.subtotal, missing.status), (None, None, "unavailable"))
+        self.assertEqual((total.exact, total.subtotal, total.status), (None, 0, "partial"))
+
+    def test_independent_stock_scalar_and_partial_vector(self):
+        self.write(
+            DAY, *self.scope("1"),
+            self.row("coverage.stock_files_detail", status="partial", value=1),
+            self.row("files_present", value=3),
+            daily.row("files_present", "1", value=1, **PYTHON),
+        )
+        total = analytics.query(self.root, "files_present", DAY)
+        selected = analytics.query(self.root, "files_present", DAY, dimensions={"language": "Python"})
+        self.assertEqual(total.exact, 3)
+        self.assertEqual((selected.exact, selected.subtotal), (None, 1))
+
+    def test_unknown_labels_do_not_prove_underlying_classification(self):
+        self.write(
+            DAY, *self.scope("1"),
+            self.row("coverage.stock_files_detail", value=2),
+            daily.row("files_present", "1", value=1, **PYTHON),
+            daily.row("files_present", "1", value=1, **(PYTHON | {"language": "unknown"})),
+        )
+        total = analytics.query(self.root, "files_present", DAY)
+        assigned = analytics.query(self.root, "files_present", DAY, dimensions={"language": "Python"})
+        resolved = analytics.query(
+            self.root, "files_present", DAY, dimensions={"language": "Python"}, require_resolved=True,
+        )
+        self.assertEqual((total.exact, assigned.exact), (2, 1))
+        self.assertEqual((resolved.exact, resolved.subtotal), (None, 1))
+
+    def test_flow_ignores_observations_without_matching_census(self):
+        rows = [
+            *self.scope("1"), *self.census(count=2),
+            self.row("coverage.flow_operations", clock=LATER, channel="non_merge", value=2),
+            daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON),
+        ]
+        with patch.object(daily, "read_day", return_value=rows):
+            result = analytics.query(self.root, "files_added", DAY, channel="non_merge")
+        self.assertEqual((result.exact, result.subtotal), (None, None))
+        self.assertEqual(result.scopes[0].reason, "flow_basis_not_verified")
+
+    def test_occurrences_derive_from_disjoint_operation_counts(self):
+        self.write(
+            DAY, *self.scope("1"), *self.census(count=2),
+            self.row("coverage.flow_operations", channel="non_merge", value=3),
+            daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON),
+            daily.row("files_modified", "1", value=1, channel="non_merge", **PYTHON),
+        )
+        result = analytics.query(self.root, "file_change_occurrences", DAY, channel="non_merge")
+        self.assertEqual(result.exact, 3)
+
+    def test_rolling_lists_retain_rank_and_never_fill_missing_items(self):
+        self.write(
+            DAY, *self.scope("1"),
+            self.row("coverage.traffic_referrers", value=1),
+            daily.row("referrer_views", "1", item="example.org", value=12),
+            daily.row("referrer_unique_views", "1", item="example.org", value=4),
+            daily.row("referrer_rank", "1", item="example.org", value=1),
+        )
+        listed = analytics.read_items(self.root, "referrer_views", DAY, 1)
+        self.assertEqual(listed.items, (("example.org", 12),))
+        absent = analytics.query(
+            self.root, "referrer_views", DAY, repository_ids=[1], dimensions={"item": "absent.org"},
+        )
+        self.assertEqual((absent.exact, absent.subtotal), (None, None))
+        self.assertEqual(absent.scopes[0].reason, "item_not_admitted")
+
+    def test_cohort_union_deduplicates_an_overlapping_member(self):
+        repo_ids = ("1124795931", "1423739485", "1341646865", "1381835317")
+        self.write(
+            DAY, *self.scope(*repo_ids),
+            *(self.row("views", rid, value=1) for rid in repo_ids),
+            *(self.row("unique_views", rid, value=1) for rid in repo_ids),
+        )
+        result = analytics.query(self.root, "views", DAY, cohorts=("armada", "methodology"))
+        self.assertEqual((result.exact, result.expected_scopes), (3, 3))
+
+
+if __name__ == "__main__":
+    unittest.main()

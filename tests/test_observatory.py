@@ -1,5 +1,7 @@
 import argparse
 import datetime as dt
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,8 @@ from unittest import mock
 
 path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import daily
+import materials
+import metadata
 from github_api import GitHubAPIError, GitHubResponse
 from observatory import run_collection
 
@@ -107,10 +111,11 @@ def commit(day=TARGET, letter="a", parent=None):
             "parents": {"totalCount": int(parent is not None), "nodes": [parent] if parent else []}}
 
 
-def find(rows, record_type, **key):
-    candidates = [row for row in rows if row["record_type"] == record_type and all(row[name] == value for name, value in key.items())]
+def find(rows, metric, **key):
+    candidates = [row for row in rows if row["metric"] == metric
+                  and all(row[name] == value for name, value in key.items())]
     if len(candidates) != 1:
-        raise AssertionError(f"Expected a single {record_type} row for {key}, found {len(candidates)}")
+        raise AssertionError(f"Expected a single {metric} row for {key}, found {len(candidates)}")
     return candidates[0]
 
 
@@ -121,156 +126,205 @@ class CollectionContracts(unittest.TestCase):
         fields.update(overrides)
         return argparse.Namespace(**fields)
 
-    def run_fixed(self, mode, args, client):
-        with mock.patch("observatory.utc_now", return_value=INSTANT):
-            return run_collection(mode, args, client, INSTANT)
+    def run_fixed(self, mode, args, client, instant=INSTANT):
+        with mock.patch("observatory.utc_now", return_value=instant):
+            return run_collection(mode, args, client, instant)
 
     def test_confirmed_empty_portfolio_and_source_unavailable_are_distinct(self):
-        fixtures = ((FakeClient(repos=[]), 0, "complete", "0"), (FakeClient(errors=("discovery",)), 3, "unavailable", ""))
+        fixtures = ((FakeClient(repos=[]), 0, "complete", "0"),
+                    (FakeClient(errors=("discovery",)), 3, "unavailable", ""))
         for client, expected_exit, status, seen in fixtures:
             with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
                 args = self.args(directory)
                 self.assertEqual(self.run_fixed("collect", args, client), expected_exit)
                 rows = daily.read_day(args.data_root, TARGET)
-                day = find(rows, "day")
-                self.assertEqual((day["status"], day["repositories_seen"]), (status, seen))
-                self.assertEqual(find(rows, "collection_run")["outcome"], "complete" if expected_exit == 0 else "source_unavailable")
+                day = find(rows, "coverage.discovery")
+                self.assertEqual((day["status"], day["value"]), (status, seen))
                 self.assertFalse(any(row["repository_id"] for row in rows))
 
-    def test_empty_repository_and_native_profile_admit_exact_zero(self):
+    def test_empty_repository_admits_exact_zero_without_native_acquisition(self):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory, git_profile="always")
             with mock.patch("observatory.NativeWork.__call__", side_effect=AssertionError("empty native acquisition")):
                 self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
             rows = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(rows, "history")["commits"], "0")
-            self.assertEqual(find(rows, "stock_total")["file_bytes_present"], "0")
-            self.assertEqual(find(rows, "flow_total", history_kind="non_merge")["file_change_occurrences"], "0")
-            self.assertEqual(find(rows, "traffic_top", family="paths")["status"], "not_applicable")
+            self.assertEqual(find(rows, "coverage.history")["value"], "0")
+            self.assertEqual(find(rows, "coverage.stock_files_detail")["value"], "0")
+            self.assertEqual(find(rows, "coverage.stock_bytes")["value"], "0")
+            self.assertEqual(find(rows, "coverage.flow_operations", channel="non_merge")["value"], "0")
+            self.assertEqual(find(rows, "coverage.traffic_paths")["status"], "not_applicable")
+            self.assertEqual(find(rows, "repository_present")["value"], "1")
+            self.assertEqual(find(rows, "clones")["value"], "0")
+            self.assertEqual(find(rows, "unique_clones")["value"], "0")
+            self.assertFalse(daily.day_path(args.data_root, "2026-12-02").exists())
+            self.assertNotIn("schema_version", rows[0])
+            self.assertEqual(metadata.read(metadata.path_for(args.data_root))[0]["visibility"], "private")
+
+    def test_late_start_freezes_closed_target_but_not_acquisition_clock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            late = dt.datetime.fromisoformat("2026-12-02T18:45:00Z")
+            client = FakeClient()
+            client._response = lambda value: GitHubResponse(value, {}, 200, late.isoformat(), late.isoformat())
+            args = self.args(directory)
+            self.assertEqual(self.run_fixed("collect", args, client, late), 0)
+            rows = daily.read_day(args.data_root, TARGET)
+            self.assertEqual(find(rows, "coverage.history")["observed_at"], "2026-12-02T18:45:00Z")
+            self.assertEqual(find(rows, "coverage.traffic_views")["observed_at"], "2026-12-02T18:45:00Z")
             self.assertFalse(daily.day_path(args.data_root, "2026-12-02").exists())
 
-    def test_audience_failures_preserve_other_endpoints_and_reject_malformed_buckets(self):
-        fixtures = ((FakeClient(errors=("clones",)), "views", "2", "clones"),
-                    (FakeClient(bad_last_bucket=True), "clones", "0", "views"))
-        for client, valid, count, invalid in fixtures:
-            with self.subTest(family=invalid), tempfile.TemporaryDirectory() as directory:
-                args = self.args(directory)
-                self.assertEqual(self.run_fixed("collect", args, client), 1)
-                rows = daily.read_day(args.data_root, TARGET)
-                self.assertEqual(find(rows, "traffic_daily", family=valid)["count"], count)
-                failed = find(rows, "traffic_daily", family=invalid)
-                self.assertEqual((failed["count"], failed["status"]), ("", "unavailable"))
-
-    def test_history_failure_preserves_accepted_flow_and_stock(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=(commit(),))), 0)
-            before = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=(commit(),), errors=("graph",))), 1)
-            after = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(before, "flow_total", history_kind="non_merge"), find(after, "flow_total", history_kind="non_merge"))
-            self.assertEqual(find(before, "stock_total"), find(after, "stock_total"))
-            self.assertEqual(find(after, "collection_issue", family="history")["limitation_code"], "permission_denied")
-
-    def test_discovery_failure_preserves_admitted_values_and_publishes_manifest(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
-            before = find(daily.read_day(args.data_root, TARGET), "day")
-            args.state_root = Path(directory) / "protected"
-            with mock.patch("observatory.capture_base", return_value="a" * 40), mock.patch("observatory.write_manifest") as manifest:
-                self.assertEqual(self.run_fixed("collect", args, FakeClient(errors=("discovery",))), 3)
-                self.assertEqual(manifest.call_args.kwargs["outcome"], 3)
-                self.assertEqual(manifest.call_args.kwargs["changed_days"], [TARGET])
-            after = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(after, "day"), before)
-            self.assertEqual(find(after, "traffic_daily", family="views")["count"], "2")
-
-    def test_same_membership_skips_file_replay_and_prior_attempt_is_idempotent(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            client = FakeClient(nodes=(commit(),))
-            with mock.patch.dict("os.environ", {"OBSERVATORY_RUN_ID": "test-first"}):
-                self.assertEqual(self.run_fixed("collect", args, client), 0)
-                client.calls.clear()
-                self.assertEqual(self.run_fixed("collect", args, client), 0)
-                self.assertEqual(client.calls, [])
-            with mock.patch.dict("os.environ", {"OBSERVATORY_RUN_ID": "test-second"}), mock.patch(
-                "observatory.materials.collect_flow", side_effect=AssertionError("unnecessary replay")
-            ):
-                self.assertEqual(self.run_fixed("collect", args, client), 0)
-                self.assertIn("graph", client.calls)
-                self.assertNotIn("diff", client.calls)
-
-    def test_backfill_scope_and_resident_stock_are_preserved(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
-            prior = find(daily.read_day(args.data_root, TARGET), "stock_total")
-            args.start = args.end = dt.date.fromisoformat(TARGET)
-            client = FakeClient(nodes=(commit(),))
-            self.assertEqual(self.run_fixed("backfill", args, client), 0)
-            self.assertFalse(set(client.calls) & {"metadata", "languages", "referrers", "paths"})
-            rows = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(rows, "history")["commits"], "1")
-            self.assertEqual(find(rows, "stock_total"), prior)
-            self.assertEqual(find(rows, "collection_run", mode="backfill")["scope_start_utc"], TARGET)
-
-    def test_authoritative_rewrite_retracts_old_amounts_even_when_new_diff_fails(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=(commit(letter="a"),))), 0)
-            former = find(daily.read_day(args.data_root, TARGET), "flow_total", history_kind="non_merge")
-            self.assertEqual(former["files_added"], "1")
-            self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=(commit(letter="c"),), errors=("diff",))), 1)
-            rows = daily.read_day(args.data_root, TARGET)
-            current = find(rows, "flow_total", history_kind="non_merge")
-            self.assertNotEqual(current["source_revision"], former["source_revision"])
-            self.assertEqual(current["basis_revision"], find(rows, "history")["source_revision"])
-            self.assertEqual((current["status"], current["files_added"]), ("unavailable", ""))
-            self.assertFalse(any(row["record_type"] == "material_flow" for row in rows))
-
-    def test_stateless_calendar_repair_and_global_phase_order(self):
-        with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory)
-            another = {**REPO, "id": 2, "name": "other", "full_name": "example/other"}
-            client = FakeClient(repos=[REPO, another], nodes=(commit(),))
-            self.assertEqual(self.run_fixed("collect", args, client), 0)
-            self.assertEqual(client.calls[:8], ["account", "discovery", "metadata", "metadata", "views", "clones", "views", "clones"])
-            self.assertGreater(client.calls.index("graph"), max(index for index, event in enumerate(client.calls) if event in ("views", "clones")))
-            repaired = daily.read_day(args.data_root, "2026-11-30")
-            self.assertEqual(find(repaired, "day")["status"], "not_observed")
-            self.assertEqual(find(repaired, "history", repository_id="1")["commits"], "0")
-            self.assertEqual(find(repaired, "repository", repository_id="1")["present_on_scan"], "")
-            self.assertFalse(any(row["record_type"] == "metadata" for row in repaired))
-
-    def test_public_top_lists_are_validated(self):
+    def test_public_top_lists_use_paired_counts_and_verified_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory)
             client = FakeClient(repos=[{**REPO, "visibility": "public"}])
             self.assertEqual(self.run_fixed("collect", args, client), 0)
             rows = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(rows, "traffic_top", family="paths")["visibility"], "public")
-            self.assertEqual(find(rows, "traffic_path")["rank"], "1")
-            self.assertEqual(find(rows, "traffic_referrer")["referrer"], "github.com")
+            self.assertEqual(find(rows, "path_views")["item"], "/example/demo")
+            self.assertEqual(find(rows, "referrer_rank")["value"], "1")
+            self.assertEqual(client.calls.count("metadata"), 2)
+            self.assertNotIn("traffic_title", rows[0])
 
-    def test_public_top_list_is_rejected_if_repository_becomes_private(self):
-        class ChangingClient(FakeClient):
+    def test_slug_replaced_during_slug_based_reads_rejects_pending_families(self):
+        class ReplacedRepo(FakeClient):
             def get(self, request_path, params=None):
                 response = super().get(request_path, params)
                 if request_path == "/repos/example/demo" and self.calls.count("metadata") == 2:
-                    response.data["visibility"] = "private"
+                    return self._response({**response.data, "id": 9})
                 return response
 
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory)
-            client = ChangingClient(repos=[{**REPO, "visibility": "public"}])
+            client = ReplacedRepo(repos=[{**REPO, "visibility": "public"}])
             self.assertEqual(self.run_fixed("collect", args, client), 1)
             rows = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(rows, "traffic_top", family="paths")["limitation_code"], "public_visibility_unverified")
-            self.assertFalse(any(row["record_type"] in ("traffic_referrer", "traffic_path") for row in rows))
+            for family in ("coverage.traffic_views", "coverage.traffic_paths", "coverage.github_languages"):
+                self.assertEqual(find(rows, family)["status"], "unavailable")
+            self.assertEqual(find(rows, "stars")["value"], "0")
 
-    def test_mode_scope_is_validated_before_source_acquisition(self):
+    def test_invalid_last_traffic_bucket_preserves_earlier_observations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory)
+            self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
+            self.assertEqual(self.run_fixed("collect", args, FakeClient(bad_last_bucket=True)), 1)
+            rows = daily.read_day(args.data_root, TARGET)
+            self.assertEqual(find(rows, "coverage.traffic_views")["status"], "complete")
+            self.assertEqual(find(rows, "views")["value"], "2")
+            self.assertEqual(find(rows, "clones")["value"], "0")
+
+    def test_backfill_is_bounded_and_does_not_create_snapshot_catalog(self):
+        with tempfile.TemporaryDirectory() as directory:
+            date = "2026-09-10"
+            args = self.args(directory, start=date, end=date)
+            self.assertEqual(self.run_fixed("backfill", args, FakeClient()), 0)
+            self.assertFalse(metadata.path_for(args.data_root).exists())
+            self.assertEqual(daily.list_days(args.data_root), [date])
+            rows = daily.read_day(args.data_root, date)
+            self.assertEqual(find(rows, "coverage.discovery")["status"], "not_observed")
+            self.assertFalse(any(row["metric"].startswith(("coverage.stock", "coverage.github_")) for row in rows))
+
+    def test_same_count_rewrite_retracts_material_when_replay_is_unavailable(self):
+        from metrics import MATERIAL_AXES
+        from observatory import COVERAGE
+        from classification import load_rules
+
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory, start=TARGET, end=TARGET)
+            original = materials.collect_flow
+
+            def measured(client, repo, nodes, context):
+                if not nodes:
+                    return original(client, repo, nodes, context)
+                dims = load_rules().classify("src/a.py", "1", content=b"x\n")
+                row = {**{axis: dims[axis] for axis in MATERIAL_AXES}, "files_added": 1,
+                       "statuses": {"files_added": "complete"}}
+                fields = {"coverage": {metric: {"status": "complete", "value": 1} for metric in COVERAGE["flow"]},
+                          "statuses": {"unique_changed_paths": "complete"}, "unique_changed_paths": 1}
+                return fields, [row]
+
+            with mock.patch("observatory.materials.collect_flow", side_effect=measured):
+                self.assertEqual(self.run_fixed("backfill", args, FakeClient(nodes=[commit()])), 0)
+            rows = daily.read_day(args.data_root, TARGET)
+            self.assertEqual(find(rows, "files_added")["value"], "1")
+            self.assertEqual(self.run_fixed("backfill", args, FakeClient(nodes=[commit(letter="b")])), 1)
+            rows = daily.read_day(args.data_root, TARGET)
+            self.assertEqual(find(rows, "commits", channel="non_merge")["value"], "1")
+            self.assertNotIn("files_added", {row["metric"] for row in rows})
+            self.assertIn(find(rows, "coverage.flow_operations", channel="non_merge")["status"],
+                          {"unavailable", "not_observed"})
+
+    def test_real_git_file_measurement_reaches_validated_compact_partition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            repo = workspace / "git"
+            repo.mkdir()
+            env = dict(os.environ, GIT_AUTHOR_DATE=TARGET + "T10:00:00Z",
+                       GIT_COMMITTER_DATE=TARGET + "T10:00:00Z",
+                       GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
+                       GIT_AUTHOR_EMAIL="fixture@example.test", GIT_COMMITTER_EMAIL="fixture@example.test")
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], env=env).decode().strip()
+
+            git("init", "--quiet")
+            (repo / "src").mkdir()
+            (repo / "src" / "hello.py").write_bytes("café\n".encode())
+            git("add", "src/hello.py")
+            git("commit", "--quiet", "-m", "Material fixture")
+            head = git("rev-parse", "HEAD")
+            tree = git("rev-parse", "HEAD^{tree}")
+            subdir = git("rev-parse", "HEAD:src")
+            blob = git("rev-parse", "HEAD:src/hello.py")
+            node = {**commit(), "oid": head, "tree": {"oid": tree}}
+
+            class PinnedTree(FakeClient):
+                def get(self, request_path, params=None):
+                    if request_path.endswith("/git/trees/" + tree):
+                        self._seen("tree")
+                        return self._response({"sha": tree, "truncated": False, "tree": [
+                            {"path": "src", "type": "tree", "mode": "040000", "sha": subdir},
+                            {"path": "src/hello.py", "type": "blob", "mode": "100644", "sha": blob, "size": 6},
+                        ]})
+                    return super().get(request_path, params)
+
+            args = self.args(directory, git_profile="always")
+            with mock.patch("observatory.NativeWork.__call__", return_value=repo):
+                self.assertEqual(self.run_fixed("collect", args, PinnedTree(nodes=[node])), 0)
+            rows = daily.read_day(args.data_root, TARGET)
+            self.assertEqual(find(rows, "files_present")["language"], "Python")
+            self.assertEqual(find(rows, "files_present")["material_type"], "implementation")
+            self.assertEqual(find(rows, "text_lines_present")["value"], "1")
+            self.assertEqual(find(rows, "files_added")["value"], "1")
+            self.assertEqual(find(rows, "lines_added")["value"], "1")
+            self.assertEqual(find(rows, "characters_added")["value"], "5")
+            self.assertEqual(find(rows, "text_bytes_added")["value"], "6")
+            self.assertNotIn("src/hello.py", daily.day_path(args.data_root, TARGET).read_text())
+
+    def test_older_text_debt_remains_eligible_independently_of_operations(self):
+        from observatory import _older_history
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            older = "2026-09-10"
+            daily.write_day(root, older, [
+                daily.row("coverage.history", "1", status="complete", observed_at=STAMP, value=1),
+                daily.row("commits", "1", status="complete", observed_at=STAMP, channel="non_merge", value=1),
+                daily.row("commits", "1", status="complete", observed_at=STAMP, channel="merge_first_parent", value=0),
+                daily.row("coverage.flow_operations", "1", status="complete", observed_at=STAMP, channel="non_merge"),
+                daily.row("coverage.flow_text_inserted", "1", status="partial", observed_at=STAMP, channel="non_merge"),
+            ])
+            self.assertTrue(_older_history(root, TARGET, optional=())["1"][older]["pending"])
+            self.assertFalse(_older_history(root, TARGET, optional=("coverage.flow_text_inserted",))["1"][older]["pending"])
+
+    def test_existing_candidate_is_resumed_before_authorization_and_source_reads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory, state_root=Path(directory) / "state")
+            client = FakeClient()
+            with (mock.patch("observatory.capture_base", return_value="a" * 40),
+                  mock.patch("observatory.resume_candidate", return_value=1) as resume):
+                self.assertEqual(self.run_fixed("collect", args, client), 1)
+            self.assertEqual(resume.call_args.kwargs["start_date"], TARGET)
+            self.assertEqual(client.calls, [])
+
+    def test_date_errors_precede_source_acquisition(self):
         with tempfile.TemporaryDirectory() as directory:
             client = FakeClient()
             for mode, overrides in (("collect", {"end": "2026-11-30"}), ("backfill", {}),

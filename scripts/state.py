@@ -9,7 +9,10 @@ import tempfile
 from collections.abc import Mapping
 from typing import Any
 
-CHECKPOINT_FIELDS = frozenset(("repository_id", "planning_head_oid", "source_revision", "planned_cutoff_utc", "flow_complete_through_utc", "metric_profile", "classifier_version", "classifier_fingerprint", "schema_version", "pending_ranges", "published_commit", "last_success_at", "publication_id"))
+CHECKPOINT_FIELDS = frozenset((
+    "repository_id", "measurement_policy", "authorization_scope", "flow_membership",
+    "pending_ranges", "published_commit", "publication_id",
+))
 JOURNAL_FIELDS = frozenset(("run_id", "mode", "started_at", "finished_at", "status", "publication_id", "published_commit", "data_date_utc", "limitation_code"))
 
 
@@ -58,7 +61,10 @@ def stage_checkpoint(root: str | pathlib.Path | None, repoid: str | int, data: M
     _atomic_json(pathlib.Path(root) / "pending" / _id(publication_id) / (_id(repoid) + ".json"), value)
 
 
-def acknowledge_publication(root: str | pathlib.Path | None, publication_id: str, published_commit: str) -> int:
+def acknowledge_publication(
+    root: str | pathlib.Path | None, publication_id: str, published_commit: str, *,
+    checkpoint_root: str | pathlib.Path | None = None,
+) -> int:
     """Caller must first prove the candidate publication is durably remote."""
     if root is None: return 0
     if not re.fullmatch(r"[0-9a-f]{40,64}", published_commit): raise ValueError("Expected publication commit ID")
@@ -70,7 +76,8 @@ def acknowledge_publication(root: str | pathlib.Path | None, publication_id: str
         if value is None or value.get("publication_id") != publication_id: raise ValueError("Publication state mismatch")
         repoid = _id(value["repository_id"])
         value["published_commit"] = published_commit
-        _atomic_json(pathlib.Path(root) / "checkpoints" / (repoid + ".json"), value)
+        destination = pathlib.Path(checkpoint_root if checkpoint_root is not None else root)
+        _atomic_json(destination / "checkpoints" / (repoid + ".json"), value)
         path.unlink(); count += 1
     directory.rmdir()
     return count

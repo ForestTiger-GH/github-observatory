@@ -1,92 +1,83 @@
 # Daily observation contract
 
-`observations/daily/YYYY/YYYY-MM-DD.csv` contains the admitted observations, coverage, and essential collection outcomes for one closed UTC day across the observable repository portfolio. Each date stands on its own. A reader uses the schema and the records inside that date for identity, provenance, coverage, and attempt evidence.
+`observations/daily/YYYY/YYYY-MM-DD.csv` is the canonical quantitative partition for one closed UTC day across the observed portfolio. The partition date comes from its path. New measurements extend the metric catalog in `scripts/metrics.py`.
 
-## Identity and record types
+## Identity and fields
 
-`repository_id` is the canonical decimal GitHub repository ID. It survives a rename, while `repository_name` and `repository_full_name` record the labels known to the corresponding observation. A metadata snapshot can record a name from a different acquisition than discovery. A reconstructed historical fact can have an identity binding with unknown membership. Repository creation, discovery, and the earliest reachable commit are independent.
+```csv
+repository_id,repository,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis
+```
 
-Discovery enumerates the authenticated, owner-matched repository scope. A completed scan can establish which repositories it saw, including an empty scope. An observed absence applies to that scan and credential. A failed or partial scan cannot establish absence or a complete denominator. A present file can contain only a recorded failure. An absent file means there is no recorded partition.
+Files use UTF-8, standard CSV quoting, LF record termination and stable order. Numeric values are nonnegative decimal integers. The key is stable GitHub repository ID, metric and applicable coordinates. The portfolio discovery control has an empty ID. The optional qualified repository label is outside the key. An absent partition carries no observation.
 
-| Record type | Key within the date, after `record_type` | Meaning |
-| --- | --- | --- |
-| `day` | Singleton | Discovery outcome and known cohort size. A retrospective partition may have unknown contemporaneous membership. |
-| `repository` | `repository_id` | Subject identity and any dated evidence of presence or absence in the credential-visible scan. |
-| `metadata` | `repository_id` | One admitted GitHub metadata snapshot, including source storage size and the reported stars, forks, and subscriber counts. |
-| `history` | `repository_id` | Current admitted canonical census of commits in the UTC event bucket, with root/ordinary and merge counts. |
-| `flow_total` | `repository_id`, `history_kind` | Operations, distinct primary paths, line counts, endpoint bytes, and available text measurements for the channel. |
-| `material_flow` | `repository_id`, `history_kind`, material tuple | Jointly classified operation and directional measurements under `flow_total`. |
-| `stock_total` | `repository_id` | Admitted pinned tree quantities, including tracked files, bytes, directories, symlink blobs, Gitlinks, and optional measurements. A measured reachable-head count also belongs to this snapshot. |
-| `material_stock` | `repository_id`, material tuple | Jointly classified tree quantities under `stock_total`. |
-| `github_languages` | `repository_id` | GitHub Languages snapshot control, including acquisition, status, and admitted list size. |
-| `github_language` | `repository_id`, `language` | GitHub Linguist bytes for one source language. |
-| `traffic_daily` | `repository_id`, `family` | One UTC daily source bucket, independently for `views` or `clones`. |
-| `traffic_top` | `repository_id`, `family` | Rolling `referrers` or `paths` list control with its window basis, coverage, and admitted list size. |
-| `traffic_referrer` | `repository_id`, `referrer` | One admitted public-domain referral item. |
-| `traffic_path` | `repository_id`, `traffic_path` | One admitted public repository navigation item and any admitted source title. |
-| `coverage` | `repository_id`, `family`, `history_kind` where applicable, `coverage_kind`, optional material tuple | Independent measurement coverage for a family, channel, or material population. |
-| `collection_run` | `run_id` | Essential terminal result of a collection attempt scoped to its target or a repair date. |
-| `collection_issue` | `run_id`, optional `repository_id`, `family`, optional `history_kind`, `limitation_code` | A scoped issue that the admitted family rows alone do not express. |
-| `legacy_activity` | `repository_id` | Dated legacy commit and all-reachable changed-file evidence. A modern `history` row can coexist with it. |
+| Fields | Meaning |
+| --- | --- |
+| `repository_id`, `repository` | Stable ID across renames and an observed display label. Do not join by name. |
+| `metric` | Quantitative fact or coverage control. The catalog defines its unit, grain, temporal meaning and legal reduction. |
+| `language`, `extension`, `format`, `material_type`, `origin`, `generation`, `git_kind`, `content_kind` | One joint material tuple for a participating Git endpoint. The provider Linguist metric uses its own reported language. A blank axis is inapplicable. The bounded material vocabulary includes explicit unknowns. |
+| `channel` | `non_merge` or `merge_first_parent` for activity. The commit census uses the same labels for the disjoint parent-count classes. |
+| `item` | Admitted source referrer or public repository-owned Traffic path, as defined by the metric. |
+| `value`, `status` | Exact integer when available and evidence status. Eligible detail may inherit status from its declared control. |
+| `observed_at`, `time_basis` | UTC instant, with `source_observation` for a source clock or `run_start_proxy` for a historical acquisition proxy. Eligible detail may inherit the control clock. |
+| `window_start_utc`, `window_end_utc` | Optional ascertained source bounds for a rolling observation. Both are blank when unknown. |
 
-The joint material tuple is `(file_extension, file_format, language, material_type, material_origin, git_entry_kind, content_kind)`. It preserves intersections. For an applicable and fully observed quantity, sum either the comparable material details or the enclosing controls. Repeated distinct paths require the separate rules below.
+Each persisted partition includes `coverage.discovery`. A complete owner scan defines the credential-visible cohort and its denominator. Historical facts can be admitted independently of contemporaneous discovery. Incomplete scans do not establish owner-wide absence. `repository_present` is 1 or 0 only for an evidenced presence or absence in the defined scope.
 
-## Time, provenance, and completeness
+`metadata/repositories.csv` is a separate latest descriptive view keyed by repository ID. It contains the qualified label, description, creation time, visibility, archive and fork flags, observation time and clock basis. The timestamp identifies the retained descriptive state. The file cannot establish historic visibility, historic cohort membership, or the time of a past Traffic response.
 
-A file's `date_utc` must match its filename and year directory. Git event days use the half-open UTC interval from that midnight to the next midnight. `observed_at` and any `observed_from`/`observed_to` retain the actual source acquisition evidence, with original time proxies explicitly labeled for migrated records. `window_start_utc` and `window_end_utc` describe observed source window boundaries where established. Collection start and finish are recorded separately on the attempt. A metadata, pinned tree, language, or rolling audience snapshot associated with a day reflects its actual after-close acquisition.
+## Time and source populations
 
-The `daily-v2` CSV uses UTF-8, LF record termination, a fixed header, standard CSV quoting, `YYYY-MM-DD` dates, UTC instants with `Z`, lowercase booleans, and exact decimal integers. `scripts/daily.py` owns ordered fields, applicability, identities, validation, and deterministic row order. The file has exactly one `day` row. Repository-scoped facts bind to a `repository` row and detail rows bind to their same-date controls. A detail can inherit coverage and provenance from its parent where the query and measurement rule allow it.
+| Population | Partition and observation clock |
+| --- | --- |
+| Owner scan and provider stock | Normal collection targets the latest closed UTC day at startup. The clock describes observed acquisition and can fall after that day. |
+| Material stock and reachable commits | Selected default head or observed empty state. A running or future-committer-date commit can already belong to the head stock. |
+| Git activity | UTC committer date within the selected default-head reachable graph. Observation time records verification of the dated census and any flow bound to it. Later merges and rewrites can amend earlier dates. |
+| Daily Traffic | Date of the UTC bucket returned by GitHub. Acquisition can be later. Views and clones have independent scopes. |
+| Rolling audience | One admitted GitHub top list associated with the normal collection day. Source windows overlap. A nominal 14-day basis does not establish exact endpoints. |
 
-`observation_basis` identifies the fact's temporal/source meaning. `metric_profile` identifies the procedure, and material observations can identify their effective classifier. `source_revision` is an opaque comparison token for the source population. On `history` it identifies the day census, and on `flow_total` it identifies the channel membership. `flow_total.basis_revision` binds the channel to the admitted `history.source_revision`. An unchanged channel can retain its measurement when another channel changes. Git branches and raw object IDs are internal. Credential rotation can invalidate token comparison while leaving previously measured numerical facts intact.
+Backfill targets explicit inclusive closed UTC dates. It can restate canonical Git events and recover available dated Traffic. It preserves independent prior snapshots and creates no retrospective acquisition of repository state, tree stock, Linguist or rolling audience.
+
+## Metric populations and reducers
+
+| Population | Metric semantics |
+| --- | --- |
+| GitHub state | `github_repository_size_kb` in the provider's reported unit, plus `stars`, `forks`, `subscribers`. Select one source snapshot. |
+| Git head and tree | `reachable_commits` is the count at the selected head. `files_present` counts tracked blob paths, including symlink blobs. `file_bytes_present` sums exact stored blob bytes per path. `directories_present` excludes the root. `gitlinks_present` is a separate count of submodule references. `symlinks_present` can be derived from complete file tuples. |
+| Stock text and LFS | `text_lines_present` counts LF logical segments, including a final nonempty segment without newline. `text_characters_present` counts Unicode code points in eligible UTF-8 content. `lfs_declared_payload_bytes_present` sums valid pointer declarations when enabled. Stored blob bytes and declared payload bytes have distinct units of observation. |
+| Linguist | `github_language_bytes` records GitHub's filtered, potentially lagged byte snapshot. It is independent of pinned Observatory material quantities. |
+| Git census | `commits` counts reachable distinct commits on a closed UTC event date. The ordinary channel includes root and one-parent commits. The two disjoint parent-count classes can be summed for canonical commit count. |
+| File operations | File changes use the empty tree for root commits, the sole parent for ordinary commits and the first parent for merges. Operations are counted per commit and attributed to a primary endpoint. A deleted path uses the source. Other operations use the destination. The native Git policy detects exact-content moves and copies. An edited move can appear as an addition and a deletion. Integration volume and ordinary change volume remain separate. `unique_changed_paths` is a distinct primary path count for one repository, day and channel. A period sum is called path-days. |
+| Flow bytes and text | `file_bytes_before` and `file_bytes_after` sum full endpoint blob bytes across occurrences. Deleted text is attributed to the old tuple and inserted text to the new tuple. The text edit plan counts changed LF segments and their UTF-8 bytes and code points. Binary content, symlink payloads and submodule references fall outside eligible text. Unreadable eligible content keeps missing coverage. |
+| Daily audience | `views` and `clones` count activity per returned UTC bucket. `unique_views` and `unique_clones` keep their source day and repo grain. Sum count buckets only across nonoverlapping comparable scopes. |
+| Rolling audience | `path_*` and `referrer_*` keep admitted views, unique counts and source rank where recorded. Each independent family is selected whole. An omitted item is unknown. A complete empty returned list remains an observation. |
+| Historical evidence | `legacy_observed_commits`, `legacy_changed_file_occurrences` and `legacy_commits_with_unknown_changed_files` retain the stated prior population. These metrics do not enter the current census or channel series. |
+
+Select a whole stock snapshot before filtering its vector. Repeated blob paths and file change occurrences are additive across disjoint tuples of their declared scope. Repo scalar fallbacks cover historical quantities whose detail could not be acquired, or independent totals when detail is partial. Use one admissible grain for a query. An exact fallback scalar supplies no category-specific value.
+
+A complete tree with material assigned to `unknown` can support exact total counts and exact counts of assigned categories. An underlying category count may still be unresolved. File origin and generation are independent labels about what the rules could establish. Portfolio groups are owner-maintained analytical selections. They do not establish material roles or collection membership.
+
+## Evidence coverage
 
 | Status | Meaning |
 | --- | --- |
-| `complete` | The declared measure and population were observed under the method. |
-| `partial` | Coverage is incomplete. A numeric value represents a known subtotal. |
-| `unavailable` | The applicable source or measurement could not be obtained. |
-| `not_observed` | The measurement was not performed. |
+| `complete` | The declared measure and population were observed. |
+| `partial` | Evidence covers a subset or an unresolved part of the population. Any numeric fact is a known subtotal. |
+| `unavailable` | An attempted applicable observation could not be obtained. |
+| `not_observed` | Measurement or verification has not been performed in the declared scope. This includes deferred replay. |
 | `not_applicable` | The source or measure falls outside the declared population. |
 
-Empty numeric cells carry no value. A zero is an evidenced value, including a confirmed empty list or cohort where the source establishes its scope. Absence of a bucket or record cannot establish a zero. Coverage may be independent for graph enumeration, file occurrences, distinct paths, line statistics, endpoint bytes, classification, tree counts, and optional measurements. The `expected`, `attempted`, `measured`, and `unknown` counts are optional when their values are unestablished. `coverage_kind` declares their population. Combined `flow_lines`, `flow_endpoint_bytes`, and `flow_text` coverage applies to both directions when only a joint population is established. Directional kinds can express independently measured populations. A failed attempt can coexist with earlier admitted evidence under that evidence's original time and scope.
+Coverage controls carry a reusable scope status and, where established, its defined count. Tree enumeration, byte measurement, text and LFS have separate coverage. The side-specific flow controls distinguish operations, distinct paths, before/after bytes and removed/inserted text. An allowed material-bucket control can express a narrower exception. The descriptor connects a fact to its scope.
 
-## History and material measures
+A zero must be measured or derivable from complete applicable exhaustive coverage. Missing, suppressed and expired buckets carry no numeric value. Latest valid daily Traffic may replace the same admitted bucket. Omission, access failure and window expiry leave previously admitted evidence intact. Rolling paths and referrers require verified public visibility and disclose only admitted navigation labels. Private aggregate views and clones may be recorded when authorized.
 
-Canonical activity counts distinct commits reachable from one internally resolved and pinned default Git head. UTC attribution uses the committer timestamp. Merges and rewrites can revise earlier dates. An ongoing UTC day is excluded. Future-dated commits enter their own bucket after it closes, even at an unchanged head. An observed head's reachable commit count can include those commits and has its own acquisition basis.
+Canonical activity reads use the last admitted complete census for each day at its recorded clock. Serving material as verified against that census requires matching scope evidence. Set `history_after` on a query to require reconciliation at or after a chosen instant. Stateless scheduled runs reconcile a recent bounded interval and identified older changes or pending work. An older equal-count rewrite can require an explicit backfill or a reusable protected checkpoint to establish new evidence. Verified superseded flows are removed from current data even if replacement has to wait. Independently measured families remain available.
 
-`history_kind=non_merge` covers root and single-parent commits. A root compares with the empty tree. `history_kind=merge_first_parent` compares a merge with its first parent and has independent volumes. The sum of both change channels cannot establish unique work. A complete census updates the commit counts independently of diff budgets. A verified change to a channel's membership retracts superseded current quantities. A deferred replacement carries `status=not_observed`, `currency=current`, and `limitation_code=pending_replay`. A partial replacement may retain evidenced subtotals on the new basis. A failed census leaves earlier acquisitions intact and reports the failed refresh. `currency=current` applies to the latest completed reconciliation in the stated scope. `currency=unknown` means the relation to that reconciliation is unverified. Read a material child with its enclosing channel before using it as current evidence.
+## Reading and publication
 
-A file operation is one add, modify, delete, rename, copy, type change, or unknown occurrence in one selected diff. The measurement profile declares detection capabilities. The primary path is the destination, except for deletion, which uses the source. It contributes once to the population's distinct primary paths. A path can occur in more than one material bucket in a day. Deleted lines and old endpoint bytes belong to the source tuple, while added lines and new endpoint bytes belong to the destination tuple. A detail row may own directional volume and zero primary operations. `file_bytes_before` and `file_bytes_after` sum full endpoint sizes over occurrences. Text-change bytes and characters require measured decoded content. Binary text metrics are inapplicable. A missing patch leaves eligibility or values unknown.
+`scripts/analytics.py` opens explicit dates and applicable repository scopes before reducing values. A query returns an exact result where coverage warrants it and exposes known subtotals with coverage information. The owner taxonomy is optionally joined by stable ID from `classification/repository_groups.json`. Overlapping cohorts use set union for a combined denominator. A rolling source list is exposed separately from additive event queries.
 
-Classification applies a versioned joint vocabulary. Material roles include implementation, tests, documentation, specification, research, knowledge, data, configuration, automation, build, assets, other, and unknown. Origin is an exclusive operational partition ordered `generated > vendored > imported > explicitly first_party > unknown`. It carries no authorship provenance. Classifier outputs for private sources use the bounded public vocabulary. GitHub Linguist bytes are an independent source snapshot.
+```bash
+PYTHONPATH=scripts python -c "from analytics import query; print(query('observations', 'files_present', '2026-11-30').exact)"
+```
 
-`files_present` counts tracked blob paths, including symlinks. `symlinks_present` is a subset. Gitlinks are separately counted repository references. Directory count excludes the root. Duplicate blob objects contribute once per tracked path. `file_bytes_present` sums exact blob sizes, including stored symlink targets and LFS pointer bytes. Optional declared LFS payload sizes have a separate quantity. GitHub-reported repository storage uses `github_repository_size_kb` as reported. Canonical collector sizes are integer bytes, from which a reader can derive decimal kB and binary KiB.
-
-## Audience evidence and disclosure
-
-Views and clones keep independent closed UTC source buckets within GitHub’s available 14-day traffic window. The newest valid acquisition for a returned bucket can revise its older observation. An omitted or expired bucket contributes no new evidence and leaves any previously admitted value intact. Provider response-window totals are outside the daily bucket contract. A nonnegative count and its corresponding uniques describe the same bucket or item.
-
-`traffic_top` owns rolling-window basis, admitted count, and any evidenced exact source window. Detail rows hold counts, uniques, and source rank where recorded. A complete empty list is represented by its control and zero admitted details. An incomplete list remains incomplete even if all admitted detail values are exact. Paths and referrers are independent source lists. Public visibility must be established at collection to admit list details. Private navigation and referral detail are suppressed. Private aggregate views and clones can be recorded when authorized.
-
-Public files contain approved repository identity and high-level metadata, bounded classification, aggregate measures, permitted public navigation, and safe collection evidence. Source content, raw Git paths, object IDs, author details, and raw diagnostics stay in protected processing and are excluded from the canonical figures and workflow summaries.
-
-## Reading and aggregation
-
-| Quantity | Supported operation |
-| --- | --- |
-| Commit counts and supported operations, lines, and endpoint volume | Sum comparable current event-day observations with their stated coverage. Endpoint volume is repeated affected-file size. |
-| Daily distinct primary paths | Sum as path-days. Exact period uniques require replay of available evidence. |
-| Tree, metadata, GitHub languages and other stocks | Select a valid whole first, last, or as-of observation before selecting its details. |
-| Daily views and clones | Sum defined, nonoverlapping daily source buckets and report coverage. |
-| Audience uniques | Retain their day/item grain. A cross-day sum counts unique-per-day appearances. |
-| Rolling top lists | Select observations and compare their published coverage and window basis. Overlapping windows have no additive interpretation. |
-| Legacy activity | Use its own recorded method and coverage. A modern census for that date is a separate measurement. |
-
-A comparison carries the applicable method, classification, and coverage. A missing category can be interpreted as zero only under complete coverage of the enclosing comparable population. Rankings, visualizations, and inferred conclusions derive from the collected evidence.
-
-## Corrections and recovery
-
-The scheduled collector freezes the latest closed UTC day at startup. It keeps first complete after-close snapshots and can replace weaker observations from the same normal target with complete ones. Historical work is bound to the selected date range. It can replace complete event census facts and the affected material scopes, populate available dated Traffic, and record its actual later acquisition. Unrelated families preserve their original observations. Historical replay supplies no contemporaneous metadata, observed stock, or rolling audience snapshots for a missed acquisition.
-
-`collection_run.outcome` records `complete`, `degraded`, or `source_unavailable`, with `legacy_observed` for the coarser historical outcome. `attempt_role` identifies a target or repair date. The actual start, finish, and requested range carry their recorded scope. `collection_issue` adds safe evidence where a family record alone cannot explain a significant failure or deferred correction. A new complete census and its necessary material retractions can share one publication with independently admitted source data. The publisher validates changed paths and commits the admitted batch against the current remote base. Failed or interrupted publications leave the previous remote product, and optional checkpoints only advance after remote confirmation.
-
-Historical conversion preserves original stable IDs, recorded evidence times, and source values under their established profiles. A legacy run-start time records the original timestamp proxy. `legacy_activity` retains the historical commit count, `legacy_changed_file_occurrences`, and `legacy_commits_with_unknown_changed_files`. Historical tree counts and dated traffic retain their observed quantities. A legacy empty Languages response established by the original shape check has a measured list cardinality. A successfully stored empty legacy rolling list establishes its stored cardinality under the legacy profile. Its provider payload shape remains unverified. Unmeasured merge, material, and byte quantities remain empty. Earlier admitted revisions remain recoverable from Git history.
+The publisher validates one coherent candidate in the checkout against its protected manifest and the remote base. A collection attempt may stage changed daily partitions and the exact descriptive metadata path. A backfill may stage only daily partitions within its declared interval. Operational state and raw source material stay out of public data. A protected Git-coverage memo, where configured through `OBSERVATORY_CHECKPOINT_ROOT`, becomes reusable only after confirmed publication at the expected checkout basis. Without a reusable memo, bounded replay and explicit coverage represent the available evidence.

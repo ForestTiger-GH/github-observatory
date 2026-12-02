@@ -59,7 +59,7 @@ jobs:
           mkdir "$runtime/state" "$runtime/work"
           printf 'OBSERVATORY_STATE_ROOT=%s/state\nTMPDIR=%s/work\n' "$runtime" "$runtime" >> "$GITHUB_ENV"
           printf 'checkout_commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          PYTHONPATH=scripts python -c 'import daily; raise SystemExit(0 if daily.SCHEMA_VERSION == "daily-v2" else "workflow_schema_mismatch")'
+          python scripts/publish.py --check-contract
 
       - name: Reconstruct bounded closed-day history
         id: collection
