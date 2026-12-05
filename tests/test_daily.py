@@ -13,9 +13,7 @@ DAY = "2026-11-30"
 CLOCK = "2026-12-01T04:30:20Z"
 REPOSITORY = "owner/Project"
 MATERIAL = {
-    "language": "Python", "extension": "py", "format": "python",
-    "material_type": "implementation", "origin": "first_party", "generation": "unknown",
-    "git_kind": "file", "content_kind": "text",
+    "file_type": "py", "role": "implementation", "kind": "text",
 }
 
 
@@ -36,7 +34,7 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(daily.DAILY_FIELDS[-6:], (
                 "basis", "measurement_profile", "scope_start_utc", "scope_end_utc", "reason", "expected",
             ))
-            self.assertEqual(target, pathlib.Path(working) / "daily" / "2026" / f"{DAY}.csv")
+            self.assertEqual(target, pathlib.Path(working) / "2026" / f"{DAY}.csv")
             self.assertEqual(daily.list_days(working), [DAY])
             self.assertEqual(daily.read_day(working, DAY), [items[1], items[0]])
 
@@ -65,13 +63,17 @@ class DailyTests(unittest.TestCase):
     def test_joint_rows_need_vocabulary_and_population_scope(self):
         shared = daily.row("coverage.stock_files_detail", "1", status="complete", value=1, observed_at=CLOCK)
         item = daily.row("files_present", "1", value=1, **MATERIAL)
-        test = dict(item, material_type="tests", value="0")
+        test = dict(item, role="tests", value="0")
         self.assertNotEqual(daily.row_key(item), daily.row_key(test))
         daily.validate_day([shared, item, test], DAY)
         with self.assertRaisesRegex(ValueError, "coverage"):
             daily.validate_day([item], DAY)
         with self.assertRaisesRegex(ValueError, "complete public tuple"):
-            daily.validate_day([shared, dict(item, generation="")], DAY)
+            daily.validate_day([shared, dict(item, kind="")], DAY)
+        with self.assertRaisesRegex(ValueError, "complete public tuple"):
+            daily.validate_day([shared, dict(item, file_type="internal-suffix")], DAY)
+        with self.assertRaisesRegex(ValueError, "separate from blob stock"):
+            daily.validate_day([shared, dict(item, kind="gitlink")], DAY)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             daily.validate_day([shared, item, item], DAY)
 

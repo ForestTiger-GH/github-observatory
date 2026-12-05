@@ -37,11 +37,11 @@ _TIME_BASES = ("source_observation", "run_start_proxy")
 _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_STATE_PATH = re.compile(r"state/([1-9][0-9]*)/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
+_STATE_PATH = re.compile(r"repositories/([1-9][0-9]*)/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
 _PROFILE = re.compile(r"(?P<method>[a-z-]+)-v2-(?P<classifier>[0-9a-f]{16})\Z")
 TRANSFERRED_PROFILE = "transferred-v1"
 LINGUIST_PROFILE = "linguist-api-v1"
-_BODY_FIELDS = ("metric", *MATERIAL_AXES, "value", "status", "reason", "expected")
+_BODY_FIELDS = ("metric", *MATERIAL_AXES, "item", "value", "status", "reason", "expected")
 _BLOCK_FIELDS = ("family", "measurement_profile", "payload_sha256")
 _STATE_FIELDS = (*_BLOCK_FIELDS, *_BODY_FIELDS)
 _REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
@@ -112,19 +112,14 @@ def _get(rows: Mapping[tuple[str, ...], dict[str, str]], metric: str, rid: str =
 def _material_vocabulary() -> dict[str, frozenset[str]]:
     rules = classification.load_rules()
     return {
-        "language": rules.language_categories,
-        "extension": rules.extension_categories,
-        "format": rules.format_categories,
-        "material_type": classification.MATERIAL_TYPES,
-        "origin": classification.ORIGINS,
-        "generation": classification.GENERATIONS,
-        "git_kind": classification.GIT_KINDS,
-        "content_kind": classification.CONTENT_KINDS,
+        "file_type": rules.file_type_categories,
+        "role": classification.FILE_ROLES,
+        "kind": classification.KINDS,
     }
 
 
 def _is_material(observation: Mapping[str, str]) -> bool:
-    return bool(observation.get("extension"))
+    return bool(observation.get("file_type"))
 
 
 def safe_referrer_label(value: str) -> bool:
@@ -236,20 +231,18 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         vocab = _material_vocabulary()
         if any(not value or value not in vocab[axis] for axis, value in zip(MATERIAL_AXES, dimensions)):
             raise ValueError("Material observations require one complete public tuple")
-        if metric.family == "stock" and observation["git_kind"] == "gitlink":
+        if metric.family == "stock" and observation["kind"] == "gitlink":
             raise ValueError("Gitlinks are separate from blob stock")
-        if (observation["git_kind"] == "gitlink") != (observation["content_kind"] == "not_applicable"):
-            raise ValueError("Content kind must agree with Git entry kind")
-    elif metric.grain == "language":
-        if any(dimensions[1:]) or not safe_provider_language(dimensions[0]):
-            raise ValueError("Invalid provider language coordinate")
     elif any(dimensions):
         raise ValueError("Material dimensions are inapplicable to this metric")
     channel = observation["channel"]
     if (metric.channel and channel not in CHANNELS) or (not metric.channel and channel):
         raise ValueError("Metric has an invalid channel coordinate")
     item = observation["item"]
-    if metric.grain == "item":
+    if metric.grain == "language":
+        if not safe_provider_language(item):
+            raise ValueError("Invalid provider language coordinate")
+    elif metric.grain == "item":
         valid = safe_traffic_path(item, label) if metric.family == "paths" else safe_referrer_label(item)
         if not valid:
             raise ValueError("Unsafe Traffic item")
@@ -420,7 +413,7 @@ def _check_list(index, rid: str, family: str, group, label: str) -> None:
     if control is None:
         raise ValueError("Provider lists require a coverage control")
     details = [item for item in group if not METRICS[item["metric"]].control]
-    items = {item["language" if language_list else "item"] for item in details}
+    items = {item["item"] for item in details}
     declared = _amount(control)
     if (control["status"] == "complete" and declared != len(items)) or (declared is not None and declared < len(items)):
         raise ValueError("Provider list does not reconcile admitted items")
@@ -503,12 +496,12 @@ def validate_day(rows: Iterable[Mapping[str, Any]], day: str | dt.date) -> list[
 
 def day_path(root: str | Path, day: str | dt.date) -> Path:
     date = _day(day)
-    return Path(root) / "daily" / f"{date.year:04d}" / f"{date.isoformat()}.csv"
+    return Path(root) / f"{date.year:04d}" / f"{date.isoformat()}.csv"
 
 
 def list_days(root: str | Path) -> list[str]:
     base = Path(root)
-    return sorted(path.stem for path in (base / "daily").glob("*/*.csv")
+    return sorted(path.stem for path in base.glob("[0-9][0-9][0-9][0-9]/*.csv")
                   if _DATE.fullmatch(path.stem) and path == day_path(base, path.stem))
 
 
@@ -580,7 +573,7 @@ def body_path(root: str | Path, repository_id: str | int, anchor_day: str | dt.d
     repository_id = str(repository_id)
     if not _REPOSITORY_ID.fullmatch(repository_id):
         raise ValueError("Invalid snapshot repository identity")
-    return Path(root) / "state" / repository_id / f"{_day(anchor_day).isoformat()}.csv"
+    return Path(root) / "repositories" / repository_id / f"{_day(anchor_day).isoformat()}.csv"
 
 
 def is_body_path(path: str | Path) -> bool:
@@ -602,7 +595,7 @@ def _snapshot_address(item: str) -> tuple[dt.date, str]:
 
 
 def snapshot_digest(reference: Mapping[str, str], payload: bytes) -> str:
-    identity = "\0".join(("observatory-state-v1", reference["metric"], reference["repository_id"],
+    identity = "\0".join(("observatory-state-v2", reference["metric"], reference["repository_id"],
                            reference["measurement_profile"], ""))
     return hashlib.sha256(identity.encode("ascii") + payload).hexdigest()
 

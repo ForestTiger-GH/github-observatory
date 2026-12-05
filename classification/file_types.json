@@ -1,0 +1,30 @@
+{
+  "extensions": [
+    "7z", "arrow", "bash", "bat", "bmp", "c", "cc", "cfg", "cjs", "cmd",
+    "cpp", "cs", "css", "csv", "db", "dbf", "dll", "doc", "docx", "dylib",
+    "epub", "exe", "feather", "gif", "go", "gz", "h", "hpp", "htm", "html",
+    "ico", "ini", "ipynb", "java", "jl", "jpeg", "jpg", "js", "json", "jsonl",
+    "jsx", "kt", "lock", "log", "lua", "markdown", "md", "mjs", "mp3", "mp4",
+    "ndjson", "ods", "odt", "parquet", "pdf", "php", "pl", "png", "ppt", "pptx",
+    "ps1", "psm1", "py", "pyi", "pyx", "r", "rar", "rb", "rs", "rst",
+    "scss", "sh", "so", "sql", "sqlite", "sqlite3", "svg", "swift", "tar", "tar.bz2",
+    "tar.gz", "tar.xz", "tex", "tgz", "tif", "tiff", "toml", "ts", "tsv", "tsx",
+    "txt", "wasm", "wav", "webm", "webp", "xls", "xlsb", "xlsm", "xlsx", "xml",
+    "yaml", "yml", "zip", "zsh"
+  ],
+  "names": {
+    ".editorconfig": ".editorconfig",
+    ".env": "dotenv",
+    ".gitattributes": ".gitattributes",
+    ".gitignore": ".gitignore",
+    "cmakelists.txt": "cmake",
+    "dockerfile": "dockerfile",
+    "gnumakefile": "makefile",
+    "makefile": "makefile",
+    "requirements.txt": "requirements"
+  },
+  "name_prefixes": {
+    ".env.": "dotenv",
+    "dockerfile.": "dockerfile"
+  }
+}

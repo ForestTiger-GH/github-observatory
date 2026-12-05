@@ -59,7 +59,7 @@ class StockTests(unittest.TestCase):
         self.assertEqual((fields["files_present"], fields["file_bytes_present"], fields["symlinks_present"], fields["gitlinks_present"]), (3, 25, 1, 1))
         self.assertEqual(fields["observed_at"], PIN_CLOCK)
         self.assertEqual(sum(row["file_bytes_present"] for row in rows), 25)
-        self.assertFalse(any(row["git_kind"] == "gitlink" for row in rows))
+        self.assertFalse(any(row["kind"] == "gitlink" for row in rows))
         self.assertEqual(fake.calls[0][0], tree_url)
 
     def test_truncated_recursive_tree_expands_each_shared_subtree_path(self):
@@ -109,7 +109,7 @@ class StockTests(unittest.TestCase):
         })
         fields, rows = materials.collect_stock(fake, REPO, "head-commit", {"head_tree_oid": "head"})
         self.assertEqual((fields["files_present"], fields["file_bytes_present"]), (1, len(target)))
-        self.assertEqual(rows[0]["git_kind"], "symlink")
+        self.assertEqual(rows[0]["kind"], "symlink")
         self.assertEqual(fields["coverage"]["coverage.stock_text"]["status"], "not_applicable")
         self.assertNotIn("text_lines_present", fields)
 
@@ -138,7 +138,7 @@ class StockTests(unittest.TestCase):
         self.assertEqual(fields["coverage"]["coverage.stock_text"], {"status": "partial", "value": 2})
         self.assertEqual(fields["lfs_declared_payload_bytes_present"], 2048)
         self.assertEqual(fields["statuses"]["lfs_declared_payload_bytes_present"], "complete")
-        python = next(row for row in rows if row["language"] == "Python")
+        python = next(row for row in rows if row["file_type"] == "py")
         self.assertEqual((python["text_lines_present"], python["text_characters_present"]), (2, 8))
         self.assertNotIn("too-big.md", str(rows))
 
@@ -184,8 +184,8 @@ class FlowTests(GitFixture):
         fields, rows = self.flow(child, root)
         self.assertEqual((fields["file_change_occurrences"], fields["files_renamed"], fields["files_copied"]), (2, 1, 1))
         self.assertEqual(fields["unique_changed_paths"], 2)
-        research = next(row for row in rows if row["material_type"] == "research")
-        docs = next(row for row in rows if row["material_type"] == "documentation")
+        research = next(row for row in rows if row["role"] == "research")
+        docs = next(row for row in rows if row["role"] == "documentation")
         self.assertEqual((research["file_bytes_before"], research["lines_deleted"]), (6, 0))
         self.assertEqual((docs["files_renamed"], docs["file_bytes_after"], docs["lines_added"]), (1, 6, 0))
         self.assertTrue(all(not {"path", "sha", "patch", "content"} & row.keys() for row in rows))
@@ -242,7 +242,7 @@ class FlowTests(GitFixture):
         self.assertEqual(fields["coverage"]["coverage.flow_text_inserted"]["status"], "partial")
         self.assertEqual(fields["flow_status"], "partial")
         self.assertNotIn("lines_added", fields)
-        self.assertTrue(any(row["content_kind"] == "unknown" for row in rows))
+        self.assertTrue(any(row["kind"] == "unknown" for row in rows))
 
     def test_empty_channel_is_zero_without_material_source(self):
         fields, rows = materials.collect_flow(None, REPO, [], {"history_kind": "merge_first_parent"})

@@ -7,10 +7,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 
-MATERIAL_AXES = (
-    "language", "extension", "format", "material_type", "origin", "generation",
-    "git_kind", "content_kind",
-)
+MATERIAL_AXES = ("file_type", "role", "kind")
 CHANNELS = ("non_merge", "merge_first_parent")
 STATUSES = ("complete", "partial", "unavailable", "not_observed", "not_applicable")
 KEY_FIELDS = ("repository_id", "metric", *MATERIAL_AXES, "channel", "item")

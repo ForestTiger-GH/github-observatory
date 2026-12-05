@@ -24,7 +24,7 @@ class StreamingMaterialsTests(GitFixture):
         self.assertEqual(fields["file_bytes_present"], len(data))
         self.assertEqual(fields["text_lines_present"], 2)
         self.assertEqual(fields["text_characters_present"], len(data.decode()))
-        self.assertEqual(rows[0]["content_kind"], "text")
+        self.assertEqual(rows[0]["kind"], "text")
         self.assertEqual(stats, {"native_blob_objects": 1, "native_blob_bytes": len(data)})
 
     def test_native_stock_timeout_releases_source_without_losing_exact_tree_facts(self):
@@ -80,7 +80,7 @@ class StreamingMaterialsTests(GitFixture):
         fields, rows = materials.collect_stock(client, REPO, head, {
             "head_tree_oid": tree_oid, "git_repository": self.path,
         })
-        self.assertEqual(rows[0]["content_kind"], "unknown")
+        self.assertEqual(rows[0]["kind"], "unknown")
         self.assertEqual(fields["file_bytes_present"], 4)
         self.assertEqual(fields["limitations"]["coverage.stock_text"], "unsupported_encoding")
         self.assertNotIn("text_lines_present", fields)

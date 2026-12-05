@@ -23,11 +23,11 @@ CHECKPOINT_FIELDS = frozenset((
     "repository_id", "measurement_policy", "authorization_scope", "membership_key_id", "census_membership",
     "accepted_head", "accepted_tree", "reachable_commits", "census_method", "census_start", "census_end",
     "next_eligible_date", "pending_flow", "stock_snapshot", "stock_progress", "flow_progress",
-    "published_commit", "publication_id",
+    "published_commit", "observation_tree", "publication_id",
 ))
 JOURNAL_FIELDS = frozenset(("run_id", "mode", "started_at", "finished_at", "status", "publication_id", "published_commit", "data_date_utc", "limitation_code"))
 OBJECT_CONTEXT = "object-generation.json"
-OBJECT_VERSION = 1
+OBJECT_VERSION = 2
 MAX_OBJECT_BYTES = 64 * 1024 * 1024
 REPO_ID = re.compile(r"[1-9][0-9]{0,20}")
 OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -125,12 +125,12 @@ def _checkpoint(value: Mapping[str, Any], repoid: str, *, accepted: bool) -> dic
         raise ValueError("Invalid checkpoint ownership or fields")
     if value.get("publication_id") != _id(value.get("publication_id", "")):
         raise ValueError("Invalid checkpoint publication identity")
-    oid_fields = ("accepted_head", "accepted_tree", "published_commit")
+    oid_fields = ("accepted_head", "accepted_tree", "published_commit", "observation_tree")
     for field in oid_fields:
         oid = value.get(field)
         if oid is not None and (not isinstance(oid, str) or not OID.fullmatch(oid)):
             raise ValueError("Invalid checkpoint commit or tree")
-    if accepted != bool(value.get("published_commit")):
+    if any(accepted != bool(value.get(field)) for field in ("published_commit", "observation_tree")):
         raise ValueError("Invalid checkpoint publication proof")
     for field in ("measurement_policy", "authorization_scope", "membership_key_id"):
         if field in value and not _digest(value[field]):
@@ -241,14 +241,14 @@ def stage_checkpoint(root: str | pathlib.Path | None, repoid: str | int, data: M
 
 
 def acknowledge_publication(
-    root: str | pathlib.Path | None, publication_id: str, published_commit: str, *,
+    root: str | pathlib.Path | None, publication_id: str, published_commit: str, *, observation_tree: str,
     checkpoint_root: str | pathlib.Path | None = None,
 ) -> int:
     """Caller must first prove the candidate publication is durably remote."""
     if root is None:
         return 0
-    if not OID.fullmatch(published_commit):
-        raise ValueError("Expected publication commit ID")
+    if not OID.fullmatch(published_commit) or not OID.fullmatch(observation_tree):
+        raise ValueError("Expected publication commit and observation tree IDs")
     directory = pathlib.Path(root) / "pending" / _id(publication_id)
     if not directory.exists():
         return 0
@@ -259,7 +259,7 @@ def acknowledge_publication(
             raise ValueError("Publication state mismatch")
         repoid = _repository_id(path.stem)
         _checkpoint(value, repoid, accepted=False)
-        pending[path] = dict(value, published_commit=published_commit)
+        pending[path] = dict(value, published_commit=published_commit, observation_tree=observation_tree)
     destination = pathlib.Path(checkpoint_root if checkpoint_root is not None else root)
     for path, value in pending.items():
         _atomic_json(destination / "checkpoints" / path.name, value)
@@ -332,9 +332,13 @@ def restore_object(root: pathlib.Path, url: str, token: str) -> str:
             raise ValueError("Invalid checkpoint object generation or size")
         document = json.loads(data, object_pairs_hook=_unique)
         if (not isinstance(document, dict) or set(document) != {"version", "checkpoints"}
-                or type(document["version"]) is not int or document["version"] != OBJECT_VERSION
-                or not isinstance(document["checkpoints"], dict)):
+                or type(document["version"]) is not int or not isinstance(document["checkpoints"], dict)):
             raise ValueError("Invalid checkpoint object contract")
+        if 0 < document["version"] < OBJECT_VERSION:
+            _atomic_json(root / OBJECT_CONTEXT, {"etag": etag, "object_id": object_id})
+            return "cold_obsolete"
+        if document["version"] != OBJECT_VERSION:
+            raise ValueError("Invalid checkpoint object version")
         accepted = document["checkpoints"]
         for repoid, value in accepted.items():
             _checkpoint(value, _repository_id(repoid), accepted=True)

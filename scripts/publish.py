@@ -40,10 +40,13 @@ DIAGNOSTIC_COUNTS = {
     "oldest_pending_days", "oldest_pending_runs",
 }
 BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows")
+ANALYTICAL_RULES = frozenset(f"classification/{name}.json" for name in (
+    "languages", "format_groups", "repository_groups",
+))
 GIT_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-PARTITION = re.compile(r"daily/([0-9]{4})/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv")
+PARTITION = re.compile(r"([0-9]{4})/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 DIAGNOSTIC_LABEL = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}")
 
@@ -128,6 +131,19 @@ def capture_base(repository: pathlib.Path | None = None) -> str:
     return _checked_ref(_git(["rev-parse", "--verify", "HEAD"], repository or pathlib.Path.cwd()))
 
 
+def observation_tree(commit: str, repository: pathlib.Path | None = None, *, git=None) -> str:
+    """Identify the canonical observation archive in a confirmed Git commit."""
+    if not GIT_OID.fullmatch(commit):
+        raise PublicationError("invalid_git_commit")
+    entry = (git or _git)(["ls-tree", "-z", f"{commit}^{{commit}}", "--", "observations"],
+                          repository or pathlib.Path.cwd())
+    details, _, path = entry.partition(b"\t")
+    mode, separator, oid = details.partition(b" tree ")
+    if not separator or mode != b"040000" or path != b"observations\0":
+        raise PublicationError("invalid_observation_tree")
+    return _checked_ref(oid)
+
+
 def _date(value: object) -> str:
     if not isinstance(value, str) or not DAY.fullmatch(value):
         raise PublicationError("invalid_partition_date")
@@ -148,7 +164,7 @@ def _day_from_relative(relative: str) -> str:
 def _partition_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     _day_from_relative(relative)
     path = data_root / relative
-    if any(item.is_symlink() for item in (data_root, data_root / "daily", path.parent, path)):
+    if any(item.is_symlink() for item in (data_root, path.parent, path)):
         raise PublicationError("invalid_observation_path")
     if not path.is_file():
         raise PublicationError("missing_candidate_partition")
@@ -169,7 +185,7 @@ def _state_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
 
 def validate_observations(data_root: pathlib.Path) -> int:
     """Validate the corpus and return the number of unreferenced blocks."""
-    if data_root.is_symlink() or not (data_root / "daily").is_dir():
+    if data_root.is_symlink() or not data_root.is_dir():
         raise PublicationError("daily_root_missing")
     found = False
     blocks, referenced = set(), set()
@@ -177,8 +193,7 @@ def validate_observations(data_root: pathlib.Path) -> int:
         relative = path.relative_to(data_root).as_posix()
         if path.is_symlink():
             raise PublicationError("invalid_observation_path")
-        if path.is_dir() and (re.fullmatch(r"daily(?:/[0-9]{4})?", relative)
-                              or re.fullmatch(r"state(?:/[1-9][0-9]*)?", relative)):
+        if path.is_dir() and re.fullmatch(r"[0-9]{4}|repositories(?:/[1-9][0-9]*)?", relative):
             continue
         if not path.is_file():
             raise PublicationError("unexpected_observation_path")
@@ -286,7 +301,7 @@ def write_manifest(
     files = {}
     referenced = set()
     for day in sorted(set(changed_days)):
-        relative = f"daily/{_date(day)[:4]}/{day}.csv"
+        relative = daily.day_path("", _date(day)).as_posix()
         content = _partition_path(data_root, relative).read_bytes()
         files[relative] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
         referenced.update(path for path, _, _ in daily.body_references(data_root, day))
@@ -452,7 +467,7 @@ def verify_state_transition(
 ) -> None:
     """Verify immutable blocks and their admission links in a staged or committed transition."""
     git = git or _git
-    state_paths = {path for path in changes if path.startswith("observations/state/")}
+    state_paths = {path for path in changes if path.startswith("observations/repositories/")}
     if not state_paths:
         return
     anchors = {}
@@ -460,7 +475,7 @@ def verify_state_transition(
         if not daily.is_body_path(path.removeprefix("observations/")):
             raise PublicationError("invalid_body_path")
         day = pathlib.PurePosixPath(path).stem
-        anchors[path] = f"observations/daily/{day[:4]}/{day}.csv"
+        anchors[path] = daily.day_path("observations", day).as_posix()
     base_blobs = _git_blobs(git, repository, state_paths, base)
     candidate_blobs = _git_blobs(git, repository, state_paths | (set(anchors.values()) & changes), candidate)
     anchor_references = {}
@@ -503,10 +518,14 @@ def _verify_snapshot_scope(
 
     daily_paths = set()
     for path in changes:
-        if path.startswith("observations/daily/"):
-            day = _day_from_relative(path.removeprefix("observations/"))
-            if manifest["mode"] == "backfill" or day < manifest["end_date"]:
-                daily_paths.add(path)
+        if not path.startswith("observations/"):
+            continue
+        relative = path.removeprefix("observations/")
+        if daily.is_body_path(relative):
+            continue
+        day = _day_from_relative(relative)
+        if manifest["mode"] == "backfill" or day < manifest["end_date"]:
+            daily_paths.add(path)
     if not daily_paths:
         return
     previous = _git_blobs(git, checkout, daily_paths, base)
@@ -546,9 +565,12 @@ def _publishing_git(repository: pathlib.Path):
 
 
 def _can_rebase(git, checkout: pathlib.Path, base: str, remote: str) -> bool:
-    return _reachable(git, checkout, base, remote) and not git(
+    if not _reachable(git, checkout, base, remote):
+        return False
+    changed = _git_paths(git(
         ["diff", "--no-renames", "--name-only", "-z", base, remote, "--", *BASE_DEPENDENCIES], checkout,
-    )
+    ))
+    return not changed - ANALYTICAL_RULES
 
 
 def _candidate_commit(git, checkout: pathlib.Path, state_root: pathlib.Path, base: str, files: CandidateFiles, manifest: dict) -> str:
@@ -592,13 +614,16 @@ def _rebase_candidate(git, checkout: pathlib.Path, state_root: pathlib.Path, rem
 
 def _confirmed(
     state_root: pathlib.Path, checkpoint_root: pathlib.Path | None, manifest: dict,
-    outcome: str, commit: str, *, checkpoint_current: bool = True,
+    outcome: str, commit: str, *, repository: pathlib.Path, git, checkpoint_current: bool = True,
 ) -> Publication:
     if not checkpoint_current:
         return Publication(outcome, commit, "skipped_advanced")
     try:
-        count = acknowledge_publication(state_root, manifest["publication_id"], commit, checkpoint_root=checkpoint_root)
-    except (OSError, ValueError):
+        count = acknowledge_publication(
+            state_root, manifest["publication_id"], commit, checkpoint_root=checkpoint_root,
+            observation_tree=observation_tree(commit, repository, git=git),
+        )
+    except (OSError, ValueError, PublicationError):
         return Publication(outcome, commit, "failed")
     return Publication(outcome, commit, "advanced" if count else "unchanged")
 
@@ -643,14 +668,15 @@ def publish(
     if manifest["candidate_commit"]:
         _verify_candidate_commit(git, repository, head, base, files, manifest)
         if _reachable(git, repository, head, remote):
-            return _confirmed(state_root, checkpoint_root, manifest, "already_published", head, checkpoint_current=remote == head)
+            return _confirmed(state_root, checkpoint_root, manifest, "already_published", head,
+                              repository=repository, git=git, checkpoint_current=remote == head)
     if remote != base and not _can_rebase(git, repository, base, remote):
         raise PublicationError("remote_changed_retry_collection")
 
     if not manifest["candidate_commit"]:
         head = _candidate_commit(git, repository, state_root, base, files, manifest)
         if head == base:
-            return _confirmed(state_root, checkpoint_root, manifest, "unchanged", remote)
+            return _confirmed(state_root, checkpoint_root, manifest, "unchanged", remote, repository=repository, git=git)
         _verify_candidate_commit(git, repository, head, base, files, manifest)
     rebased = remote != base
     if rebased:
@@ -666,13 +692,14 @@ def publish(
             except PublicationError:
                 raise error from None
             if _reachable(git, repository, head, remote):
-                return _confirmed(state_root, checkpoint_root, manifest, "already_published", head, checkpoint_current=remote == head)
+                return _confirmed(state_root, checkpoint_root, manifest, "already_published", head,
+                                  repository=repository, git=git, checkpoint_current=remote == head)
             if rebased or remote == base or not _can_rebase(git, repository, base, remote):
                 raise error
             head = _rebase_candidate(git, repository, state_root, remote, files, manifest)
             base, rebased = remote, True
         else:
-            return _confirmed(state_root, checkpoint_root, manifest, "committed", head)
+            return _confirmed(state_root, checkpoint_root, manifest, "committed", head, repository=repository, git=git)
 
 
 def _write_step_output(values: dict) -> None:
@@ -711,7 +738,7 @@ def _report(state_root: pathlib.Path | None) -> int:
     if manifest:
         first, last = manifest["start_date"], manifest["end_date"]
         lines.append(f"- Target (UTC): {first}" + (f" to {last}" if first != last else ""))
-        lines.append(f"- Admitted date files: {sum(path.startswith('daily/') for path in manifest['files'])}")
+        lines.append(f"- Admitted date files: {sum(bool(PARTITION.fullmatch(path)) for path in manifest['files'])}")
         lines.append(f"- Admitted dated state files: {sum(daily.is_body_path(path) for path in manifest['files'])}")
         names = {
             "http_requests": "HTTP attempts by resource", "limitations": "Limitation counts",
@@ -757,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         _write_step_output({
             "target_start": manifest["start_date"], "target_end": manifest["end_date"],
             "base_commit": manifest["base_commit"],
-            "changed_days": sum(path.startswith("daily/") for path in manifest["files"]),
+            "changed_days": sum(bool(PARTITION.fullmatch(path)) for path in manifest["files"]),
         })
         result = publish(args.data_root, args.state_root, args.collection_exit, checkpoint_root=args.checkpoint_root)
         _write_step_output({

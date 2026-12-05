@@ -14,10 +14,7 @@ NEXT = "2026-01-04"
 WHEN = "2026-01-04T02:03:00Z"
 LATER = "2026-01-05T02:03:00Z"
 
-PYTHON = dict(
-    language="Python", extension="py", format="python", material_type="implementation",
-    origin="first_party", generation="unknown", git_kind="file", content_kind="text",
-)
+PYTHON = dict(file_type="py", role="implementation", kind="text")
 
 
 class AnalyticsTests(unittest.TestCase):
@@ -110,24 +107,26 @@ class AnalyticsTests(unittest.TestCase):
         self.write(
             DAY, *self.scope("1"),
             self.row("coverage.github_languages", value=1),
-            daily.row("github_language_bytes", "1", language="Rust", value=93),
+            daily.row("github_language_bytes", "1", item="Rust", value=93),
         )
         self.write(
             NEXT, *self.scope("1", clock=LATER),
             self.row("coverage.github_languages", clock=LATER, value=0),
         )
         result = analytics.query(
-            self.root, "github_language_bytes", DAY, NEXT, dimensions={"language": "Rust"},
+            self.root, "github_language_bytes", DAY, NEXT, dimensions={"item": "Rust"},
             snapshot="latest_per_repository",
         )
         self.assertEqual((result.exact, result.scopes[0].day), (0, NEXT))
         result = analytics.query(
-            self.root, "github_language_bytes", DAY, NEXT, dimensions={"language": "Rust"},
+            self.root, "github_language_bytes", DAY, NEXT, dimensions={"item": "Rust"},
             snapshot="first_per_repository",
         )
         self.assertEqual((result.exact, result.scopes[0].day), (93, DAY))
         with self.assertRaises(ValueError):
             analytics.query(self.root, "github_language_bytes", DAY, NEXT)
+        with self.assertRaises(ValueError):
+            analytics.query(self.root, "github_language_bytes", DAY, dimensions={"language": "Rust"})
 
     def test_languages_empty_and_unavailable_have_different_results(self):
         self.write(
@@ -146,20 +145,23 @@ class AnalyticsTests(unittest.TestCase):
         self.write(
             DAY, *self.scope("1"),
             self.row("coverage.stock_files_detail", status="partial", value=1),
+            self.row("coverage.stock_files_detail", value=1, **PYTHON),
             self.row("files_present", value=3),
             daily.row("files_present", "1", value=1, **PYTHON),
         )
         total = analytics.query(self.root, "files_present", DAY)
         selected = analytics.query(self.root, "files_present", DAY, dimensions={"language": "Python"})
+        exact_tuple = analytics.query(self.root, "files_present", DAY, dimensions=PYTHON | {"language": "Python"})
         self.assertEqual(total.exact, 3)
         self.assertEqual((selected.exact, selected.subtotal), (None, 1))
+        self.assertEqual(exact_tuple.exact, 1)
 
     def test_unknown_labels_do_not_prove_underlying_classification(self):
         self.write(
             DAY, *self.scope("1"),
             self.row("coverage.stock_files_detail", value=2),
             daily.row("files_present", "1", value=1, **PYTHON),
-            daily.row("files_present", "1", value=1, **(PYTHON | {"language": "unknown"})),
+            daily.row("files_present", "1", value=1, **(PYTHON | {"file_type": "other"})),
         )
         total = analytics.query(self.root, "files_present", DAY)
         assigned = analytics.query(self.root, "files_present", DAY, dimensions={"language": "Python"})
@@ -168,6 +170,41 @@ class AnalyticsTests(unittest.TestCase):
         )
         self.assertEqual((total.exact, assigned.exact), (2, 1))
         self.assertEqual((resolved.exact, resolved.subtotal), (None, 1))
+
+    def test_material_groups_apply_at_read_time_without_rewriting_observations(self):
+        self.write(
+            DAY, *self.scope("1"), self.row("coverage.stock_files_detail", value=5),
+            daily.row("files_present", "1", value=1, file_type="yaml", role="configuration", kind="text"),
+            daily.row("files_present", "1", value=2, file_type="yml", role="configuration", kind="text"),
+            daily.row("files_present", "1", value=1, file_type="json", role="configuration", kind="text"),
+            daily.row("files_present", "1", value=1, file_type="ipynb", role="research", kind="text"),
+        )
+        select = {"language": "YAML", "format_group": "Structured Text", "role": "configuration"}
+        joined = analytics.query(self.root, "files_present", DAY, dimensions=select)
+        self.assertEqual(joined.exact, 3)
+        self.assertEqual(analytics.query(self.root, "files_present", DAY, dimensions={"language": "JSON"}).exact, 1)
+        original = daily.read_day(self.root, DAY)
+        with tempfile.TemporaryDirectory() as rules_dir:
+            rules = pathlib.Path(rules_dir)
+            (rules / "languages.json").write_text('{"yaml":"YAML","yml":"Custom"}', encoding="utf-8")
+            with patch.object(analytics, "RULES_ROOT", rules):
+                result = analytics.query(self.root, "files_present", DAY, dimensions={"language": "YAML"})
+        self.assertEqual(result.exact, 1)
+        self.assertEqual(daily.read_day(self.root, DAY), original)
+
+    def test_data_role_group_combines_collected_and_other_data(self):
+        self.write(
+            DAY, *self.scope("1"), self.row("coverage.stock_files_detail", value=8),
+            daily.row("files_present", "1", value=2, file_type="csv", role="data", kind="text"),
+            daily.row("files_present", "1", value=3, file_type="json", role="collected_data", kind="text"),
+            daily.row("files_present", "1", value=3, file_type="csv", role="research", kind="text"),
+        )
+        grouped = analytics.query(self.root, "files_present", DAY, dimensions={"role_group": "Data"}, require_resolved=True)
+        collected = analytics.query(
+            self.root, "files_present", DAY, dimensions={"role_group": "Data", "role": "collected_data"},
+        )
+        self.assertEqual(grouped.exact, 5)
+        self.assertEqual(collected.exact, 3)
 
     def test_flow_ignores_observations_without_matching_census(self):
         rows = [

@@ -1,2 +1,0 @@
-family,measurement_profile,payload_sha256,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,value,status,reason,expected
-languages,linguist-api-v1,11caefb564d8e22844d49e23e7f97b769e9721e52d80c8b4d7b8f7229a3c9a11,coverage.github_languages,,,,,,,,,0,complete,,

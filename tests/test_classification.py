@@ -14,14 +14,17 @@ class ClassificationTests(unittest.TestCase):
     def setUp(self):
         self.classifier = load_rules()
 
-    def test_purpose_is_separate_from_format(self):
+    def test_file_type_and_functional_role_are_independent(self):
         research = self.classifier.classify("research/model.md")
         data = self.classifier.classify("reports/financial.md")
-        self.assertEqual(research["format"], data["format"])
-        self.assertEqual(research["material_type"], "research")
-        self.assertEqual(data["material_type"], "data")
-        self.assertEqual(self.classifier.classify("src/architecture.md")["material_type"], "unknown")
-        self.assertEqual(self.classifier.classify("src/main.py")["material_type"], "implementation")
+        self.assertEqual(research["file_type"], data["file_type"])
+        self.assertEqual(research["role"], "research")
+        self.assertEqual(data["role"], "data")
+        self.assertEqual(self.classifier.classify("src/architecture.md")["role"], "unknown")
+        self.assertEqual(self.classifier.classify("src/main.py")["role"], "implementation")
+        self.assertEqual(self.classifier.classify("logo.png")["role"], "unknown")
+        self.assertEqual(self.classifier.classify("assets/logo.png")["role"], "assets")
+        self.assertEqual(self.classifier.classify("docs/logo.png")["role"], "documentation")
 
     def test_filename_conventions_take_precedence(self):
         expected = {
@@ -34,77 +37,65 @@ class ClassificationTests(unittest.TestCase):
         }
         for path, role in expected.items():
             with self.subTest(path=path):
-                self.assertEqual(self.classifier.classify(path)["material_type"], role)
+                self.assertEqual(self.classifier.classify(path)["role"], role)
 
     def test_known_names_and_compound_extensions(self):
-        self.assertEqual(self.classifier.classify("Dockerfile")["format"], "dockerfile")
-        self.assertEqual(self.classifier.classify("Makefile")["language"], "Makefile")
-        self.assertEqual(self.classifier.classify(".env.example")["format"], "dotenv")
-        self.assertEqual(self.classifier.classify("DATA.TAR.GZ")["extension"], "tar.gz")
-        self.assertEqual(self.classifier.classify(".gitignore")["extension"], "none")
+        for path, file_type in {
+            "Dockerfile": "dockerfile", "dockerfile.private.md": "dockerfile",
+            "Makefile": "makefile", "CMakeLists.txt": "cmake", "README.md": "md",
+            ".env.example": "dotenv", ".gitignore": ".gitignore", ".editorconfig": ".editorconfig",
+            "DATA.TAR.GZ": "tar.gz", "config.YAML": "yaml", "config.yml": "yml",
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(self.classifier.classify(path)["file_type"], file_type)
 
     def test_unknown_suffix_never_enters_public_categories(self):
         result = self.classifier.classify("report.internal-project-codename")
-        self.assertEqual(result["extension"], "other")
-        self.assertIn(result["extension"], self.classifier.extension_categories)
+        self.assertEqual(result["file_type"], "other")
+        self.assertIn(result["file_type"], self.classifier.file_type_categories)
+        self.assertEqual(self.classifier.classify(".private-project")["file_type"], "unknown")
 
-    def test_generated_observatory_rule_is_repository_scoped(self):
-        path = "observations/daily/2026/2026-12-01.csv"
-        ours = self.classifier.classify(path, "1381835317")
-        other = self.classifier.classify(path, "2")
-        self.assertEqual((ours["material_type"], ours["origin"], ours["generation"]), ("data", "first_party", "generated"))
-        self.assertEqual((other["material_type"], other["origin"], other["generation"]), ("unknown", "unknown", "unknown"))
-
-    def test_origin_and_generation_are_independent(self):
-        cases = {
-            "vendor/generated/code.py": ("vendored", "generated"),
-            "imports/generated/source.csv": ("imported", "generated"),
-            "nested/vendor/code.py": ("vendored", "unknown"),
-            "imports/source.csv": ("imported", "unknown"),
-            "src/generated/main.py": ("first_party", "generated"),
-            "src/main.py": ("first_party", "unknown"),
-            "misc.py": ("unknown", "unknown"),
-        }
-        for path, expected in cases.items():
+    def test_collected_data_role_is_repository_and_path_scoped(self):
+        for path in ("observations/2026/2026-12-01.csv", "observations/repositories/2/2026-12-01.csv",
+                     "observations/daily/2026/2026-12-01.csv", "metadata/repositories.csv"):
             with self.subTest(path=path):
-                material = self.classifier.classify(path)
-                self.assertEqual((material["origin"], material["generation"]), expected)
+                self.assertEqual(self.classifier.classify(path, "1381835317")["role"], "collected_data")
+                self.assertEqual(self.classifier.classify(path, "2")["role"], "unknown")
+        self.assertEqual(self.classifier.classify("observations/README.md", "1381835317")["role"], "documentation")
 
     def test_stock_output_is_exactly_the_joint_tuple(self):
         self.assertEqual(tuple(self.classifier.classify("x.py")), DIMENSIONS)
-        self.assertEqual(self.classifier.format_family("xlsx"), "office_documents")
-        self.assertEqual(self.classifier.format_family("docx"), "office_documents")
+        self.assertEqual(self.classifier.classify("x.xlsx")["file_type"], "xlsx")
+        self.assertEqual(self.classifier.classify("x.docx")["file_type"], "docx")
 
     def test_content_kind_does_not_guess_from_filename(self):
-        self.assertEqual(self.classifier.classify("image.png")["content_kind"], "unknown")
+        self.assertEqual(self.classifier.classify("image.png")["kind"], "unknown")
         self.assertEqual(content_kind(b""), "text")
         self.assertEqual(content_kind("Привет\n".encode()), "text")
         self.assertEqual(content_kind(b"\x89PNG\r\n\x1a\n"), "binary")
         self.assertEqual(content_kind(b"a\x00b"), "binary")
         self.assertEqual(content_kind(b"\xff\xfea\x00"), "unknown")
         self.assertEqual(content_kind(b"\xff"), "unknown")
-        self.assertEqual(content_kind(None, "gitlink"), "not_applicable")
+        self.assertEqual(content_kind(None), "unknown")
 
-    def test_shebang_is_inspected_not_executed(self):
+    def test_shebang_content_does_not_change_formal_file_type(self):
         classified = self.classifier.classify("run", content=b"#!/usr/bin/env python3\nprint(1)\n")
-        self.assertEqual(classified["language"], "Python")
-        self.assertEqual(classified["extension"], "none")
-        unrelated = self.classifier.classify("run", content=b"#!/usr/bin/notpython\n")
-        self.assertEqual(unrelated["language"], "unknown")
+        self.assertEqual(classified["file_type"], "unknown")
+        self.assertEqual(classified["kind"], "text")
 
     def test_override_uses_conjunctive_repo_path_and_name_selectors(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "overrides.json"
-            path.write_text(json.dumps({"material_types": [{
+            path.write_text(json.dumps({"roles": [{
                 "id": "financial-material", "priority": 1, "value": "data",
-                "match": [{"repository_ids": ["42"], "path_globs": ["special/*"], "extensions": ["md"]}],
+                "match": [{"repository_ids": ["42"], "path_globs": ["special/*"], "file_types": ["md"]}],
             }]}))
             classifier = load_rules(overrides_path=path)
-            self.assertEqual(classifier.classify("special/a.md", "42")["material_type"], "data")
+            self.assertEqual(classifier.classify("special/a.md", "42")["role"], "data")
             for name, repo_id in (("elsewhere/a.md", "42"), ("special/a.py", "42"),
                                   ("special/nested/a.md", "42"), ("special/a.md", "43")):
                 with self.subTest(name=name, repo_id=repo_id):
-                    self.assertEqual(classifier.classify(name, repo_id)["material_type"], "unknown")
+                    self.assertEqual(classifier.classify(name, repo_id)["role"], "unknown")
             self.assertNotEqual(classifier.fingerprint, self.classifier.fingerprint)
             self.assertEqual(classifier.fingerprint, load_rules(overrides_path=path).fingerprint)
 
@@ -112,53 +103,51 @@ class ClassificationTests(unittest.TestCase):
         rule = {"id": "restricted", "priority": 1, "value": "data", "match": [{"path_globs": ["special/**"]}]}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "overrides.json"
-            path.write_text(json.dumps({"material_types": [rule]}))
+            path.write_text(json.dumps({"roles": [rule]}))
             with self.assertRaisesRegex(ValueError, "require repository IDs"):
                 load_rules(overrides_path=path)
             rule["match"][0]["repository_ids"] = ["42"]
             rule["value"] = "private-label"
-            path.write_text(json.dumps({"material_types": [rule]}))
+            path.write_text(json.dumps({"roles": [rule]}))
             with self.assertRaisesRegex(ValueError, "rule priority or value"):
                 load_rules(overrides_path=path)
 
     def test_precedence_uses_only_the_winning_tier(self):
-        formats = {"extensions": {}, "names": {}, "name_prefixes": {}}
-        origins = {"origins": [], "generations": []}
+        file_types = {"extensions": [], "names": {}, "name_prefixes": {}}
         match = [{"path_globs": ["**"]}]
         a = {"id": "a", "priority": 1, "match": match, "value": "data"}
         b = {"id": "b", "priority": 1, "match": match, "value": "research"}
         c = {"id": "c", "priority": 2, "match": match, "value": "documentation"}
         for rules in ([a, b], [b, a]):
-            self.assertEqual(Classifier(formats, {"material_types": rules}, origins).classify("x.md")["material_type"], "unknown")
+            self.assertEqual(Classifier(file_types, {"roles": rules}).classify("x.md")["role"], "unknown")
         for rules in ([a, b, c], [c, a, b], [b, c, a]):
-            self.assertEqual(Classifier(formats, {"material_types": rules}, origins).classify("x.md")["material_type"], "documentation")
+            self.assertEqual(Classifier(file_types, {"roles": rules}).classify("x.md")["role"], "documentation")
         with self.assertRaisesRegex(ValueError, "valid and unique"):
-            Classifier(formats, {"material_types": [a, a]}, origins)
+            Classifier(file_types, {"roles": [a, a]})
 
     def test_backslash_is_a_filename_character(self):
         result = self.classifier.classify("tests\\main.py")
-        self.assertEqual(result["material_type"], "unknown")
+        self.assertEqual(result["role"], "unknown")
 
-    def test_gitlink_has_no_blob_language_or_text(self):
-        result = self.classifier.classify("vendor/module", git_entry_kind="gitlink")
-        self.assertEqual(result["format"], "gitlink")
-        self.assertEqual(result["language"], "none")
-        self.assertEqual(result["content_kind"], "not_applicable")
+    def test_reference_kinds_take_precedence_over_blob_content(self):
+        gitlink = self.classifier.classify("vendor/module.py", git_entry_kind="gitlink")
+        self.assertEqual((gitlink["file_type"], gitlink["kind"]), ("unknown", "gitlink"))
+        symlink = self.classifier.classify("link.py", git_entry_kind="symlink", content=b"target\n")
+        self.assertEqual((symlink["file_type"], symlink["kind"]), ("py", "symlink"))
 
     def test_unavailable_git_kind_stays_unknown(self):
         result = self.classifier.classify("src/main.py", git_entry_kind="unknown")
-        self.assertEqual(result["git_kind"], "unknown")
-        self.assertEqual(result["format"], "python")
-        self.assertEqual(result["content_kind"], "unknown")
+        self.assertEqual((result["file_type"], result["kind"]), ("py", "unknown"))
 
-    def test_material_classifier_never_reads_portfolio_rules(self):
+    def test_material_classifier_never_reads_analytical_rules(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ("formats.json", "material_types.json", "origins.json"):
+            for name in ("file_types.json", "material_roles.json"):
                 shutil.copyfile(RULES_ROOT / name, root / name)
-            sample = "observations/daily/2026/2026-12-01.csv"
+            sample = "observations/2026/2026-12-01.csv"
             before = load_rules(root)
-            (root / "repository_groups.json").write_text("intentionally invalid")
+            for name in ("repository_groups.json", "languages.json", "format_groups.json"):
+                (root / name).write_text("intentionally invalid")
             after = load_rules(root)
             self.assertEqual(before.fingerprint, after.fingerprint)
             self.assertEqual(before.classify(sample, "1381835317"), after.classify(sample, "1381835317"))
@@ -166,7 +155,7 @@ class ClassificationTests(unittest.TestCase):
     def test_duplicate_json_keys_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "overrides.json"
-            path.write_text('{"origins":[],"origins":[]}')
+            path.write_text('{"roles":[],"roles":[]}')
             with self.assertRaisesRegex(ValueError, "Duplicate key"):
                 load_rules(overrides_path=path)
 

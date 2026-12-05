@@ -38,7 +38,7 @@ def linguist(clock, byte_count=None, *, status="complete", expected=None):
                       status=status, value=None if status == "unavailable" else int(byte_count is not None),
                       expected=expected)]
     if byte_count is not None:
-        rows.append(daily.row("github_language_bytes", "1", language="Python", value=byte_count))
+        rows.append(daily.row("github_language_bytes", "1", item="Python", value=byte_count))
     return rows
 
 
@@ -104,7 +104,7 @@ class CompactDailyTests(unittest.TestCase):
             references = daily.body_references(root, DAY)
             self.assertEqual(len(references), 2)
             self.assertEqual(references, daily.body_references(root, NEXT))
-            self.assertEqual({path for path, _, _ in references}, {f"state/1/{DAY}.csv"})
+            self.assertEqual({path for path, _, _ in references}, {f"repositories/1/{DAY}.csv"})
             self.assertEqual({family for _, family, _ in references}, {"stock_tree", "languages"})
             self.assertTrue(all(daily.is_body_path(path) for path, _, _ in references))
             self.assertEqual({row["metric"] for row in physical(first_file)}, {
@@ -243,7 +243,7 @@ class CompactDailyTests(unittest.TestCase):
             header, opening, continuation = payload.splitlines(keepends=True)
             ((_, digest), (_, body)), = daily.decode_state(relative, payload).items()
             profile = "invalid"
-            identity = "\0".join(("observatory-state-v1", "snapshot.languages", "1", profile, ""))
+            identity = "\0".join(("observatory-state-v2", "snapshot.languages", "1", profile, ""))
             forged_digest = hashlib.sha256(identity.encode() + body).hexdigest()
             malformed = {
                 "header only": header,

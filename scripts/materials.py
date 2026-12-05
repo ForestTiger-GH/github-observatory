@@ -593,7 +593,6 @@ def _save_stock_prefix(progress: dict, profile: str, tree_oid: str, position: in
 def _classify(classifier: Any, entry: dict, repository_id: str, reading: BlobReading | None) -> dict:
     kind = _git_kind(entry)
     return classifier.classify(entry["path"], repository_id, git_entry_kind=kind,
-                               content=reading.prefix if reading is not None else None,
                                inspected_kind=reading.kind if reading is not None else None)
 
 
@@ -659,12 +658,12 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
         add("files_present", 1)
         size = _size(entry)
         add("file_bytes_present", size)
-        if measure_text and dims["git_kind"] == "file" and dims["content_kind"] in ("text", "unknown"):
+        if measure_text and dims["kind"] in ("text", "unknown"):
             reason = "unsupported_encoding" if content is not None else blob_limit or "blob_fetch_failed"
             measured = content is not None and content.kind == "text"
             add("text_lines_present", content.lines if measured else None, reason)
             add("text_characters_present", content.characters if measured else None, reason)
-        if inspect_lfs and dims["git_kind"] == "file":
+        if inspect_lfs and dims["kind"] in ("text", "binary", "unknown"):
             if size is not None and size >= LFS_MAX_BYTES:
                 add(STOCK_LFS, 0)
             elif content is not None:
@@ -1051,10 +1050,10 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
             if entry is None:
                 continue
             units = group(entry)
-            kind = dimensions[(entry["path"], entry["sha"], entry["mode"])]["content_kind"]
-            if _git_kind(entry) != "gitlink":
+            kind = dimensions[(entry["path"], entry["sha"], entry["mode"])]["kind"]
+            if kind != "gitlink":
                 add(units, FLOW_BYTES[side], _size(entry))
-            if not measure_text or _git_kind(entry) != "file":
+            if not measure_text:
                 continue
             if kind == "text":
                 text[side] = readings[entry["sha"]]

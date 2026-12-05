@@ -70,7 +70,7 @@ class PublicationTests(unittest.TestCase):
         next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
         return daily.write_day(root or self.data, day, [
             daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=f"{next_day}T{hour}:00:00Z"),
-            daily.row("github_language_bytes", "1", language="Python", value=value),
+            daily.row("github_language_bytes", "1", item="Python", value=value),
             *extra,
         ])
 
@@ -95,11 +95,10 @@ class PublicationTests(unittest.TestCase):
         self.configure(repository)
         return repository
 
-    def advance_remote(self, repository, *, dependency=False):
-        path = "classification/rules.txt" if dependency else "note.md"
+    def advance_remote(self, repository, *, path="note.md", content="Concurrent upstream change.\n"):
         target = repository / path
         target.parent.mkdir(exist_ok=True)
-        target.write_text("Concurrent upstream change.\n", encoding="utf-8")
+        target.write_text(content, encoding="utf-8")
         publish._git(["add", "--", path], repository)
         publish._git(["commit", "--message", "Concurrent upstream change"], repository)
         publish._git(["push", "origin", "HEAD:refs/heads/main"], repository)
@@ -112,7 +111,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.remote_tip(), commit)
         self.assertEqual(self.git(["rev-parse", "HEAD^"]).decode().strip(), self.base)
         self.assertEqual(self.git(["diff", "--name-only", self.base, commit]).decode().splitlines(),
-                         ["observations/daily/2026/2026-12-01.csv"])
+                         ["observations/2026/2026-12-01.csv"])
         self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], commit)
 
     def test_explicit_corpus_validation_rejects_noncanonical_file_and_targeted_publish_does_not_read_old_day(self):
@@ -131,11 +130,33 @@ class PublicationTests(unittest.TestCase):
     def test_remote_change_rejects_candidate_without_acknowledgment(self):
         self.write()
         self.stage()
-        self.advance_remote(self.peer(), dependency=True)
+        self.advance_remote(self.peer(), path="classification/rules.txt")
         with self.assertRaisesRegex(publish.PublicationError, "remote_changed_retry_collection"):
             self.invoke()
         self.assertEqual(publish.capture_base(self.repository), self.base)
         self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_read_side_rule_change_allows_rebase_and_checkpoints_confirmed_observation_tree(self):
+        self.write()
+        self.stage()
+        peer = self.peer()
+        path = "classification/languages.json"
+        content = '{"py":"Python"}\n'
+        self.advance_remote(peer, path=path, content=content)
+        upstream = self.remote_tip()
+        prior_tree = publish.observation_tree(self.base, self.repository)
+        self.assertEqual(publish.observation_tree(upstream, peer), prior_tree)
+
+        result = self.result()
+
+        self.assertEqual((result.outcome, result.checkpoint), ("committed", "advanced"))
+        self.assertEqual(self.git(["rev-parse", "HEAD^"]).decode().strip(), upstream)
+        self.assertEqual(self.git(["show", f"HEAD:{path}"]), content.encode())
+        confirmed_tree = publish.observation_tree(result.commit, self.remote)
+        self.assertNotEqual(confirmed_tree, prior_tree)
+        checkpoint = state.load_checkpoint(self.state, "1")
+        self.assertEqual((checkpoint["published_commit"], checkpoint["observation_tree"]),
+                         (self.remote_tip(), confirmed_tree))
 
     def test_push_ref_race_retries_once_when_upstream_dependencies_match(self):
         self.write()
@@ -210,7 +231,9 @@ class PublicationTests(unittest.TestCase):
         result = self.result()
         self.assertEqual((result.outcome, result.commit), ("unchanged", self.base))
         self.assertEqual(self.remote_tip(), self.base)
-        self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], self.base)
+        checkpoint = state.load_checkpoint(self.state, "1")
+        self.assertEqual((checkpoint["published_commit"], checkpoint["observation_tree"]),
+                         (self.base, publish.observation_tree(self.base, self.remote)))
 
     def test_published_candidate_reports_independent_checkpoint_failure(self):
         self.write()
@@ -224,12 +247,19 @@ class PublicationTests(unittest.TestCase):
     def test_snapshot_body_and_reference_publish_together(self):
         self.write_languages()
         self.stage()
+        summary = self.root / "summary.md"
+        with mock.patch.dict(publish.os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+            publish._report(self.state)
+        report = summary.read_text(encoding="utf-8")
+        self.assertIn("- Admitted date files: 1\n", report)
+        self.assertIn("- Admitted dated state files: 1\n", report)
         result = self.result()
         changes = self.git(["diff", "--name-only", self.base, result.commit]).decode().splitlines()
         self.assertEqual(len(changes), 2)
-        self.assertEqual(changes[0], f"observations/daily/{DAY[:4]}/{DAY}.csv")
-        self.assertEqual(changes[1], f"observations/state/1/{DAY}.csv")
-        self.assertEqual(daily.read_day(self.data, DAY)[-1]["value"], "123")
+        self.assertEqual(changes[0], f"observations/{DAY[:4]}/{DAY}.csv")
+        self.assertEqual(changes[1], f"observations/repositories/1/{DAY}.csv")
+        language = daily.read_day(self.data, DAY)[-1]
+        self.assertEqual((language["item"], language["value"]), ("Python", "123"))
 
     def test_existing_dated_file_accepts_a_second_referenced_family(self):
         self.write_languages()
@@ -245,7 +275,7 @@ class PublicationTests(unittest.TestCase):
         result = self.result()
         self.assertEqual(self.result().outcome, "already_published")
         self.assertEqual(self.remote_tip(), result.commit)
-        path = f"state/1/{DAY}.csv"
+        path = f"repositories/1/{DAY}.csv"
         self.assertEqual({family for family, _ in daily.decode_state(path, (self.data / path).read_bytes())},
                          {"languages", "stock_tree"})
 
@@ -254,7 +284,7 @@ class PublicationTests(unittest.TestCase):
         self.stage()
         manifest_path = self.state / publish.MANIFEST_NAME
         document = json.loads(manifest_path.read_text(encoding="utf-8"))
-        relative = f"state/1/{DAY}.csv"
+        relative = f"repositories/1/{DAY}.csv"
         body = self.data / relative
         body.parent.mkdir(parents=True)
         body.write_bytes(b"made up")
@@ -278,7 +308,7 @@ class PublicationTests(unittest.TestCase):
         self.write_languages(value=456)
         other = self.root / "other"
         self.write_languages(value=456, root=other)
-        relative = f"state/1/{DAY}.csv"
+        relative = f"repositories/1/{DAY}.csv"
         (self.data / relative).write_bytes((other / relative).read_bytes())
         self.stage()
         with self.assertRaisesRegex(publish.PublicationError, "immutable_body_changed"):
@@ -288,7 +318,7 @@ class PublicationTests(unittest.TestCase):
     def test_corpus_checks_invalid_unreferenced_block(self):
         self.write_languages()
         self.write_languages(value=456)
-        path = self.data / f"state/1/{DAY}.csv"
+        path = self.data / f"repositories/1/{DAY}.csv"
         self.assertEqual(publish.validate_observations(self.data), 1)
         path.write_bytes(path.read_bytes().replace(b",123,", b",124,"))
         with self.assertRaises(ValueError):
@@ -365,7 +395,7 @@ class PublicationTests(unittest.TestCase):
         self.stage(metadata_path=path)
         commit = self.invoke()
         self.assertEqual(self.git(["diff", "--name-only", self.base, commit]).decode().splitlines(), [
-            "metadata/repositories.csv", "observations/daily/2026/2026-12-01.csv",
+            "metadata/repositories.csv", "observations/2026/2026-12-01.csv",
         ])
         self.assertEqual(metadata.read(path)[0]["description"], "Revised, quoted \"description\"\r\nwith two lines")
 

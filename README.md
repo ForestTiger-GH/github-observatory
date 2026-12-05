@@ -6,8 +6,8 @@ A compact evidence collector for the quantitative evolution of software, documen
 
 - [Repository profiles](profiles/) guides exploration of the observed portfolio.
 - `metadata/repositories.csv` maps current repository names to stable IDs and holds the latest admitted descriptions.
-- `observations/daily/YYYY/YYYY-MM-DD.csv` records the evidence admitted for one closed UTC day, including references to snapshot blocks.
-- `observations/state/<repository_id>/YYYY-MM-DD.csv` shows the dated history of stored tree and Linguist blocks for one repository.
+- `observations/YYYY/YYYY-MM-DD.csv` records the evidence admitted for one closed UTC day, including references to snapshot blocks.
+- `observations/repositories/<repository_id>/YYYY-MM-DD.csv` shows the dated history of stored tree and Linguist blocks for one repository.
 - [SCHEMA.md](SCHEMA.md) defines metric scope, coverage, time and valid aggregation.
 
 ## Operate collection

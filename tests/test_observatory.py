@@ -236,6 +236,7 @@ class CollectionContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory, start=TARGET, end=TARGET, state_root=Path(directory) / "state")
             base = "e" * 40
+            observed_tree = "d" * 40
             accepted = {}
             original = materials.collect_flow
 
@@ -250,10 +251,11 @@ class CollectionContracts(unittest.TestCase):
                 return fields, [row]
 
             def acknowledge(_root, repoid, checkpoint, _publication):
-                accepted[repoid] = {**checkpoint, "published_commit": base}
+                accepted[repoid] = {**checkpoint, "published_commit": base, "observation_tree": observed_tree}
 
             with (mock.patch.dict(os.environ, {"OBSERVATORY_MEMBERSHIP_KEY": "protected test key"}),
                   mock.patch("observatory.capture_base", return_value=base),
+                  mock.patch("observatory.observation_tree", return_value=observed_tree),
                   mock.patch("observatory.write_manifest"),
                   mock.patch("observatory.state.stage_checkpoint", side_effect=acknowledge),
                   mock.patch("observatory.state.load_checkpoint", side_effect=lambda _, rid: accepted.get(rid))):
@@ -266,11 +268,12 @@ class CollectionContracts(unittest.TestCase):
                 previous_content = daily.day_path(args.data_root, TARGET).read_bytes()
                 warm_source = FakeClient(nodes=[commit()])
                 warm_source.token = "rotated-fixture-credential"
-                self.assertEqual(self.run_fixed("backfill", args, warm_source), 0)
+                with mock.patch("observatory.capture_base", return_value="c" * 40):
+                    self.assertEqual(self.run_fixed("backfill", args, warm_source), 0)
                 self.assertNotIn("graph", warm_source.calls)
                 self.assertEqual(daily.day_path(args.data_root, TARGET).read_bytes(), previous_content)
 
-                with mock.patch("observatory.state.load_checkpoint", return_value=None):
+                with mock.patch("observatory.observation_tree", return_value="f" * 40):
                     prior_bytes = daily.day_path(args.data_root, TARGET).read_bytes()
                     self.run_fixed("backfill", args, FakeClient(nodes=[commit(letter="b")]))
                     self.assertEqual(daily.day_path(args.data_root, TARGET).read_bytes(), prior_bytes)
@@ -335,8 +338,8 @@ class CollectionContracts(unittest.TestCase):
             with mock.patch("observatory.NativeWork.__call__", return_value=repo):
                 self.assertEqual(self.run_fixed("collect", args, PinnedTree(nodes=[node])), 0)
             rows = daily.read_day(args.data_root, TARGET)
-            self.assertEqual(find(rows, "files_present")["language"], "Python")
-            self.assertEqual(find(rows, "files_present")["material_type"], "implementation")
+            self.assertEqual(find(rows, "files_present")["file_type"], "py")
+            self.assertEqual(find(rows, "files_present")["role"], "implementation")
             self.assertEqual(find(rows, "text_lines_present")["value"], "1")
             self.assertEqual(find(rows, "files_added")["value"], "1")
             self.assertEqual(find(rows, "lines_added")["value"], "1")
@@ -368,7 +371,7 @@ class CollectionContracts(unittest.TestCase):
             daily.write_day(root, oldest, [
                 daily.row("coverage.discovery", status="not_observed"),
                 daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=STAMP),
-                daily.row("github_language_bytes", "1", language="Python", value=12),
+                daily.row("github_language_bytes", "1", item="Python", value=12),
             ])
             cases = (
                 ("2026-12-01", "2026-12-02", 12, oldest),
@@ -444,7 +447,7 @@ class HistoricalCorrectionContracts(unittest.TestCase):
                 daily.write_day(root, day, [
                     daily.row("coverage.discovery", status="not_observed"),
                     daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
-                    daily.row("github_language_bytes", "1", language="Python", value=12),
+                    daily.row("github_language_bytes", "1", item="Python", value=12),
                 ], previous=seen)
                 seen["1", "languages"] = find(daily.read_physical(root, day), "snapshot.languages")["item"]
             original = seen["1", "languages"]
@@ -459,7 +462,7 @@ class HistoricalCorrectionContracts(unittest.TestCase):
                     day: {
                         "expected": original,
                         "rows": [daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
-                                 daily.row("github_language_bytes", "1", language="Python", value=17)],
+                                 daily.row("github_language_bytes", "1", item="Python", value=17)],
                     } for day in (first, last)
                 },
             }

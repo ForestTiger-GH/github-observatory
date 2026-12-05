@@ -1,11 +1,11 @@
 # Daily observation contract
 
-`observations/daily/YYYY/YYYY-MM-DD.csv` is the canonical quantitative partition for one closed UTC day across the observed portfolio. The partition date comes from its path. New measurements extend the metric catalog in `scripts/metrics.py`.
+`observations/YYYY/YYYY-MM-DD.csv` is the canonical quantitative partition for one closed UTC day across the observed portfolio. The partition date comes from its path. New measurements extend the metric catalog in `scripts/metrics.py`.
 
 ## Identity and fields
 
 ```csv
-repository_id,repository,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,measurement_profile,scope_start_utc,scope_end_utc,reason,expected
+repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,measurement_profile,scope_start_utc,scope_end_utc,reason,expected
 ```
 
 Files use UTF-8, standard CSV quoting, LF record termination and stable order. Numeric values are nonnegative decimal integers. The key is stable GitHub repository ID, metric and applicable coordinates. The portfolio discovery control has an empty ID. The optional qualified repository label is outside the key. In a daily CSV, `=` in `repository`, `observed_at` or `time_basis` repeats the preceding nonblank value in that field for the same repository ID and day. A blank cell remains blank. An absent partition carries no observation.
@@ -14,9 +14,9 @@ Files use UTF-8, standard CSV quoting, LF record termination and stable order. N
 | --- | --- |
 | `repository_id`, `repository` | Stable ID across renames and an observed display label. Do not join by name. |
 | `metric` | Quantitative fact or coverage control. The catalog defines its unit, grain, temporal meaning and legal reduction. |
-| `language`, `extension`, `format`, `material_type`, `origin`, `generation`, `git_kind`, `content_kind` | One joint material tuple for a participating Git endpoint. The provider Linguist metric uses its own reported language. A blank axis is inapplicable. The bounded material vocabulary includes explicit unknowns. |
+| `file_type`, `role`, `kind` | One joint material tuple for a participating Git endpoint. All three are present on a material detail, and all three are blank when the tuple is inapplicable. |
 | `channel` | `non_merge` or `merge_first_parent` for activity. The commit census uses the same labels for the disjoint parent-count classes. |
-| `item` | Admitted source referrer, public repository-owned Traffic path, or a dated snapshot reference, as defined by the metric. |
+| `item` | A GitHub Linguist label, admitted source referrer, public repository-owned Traffic path, or dated snapshot reference, as defined by the metric. |
 | `value`, `status` | Exact integer when available and evidence status. Eligible detail may inherit status from its declared control. |
 | `observed_at`, `time_basis` | UTC instant, with `source_observation` for a source clock or `run_start_proxy` for a historical acquisition proxy. Eligible detail may inherit the control clock. |
 | `window_start_utc`, `window_end_utc` | Optional ascertained source bounds for a rolling observation. Both are blank when unknown. |
@@ -32,19 +32,19 @@ Each persisted partition includes `coverage.discovery`. A complete owner scan de
 
 ## Dated snapshot blocks
 
-A daily `snapshot.stock_tree` or `snapshot.languages` row carries the repository ID, display label, measurement profile and acquisition clock. Its `item` is `YYYY-MM-DD@<sha256>` with a real ISO date and 64 lowercase hexadecimal digits. The date and positive decimal repository ID identify `observations/state/<repository_id>/YYYY-MM-DD.csv`. The ID has no leading zeros. The metric identifies the family. The family and digest identify the exact immutable block in that file. One partition can admit one reference per repository and family.
+A daily `snapshot.stock_tree` or `snapshot.languages` row carries the repository ID, display label, measurement profile and acquisition clock. Its `item` is `YYYY-MM-DD@<sha256>` with a real ISO date and 64 lowercase hexadecimal digits. The date and positive decimal repository ID identify `observations/repositories/<repository_id>/YYYY-MM-DD.csv`. The ID has no leading zeros. The metric identifies the family. The family and digest identify the exact immutable block in that file. One partition can admit one reference per repository and family.
 
 The address date is the closed UTC reporting date of the anchor observation. It is at or before every referring partition date. The daily row supplies the historical label and its own acquisition clock, which can fall after that partition date. The state file alone establishes neither the repository state at midnight nor the active evidence for a later day.
 
 State files use UTF-8, LF record termination and standard CSV quoting. The exact header follows.
 
 ```csv
-family,measurement_profile,payload_sha256,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,value,status,reason,expected
+family,measurement_profile,payload_sha256,metric,file_type,role,kind,item,value,status,reason,expected
 ```
 
 Every file has at least one block. The first three fields are filled only on the first row of each block. Each record contains one body row. Blocks are ordered by `(family, payload_sha256)` and body rows by the daily metric key within each block. Repeated keys and partial block headers are invalid. The same file can contain both families or multiple immutable versions of one family.
 
-The digest covers the UTF-8 encoding of `observatory-state-v1`, `snapshot.<family>`, repository ID and measurement profile, each terminated by a NUL byte, followed by the canonical UTF-8 body CSV including its own header. Body rows contain the metric, coordinates, value, status and coverage qualifiers. `stock_tree` represents tree and material measurements, including available text and LFS coverage. `languages` represents a separate GitHub Linguist response, including a complete empty result. Reachable-commit counts, provider state scalars and evidence that cannot round-trip through a block stay inline.
+The digest covers the UTF-8 encoding of `observatory-state-v2`, `snapshot.<family>`, repository ID and measurement profile, each terminated by a NUL byte, followed by the canonical UTF-8 body CSV including its own header. Body rows contain the metric, coordinates, value, status and coverage qualifiers. `stock_tree` represents tree and material measurements, including available text and LFS coverage. `languages` represents a separate GitHub Linguist response, including a complete empty result. Reachable-commit counts, provider state scalars and evidence that cannot round-trip through a block stay inline.
 
 For a new compact observation, collection compares its digest with the latest preceding admitted daily reference for that repository and family. Equal content reuses that reference's anchor date. A changed vector opens a new block at the current reporting date, even if its digest occurred in an earlier episode. Days with no compact reference supply no candidate for reuse. Every referring day has independent evidence and coverage. Readers resolve the exact reference, verify the block and its profile, and expand its rows. An unresolved reference is an integrity error.
 
@@ -81,7 +81,17 @@ Backfill targets explicit inclusive closed UTC dates. It can restate canonical G
 
 Select a whole stock snapshot before filtering its vector. Repeated blob paths and file change occurrences are additive across disjoint tuples of their declared scope. Repo scalar fallbacks cover historical quantities whose detail could not be acquired, or independent totals when detail is partial. Use one admissible grain for a query. An exact fallback scalar supplies no category-specific value.
 
-A complete tree with material assigned to `unknown` can support exact total counts and exact counts of assigned categories. An underlying category count may still be unresolved. File origin and generation are independent labels about what the rules could establish. Portfolio groups are owner-maintained analytical selections. They do not establish material roles or collection membership.
+### Material coordinates
+
+| Coordinate | Meaning |
+| --- | --- |
+| `file_type` | A bounded extension or special filename type from `classification/file_types.json`. `unknown` covers an undetermined type. `other` covers a suffix outside the public vocabulary. |
+| `role` | Functional context from `classification/material_roles.json`, with `unknown` where the evidence is insufficient. Observatory's collected CSV archive uses `collected_data`. |
+| `kind` | `text`, `binary`, `unknown`, `symlink`, or `gitlink`. An unmeasured ordinary file can have unknown kind. Gitlinks are separate from blob stock. |
+
+A complete measurement can include material assigned to `unknown`. Its total and the counts of assigned categories can be exact while the true category of some material is unresolved. Classification processes Git paths transiently and publishes bounded coordinates.
+
+The collection fingerprint includes the file-type rules and material-role rules, including authorized protected role overrides. Protected overrides use the `roles` section and can constrain rules by `file_types`. Analytical mapping files are read at query time and have no effect on measurements or checkpoints.
 
 ## Evidence coverage
 
@@ -103,7 +113,7 @@ In normal collection, `coverage.history_refresh` records a subsequent verificati
 
 ## Reading and publication
 
-`scripts/analytics.py` opens explicit dates and applicable repository scopes before reducing values. A query returns an exact result where coverage warrants it and exposes known subtotals with coverage information. The owner taxonomy is optionally joined by stable ID from `classification/repository_groups.json`. Unassigned repositories land in Others with an explicit unassigned indicator. The taxonomy version identifies the ordered sectors and analytical selections used at read time. Overlapping cohorts use set union for a combined denominator. A rolling source list is exposed separately from additive event queries.
+`scripts/analytics.py` opens explicit dates and applicable repository scopes before reducing values. A query returns an exact result where coverage warrants it and exposes known subtotals with coverage information. For material metrics, `language` and `format_group` selectors map the stored file type through `classification/languages.json` and `classification/format_groups.json`. The `role_group` value `Data` combines the `data` and `collected_data` roles. For `github_language_bytes`, select the provider label by `item`. The owner taxonomy is optionally joined by stable ID from `classification/repository_groups.json`. Unassigned repositories land in Others with an explicit unassigned indicator. The taxonomy version identifies the ordered sectors and analytical selections used at read time. Overlapping cohorts use set union for a combined denominator. A rolling source list is exposed separately from additive event queries.
 
 ```bash
 PYTHONPATH=scripts python -c "from analytics import query; print(query('observations', 'files_present', '2026-11-30').exact)"
@@ -125,4 +135,4 @@ The local correction command accepts a JSON request with these fields.
 
 The reporting dates and acquisition clocks describe the corrected evidence. The commit records when the correction was applied.
 
-Operational state and raw source material stay out of public data. The optional protected checkpoint is admitted against its confirmed publication and source scope. It retains only permitted aggregate progress, private fingerprints and the minimal pinned Git references needed for renewal. The per-channel public basis and the private membership fingerprint have separate uses. A checkpoint advances after remote confirmation. A cold collection rebuilds the required Git evidence when an applicable checkpoint is unavailable.
+Operational state and raw source material stay out of public data. The optional protected checkpoint records its confirmed publication commit and observation tree. Reuse requires the same observation tree and authorization scope. Analytical rule edits leave that tree intact. The checkpoint retains only permitted aggregate progress, private fingerprints and the minimal pinned Git references needed for renewal. The per-channel public basis and the private membership fingerprint have separate uses. A checkpoint advances after remote confirmation. A cold collection rebuilds the required Git evidence when an applicable checkpoint is unavailable.

@@ -25,7 +25,7 @@ from classification import load_rules
 from github_api import GitHubAPIError, GitHubClient
 from metrics import CHANNELS, MATERIAL_AXES, METRICS
 from native_work import NativeWork
-from publish import capture_base, resume_candidate, write_manifest
+from publish import capture_base, observation_tree, resume_candidate, write_manifest
 from sources import (
     canonical_clock, list_owned_repositories, received_at, repository_metadata, source_limit,
     top_items, traffic_buckets, unsigned_integer, verify_repository_identity,
@@ -189,7 +189,7 @@ class DailyCandidate:
         for row in daily.family_rows(rows, repoid, family, channel=channel):
             key = daily.row_key(row)
             descriptor = METRICS[row["metric"]]
-            detail = descriptor.grain in {"item", "language"} or bool(row["extension"])
+            detail = descriptor.grain in {"item", "language"} or bool(row["file_type"])
             replacement[key] = {**row, "repository": "" if detail else label}
         if len(replacement) != len(rows):
             raise ValueError("Invalid replacement in source scope")
@@ -453,7 +453,7 @@ def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, re
             continue
         if family == "languages":
             rows = [daily.row(control, repoid, value=len(value), status="complete", observed_at=stamp)]
-            rows.extend(daily.row("github_language_bytes", repoid, language=language, value=size)
+            rows.extend(daily.row("github_language_bytes", repoid, item=language, value=size)
                         for language, size in value.items())
         else:
             if verification.data.get("visibility") != "public":
@@ -1207,12 +1207,14 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         raise ValueError("Pending and accepted state require separate directories")
     runid = _run_identity()
     base_commit = capture_base() if state_root is not None else ""
+    base_observations = ""
     if state_root is not None:
         state_root.mkdir(parents=True, mode=0o700, exist_ok=True)
         resumed = resume_candidate(root, state_root, run_id=runid, mode=mode, base_commit=base_commit,
                                    start_date=first, end_date=target)
         if resumed is not None:
             return resumed
+        base_observations = observation_tree(base_commit, root.resolve().parent)
         state.journal_attempt(state_root, runid, {"mode": mode, "status": "running", "started_at": iso_z(instant),
                                                   "data_date_utc": target})
 
@@ -1281,7 +1283,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
                 checkpoint = {**memo, "measurement_policy": measurement_policy, "authorization_scope": scope_key}
                 if membership_key_id:
                     checkpoint["membership_key_id"] = membership_key_id
-                for field in ("repository_id", "published_commit", "publication_id"):
+                for field in ("repository_id", "published_commit", "observation_tree", "publication_id"):
                     checkpoint.pop(field, None)
                 state.stage_checkpoint(state_root, repoid, checkpoint, runid)
             write_manifest(root, state_root, publication_id=runid, run_id=runid, mode=mode, outcome=outcome,
@@ -1351,7 +1353,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     for repo in repos:
         repoid = repo["id"]
         accepted = state.load_checkpoint(checkpoint_root or state_root, repoid) or {}
-        usable = accepted.get("published_commit") == base_commit and accepted.get("authorization_scope") == scope_key
+        usable = accepted.get("observation_tree") == base_observations and accepted.get("authorization_scope") == scope_key
         if (usable and membership_key_id and accepted.get("membership_key_id") == membership_key_id
                 and accepted.get("census_method") == history.CENSUS_METHOD):
             memos[repoid] = accepted

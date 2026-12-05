@@ -9,12 +9,16 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import daily
+from classification import RULES_ROOT, read_json
 from metrics import CHANNELS, MATERIAL_AXES, METRICS, OPERATIONS, Metric, coverage_key
 
 if TYPE_CHECKING:
     from portfolio import RepositoryGroups
 
 Row = Mapping[str, str]
+_MATERIAL_GROUP_FILES = {"language": "languages.json", "format_group": "format_groups.json"}
+_MATERIAL_GROUP_AXES = {**dict.fromkeys(_MATERIAL_GROUP_FILES, "file_type"), "role_group": "role"}
+_ROLE_GROUPS = {"data": "Data", "collected_data": "Data"}
 
 
 @dataclass(frozen=True)
@@ -110,12 +114,31 @@ def _descriptor(metric: str) -> Metric:
 
 def _axes(descriptor: Metric) -> tuple[str, ...]:
     if descriptor.material:
-        return MATERIAL_AXES
-    if descriptor.grain == "language":
-        return ("language",)
-    if descriptor.grain == "item":
+        return (*MATERIAL_AXES, *_MATERIAL_GROUP_AXES)
+    if descriptor.grain in ("language", "item"):
         return ("item",)
     return ()
+
+
+def _material_groups(dimensions: Mapping[str, str]) -> dict[str, dict[str, str]]:
+    groups = {}
+    for axis, filename in _MATERIAL_GROUP_FILES.items():
+        if axis not in dimensions:
+            continue
+        mapping = read_json(RULES_ROOT / filename)
+        if any(not key or not isinstance(label, str) or not label.strip() for key, label in mapping.items()):
+            raise ValueError(f"Invalid file type grouping in {filename}")
+        groups[axis] = mapping
+    return groups
+
+
+def _dimension(row: Row, axis: str, material_groups: Mapping[str, Mapping[str, str]]) -> str:
+    if axis == "role_group":
+        role = row["role"]
+        return _ROLE_GROUPS.get(role, role)
+    if axis in material_groups:
+        return material_groups[axis].get(row["file_type"], "unknown")
+    return row[axis]
 
 
 def _number(row: Row) -> int | None:
@@ -192,7 +215,7 @@ def _occurrences(index: _Partition, repository: str, channel: str) -> list[Row]:
 def _vector_scope(
     index: _Partition, day: str, repository: str, metric: str, descriptor: Metric,
     channel: str, dimensions: Mapping[str, str], rows: list[Row],
-    shared: Row, require_resolved: bool,
+    shared: Row, require_resolved: bool, material_groups: Mapping[str, Mapping[str, str]],
 ) -> Scope:
     archetype = {"metric": metric, "repository_id": repository, "channel": channel, **dimensions}
     full_tuple = descriptor.material and dimensions.keys() == set(MATERIAL_AXES)
@@ -203,12 +226,17 @@ def _vector_scope(
     observed_values = []
     unresolved = False
 
+    def selected(row: Row, *, allow_unknown: bool = False) -> bool:
+        for axis, expected in dimensions.items():
+            actual = _dimension(row, axis, material_groups)
+            if actual != expected and not (allow_unknown and actual == "unknown"):
+                return False
+        return True
+
     for row in rows:
-        applicable = all(row[axis] == value for axis, value in dimensions.items())
-        if not applicable:
-            if require_resolved and any(value != "unknown" for value in dimensions.values()):
-                possibly_matches = all(row[axis] in (value, "unknown") for axis, value in dimensions.items())
-                unresolved |= possibly_matches and _number(row) != 0
+        if not selected(row):
+            if require_resolved:
+                unresolved |= selected(row, allow_unknown=True) and _number(row) != 0
             continue
         own = index.coverage(row, material=True) if descriptor.material else {}
         status = row["status"] or (own or parent).get("status", "not_observed")
@@ -223,7 +251,7 @@ def _vector_scope(
         for control in index.rows(repository, descriptor.coverage, channel):
             if control is shared or not all(control[axis] for axis in MATERIAL_AXES):
                 continue
-            if all(control[axis] == value for axis, value in dimensions.items()):
+            if selected(control):
                 status_checks.append(control["status"])
 
     settled = _merge_status(status_checks, base)
@@ -294,7 +322,7 @@ def _history_clock(index: _Partition, day: str, repository: str, channel: str, r
 def _evaluate(
     index: _Partition, day: str, repository: str, metric: str, descriptor: Metric,
     channel: str, dimensions: Mapping[str, str], history_after: dt.datetime | None,
-    require_resolved: bool, verified_at: str = "",
+    require_resolved: bool, material_groups: Mapping[str, Mapping[str, str]], verified_at: str = "",
 ) -> Scope:
     archetype = {"metric": metric, "repository_id": repository, "channel": channel}
     shared = index.coverage(archetype)
@@ -322,7 +350,7 @@ def _evaluate(
         result = _vector_scope(
             index, day, repository, metric, descriptor, channel, dimensions,
             [row for row in rows if any(row[axis] for axis in MATERIAL_AXES)],
-            shared, require_resolved,
+            shared, require_resolved, material_groups,
         )
         if result.value is None and _number(scalar) is not None:
             return _scope(day, repository, channel, scalar, value=_number(scalar))
@@ -331,7 +359,7 @@ def _evaluate(
     if descriptor.grain == "language":
         return _vector_scope(
             index, day, repository, metric, descriptor, channel, dimensions,
-            rows, shared, require_resolved,
+            rows, shared, require_resolved, material_groups,
         )
 
     if descriptor.grain == "item":
@@ -355,7 +383,7 @@ def _evaluate(
     if metric == "symlinks_present":
         return _evaluate(
             index, day, repository, "files_present", METRICS["files_present"],
-            channel, {"git_kind": "symlink"}, history_after, require_resolved,
+            channel, {"kind": "symlink"}, history_after, require_resolved, material_groups,
         )
 
     status = shared.get("status", "not_observed")
@@ -398,6 +426,9 @@ def query(
     of discovery. Snapshot ranges require an explicit first or latest
     per-repository policy. Flow needs an admitted census basis. A history watermark requests
     verification at or after a known reconciliation instant.
+
+    Material queries can filter by file_type, role and kind or by the read-time
+    language, format_group and role_group labels. GitHub Linguist uses its own item labels.
     """
     descriptor = _descriptor(metric)
     first, last = _day(start), _day(end if end is not None else start)
@@ -418,6 +449,12 @@ def query(
         raise ValueError("Invalid dimension for this metric")
     if descriptor.grain == "item" and "item" not in dimensions:
         raise ValueError("Select a source item or use read_items")
+    material_groups = _material_groups(dimensions)
+    # A redundant read-side filter must preserve access to joint coverage.
+    dimensions = {
+        axis: label for axis, label in dimensions.items()
+        if _MATERIAL_GROUP_AXES.get(axis) not in dimensions or _dimension(dimensions, axis, material_groups) != label
+    }
     channels = _choices(descriptor, metric, channel, operator)
     watermark = None if history_after is None else _instant(history_after)
     if watermark is not None and descriptor.family not in ("history", "flow"):
@@ -479,7 +516,7 @@ def query(
                 proof = index.control(repository, descriptor.coverage, scope_channel)
                 scope = _evaluate(
                     index, day, repository, metric, descriptor, scope_channel,
-                    dimensions, watermark, require_resolved, verified,
+                    dimensions, watermark, require_resolved, material_groups, verified,
                 )
                 profile = proof.get("measurement_profile", "")
                 if descriptor.family == "flow" and profile == daily.TRANSFERRED_PROFILE:
