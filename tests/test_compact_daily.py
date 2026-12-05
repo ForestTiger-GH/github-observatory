@@ -1,10 +1,10 @@
 import csv
 import datetime as dt
-import hashlib
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -16,15 +16,13 @@ NEXT = "2027-01-01"
 CLOCK = "2027-01-01T04:30:20Z"
 LATER = "2027-01-02T04:30:20Z"
 LABEL = "owner/Project"
-CLASSIFIER = "a" * 16
 BASIS = "b" * 64
 
 
 def stock(clock):
     fields = {"repository": LABEL, "observed_at": clock}
     return [
-        daily.row("coverage.stock_tree", "1", value=0, status="complete",
-                  measurement_profile=f"stock-v2-{CLASSIFIER}", **fields),
+        daily.row("coverage.stock_tree", "1", value=0, status="complete", **fields),
         daily.row("coverage.stock_files_detail", "1", value=0, status="complete", **fields),
         daily.row("coverage.stock_bytes", "1", value=0, status="complete", **fields),
         daily.row("coverage.stock_text", "1", status="not_observed", reason="text_disabled", **fields),
@@ -63,20 +61,12 @@ def census(rows_count=0):
 
 def empty_flow(*, measure_text=True):
     fields = {"repository": LABEL, "observed_at": CLOCK, "channel": "non_merge"}
-    methods = {
-        "operations": ("operations", "paths"),
-        "bytes": ("before", "after"),
-        "text": ("text_inserted", "text_removed"),
-    }
     result = []
-    for method, scopes in methods.items():
-        disabled = method == "text" and not measure_text
-        profile = f"{method}{'-disabled' if disabled else ''}-v2-{CLASSIFIER}"
-        for scope in scopes:
-            result.append(daily.row(f"coverage.flow_{scope}", "1", **fields, basis=BASIS,
-                                    measurement_profile=profile, value=None if disabled else 0,
-                                    status="not_observed" if disabled else "complete",
-                                    reason="text_disabled" if disabled else ""))
+    for scope in ("operations", "paths", "before", "after", "text_inserted", "text_removed"):
+        disabled = scope.startswith("text") and not measure_text
+        result.append(daily.row(f"coverage.flow_{scope}", "1", **fields, basis=BASIS,
+                                value=None if disabled else 0, status="not_observed" if disabled else "complete",
+                                reason="text_disabled" if disabled else ""))
     result.append(daily.row("unique_changed_paths", "1", value=0, status="complete", **fields))
     return result
 
@@ -115,15 +105,16 @@ class CompactDailyTests(unittest.TestCase):
 
     def test_independent_family_episodes_reuse_only_the_preceding_address(self):
         days = (DAY, NEXT, "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05")
-        profiles = (CLASSIFIER, CLASSIFIER, "c" * 16, CLASSIFIER, CLASSIFIER, CLASSIFIER)
+        text_pending = (False, False, True, False, False, False)
         language_bytes = (2048, 2048, 2048, 4096, 4096, 2048)
         with tempfile.TemporaryDirectory() as working:
             root = pathlib.Path(working)
             previous = {}
-            for day, profile, byte_count in zip(days, profiles, language_bytes):
+            for day, pending, byte_count in zip(days, text_pending, language_bytes):
                 clock = source_clock(day)
                 rows = stock(clock) + linguist(clock, byte_count)
-                rows[0]["measurement_profile"] = f"stock-v2-{profile}"
+                if pending:
+                    next(row for row in rows if row["metric"] == "coverage.stock_text")["reason"] = "pending_replay"
                 daily.write_day(root, day, reversed(rows), previous=previous)
                 previous = snapshot_addresses(root, day)
                 self.assertEqual(daily.read_day(root, day), sorted(rows, key=daily.row_key))
@@ -145,7 +136,7 @@ class CompactDailyTests(unittest.TestCase):
                 path = daily.body_path(root, "1", day)
                 if families:
                     blocks = daily.decode_state(path.relative_to(root).as_posix(), path.read_bytes())
-                    self.assertEqual({family for family, _ in blocks}, families)
+                    self.assertEqual(blocks.keys(), families)
                 else:
                     self.assertFalse(path.exists())
 
@@ -212,8 +203,7 @@ class CompactDailyTests(unittest.TestCase):
             other.parent.mkdir(parents=True)
             other.write_bytes(payload)
             future_item = f"{NEXT}@{reference['item'].split('@')[1]}"
-            for change in ({"repository_id": "2"}, {"item": future_item},
-                           {"measurement_profile": f"stock-v2-{'c' * 16}"}, {"item": f"{DAY}@{'f' * 64}"}):
+            for change in ({"repository_id": "2"}, {"item": future_item}, {"item": f"{DAY}@{'f' * 64}"}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     save_physical(day_file, [{**reference, **change}])
                     daily.read_day(root, DAY)
@@ -241,22 +231,51 @@ class CompactDailyTests(unittest.TestCase):
             relative = path.relative_to(root).as_posix()
             payload = path.read_bytes()
             header, opening, continuation = payload.splitlines(keepends=True)
-            ((_, digest), (_, body)), = daily.decode_state(relative, payload).items()
-            profile = "invalid"
-            identity = "\0".join(("observatory-state-v2", "snapshot.languages", "1", profile, ""))
-            forged_digest = hashlib.sha256(identity.encode() + body).hexdigest()
+            digest, _ = daily.decode_state(relative, payload)["languages"]
+            snapshot = daily.snapshot_candidate(sorted(linguist(CLOCK, 256), key=daily.row_key), "languages")
+            other_digest = daily.snapshot_digest(*snapshot)
+            duplicate = daily.state_bytes({"languages": (other_digest, snapshot[1])}).splitlines(keepends=True)[1:]
             malformed = {
                 "header only": header,
-                "duplicate key": payload + opening + continuation,
+                "duplicate family with different digest": payload + b"".join(duplicate),
                 "leading continuation": header + continuation + opening,
-                "partial opening": payload.replace(b",,,github_language_bytes", b"languages,,,github_language_bytes"),
-                "invalid profile": payload.replace(b"linguist-api-v1", profile.encode()).replace(
-                    digest.encode(), forged_digest.encode()),
+                "partial opening": payload.replace(b",,github_language_bytes", b"languages,,github_language_bytes"),
+                "invalid digest": payload.replace(digest.encode(), b"invalid"),
                 "noncanonical line endings": payload.replace(b"\n", b"\r\n"),
             }
             for issue, content in malformed.items():
                 with self.subTest(issue=issue), self.assertRaises(ValueError):
                     daily.decode_state(relative, content)
+
+    def test_same_day_state_replacement_keeps_one_block_and_protects_later_references(self):
+        with tempfile.TemporaryDirectory() as working:
+            root = pathlib.Path(working)
+            daily.write_day(root, DAY, linguist(CLOCK, 2048))
+            daily.write_day(root, DAY, linguist(CLOCK, 4096))
+            path = daily.body_path(root, "1", DAY)
+            blocks = daily.decode_state(path.relative_to(root), path.read_bytes())
+            self.assertEqual(blocks.keys(), {"languages"})
+            addresses = snapshot_addresses(root, DAY)
+            daily.write_day(root, NEXT, linguist(LATER, 4096), previous=addresses)
+            with self.assertRaisesRegex(ValueError, "Shared snapshot replacement"):
+                daily.write_day(root, DAY, linguist(CLOCK, 8192))
+            self.assertEqual(daily.read_day(root, DAY), linguist(CLOCK, 4096))
+            self.assertEqual(daily.read_day(root, NEXT), linguist(LATER, 4096))
+
+    def test_failed_daily_replacement_preserves_the_prior_body(self):
+        with tempfile.TemporaryDirectory() as working:
+            root = pathlib.Path(working)
+            path = daily.write_day(root, DAY, linguist(CLOCK, 2048))
+            write = daily._write_bytes
+
+            def fail_daily(target, payload):
+                if target == path:
+                    raise OSError("Daily observation is not writable")
+                write(target, payload)
+
+            with mock.patch.object(daily, "_write_bytes", fail_daily), self.assertRaises(OSError):
+                daily.write_day(root, DAY, linguist(CLOCK, 4096))
+            self.assertEqual(daily.read_day(root, DAY), linguist(CLOCK, 2048))
 
     def test_empty_marker_preserves_disabled_text_and_requires_zero_census(self):
         with tempfile.TemporaryDirectory() as root:
@@ -322,7 +341,8 @@ class CompactDailyTests(unittest.TestCase):
             self.assertEqual((new_path, new_family), (path, family))
             self.assertNotEqual(refined, original)
             blocks = daily.decode_state(path, (pathlib.Path(root) / path).read_bytes())
-            self.assertEqual(set(blocks), {(family, original), (family, refined)})
+            self.assertEqual(blocks.keys(), {family})
+            self.assertEqual(blocks[family][0], refined)
             self.assertEqual(daily.read_day(root, DAY), sorted(rows, key=daily.row_key))
         rows[3]["expected"] = "0"
         with self.assertRaisesRegex(ValueError, "coverage denominator"):

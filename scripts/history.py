@@ -13,7 +13,6 @@ from github_api import GitHubAPIError
 from metrics import CHANNELS
 
 UTC = dt.timezone.utc
-CENSUS_METHOD = "reachable-committer-utc-v2"
 ARCHIVE_START = "2021-03-05"
 _OID = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
@@ -65,7 +64,7 @@ def membership_key(day: str, channel: str) -> str:
 
 def member_fingerprint(key: str, repository_id: str, day: str, channel: str,
                        members: Iterable[Mapping[str, Any]]) -> str:
-    identity = "\0".join((CENSUS_METHOD, repository_id, day, channel,
+    identity = "\0".join(("reachable-committer-utc", repository_id, day, channel,
                            *sorted(node["oid"] for node in members)))
     return hmac.new(key.encode(), identity.encode(), hashlib.sha256).hexdigest()
 
@@ -75,19 +74,6 @@ def channel_members(nodes: Iterable[dict[str, Any]]) -> dict[str, list[dict[str,
     for node in nodes:
         channels[CHANNELS[int(node["parent_count"] > 1)]].append(node)
     return channels
-
-
-def flow_profiles(classification: str, *, measure_text: bool) -> dict[str, str]:
-    version = classification[:16]
-    text = "text-v2" if measure_text else "text-disabled-v2"
-    return {
-        "coverage.flow_operations": f"operations-v2-{version}",
-        "coverage.flow_paths": f"operations-v2-{version}",
-        "coverage.flow_before": f"bytes-v2-{version}",
-        "coverage.flow_after": f"bytes-v2-{version}",
-        "coverage.flow_text_removed": f"{text}-{version}",
-        "coverage.flow_text_inserted": f"{text}-{version}",
-    }
 
 
 def native_groups(objects: Any, head: HeadResolution, previous: Mapping[str, Any],
@@ -328,7 +314,6 @@ def plan_dirty_days(
     old_commits: Iterable[Mapping[str, Any]] | None = None, *,
     existing_days: Iterable[str] = (), previous_cutoff: str | dt.date | None = None,
     cutoff_date: str | dt.date, pending_days: Iterable[str] = (),
-    method_changed: bool = False,
 ) -> set[str]:
     """Plan whole-day replacement using complete transient old/new graph sets.
 
@@ -340,7 +325,7 @@ def plan_dirty_days(
     old = None if old_commits is None else {n["oid"]: n for n in old_commits}
     existing = {_date(d).isoformat() for d in existing_days}
     dirty = {_date(d).isoformat() for d in pending_days}
-    if old is None or method_changed:
+    if old is None:
         dirty.update(existing)
         dirty.update(commit_day(n) for n in new.values())
     else:

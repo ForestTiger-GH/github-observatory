@@ -512,21 +512,20 @@ def _history_rows(repoid: str, counts: dict[str, int], stamp: str) -> list[dict]
     ]
 
 
-def _linked_flow(controls: dict, basis: str, profiles: dict, optional: tuple[str, ...]) -> bool:
+def _linked_flow(controls: dict, basis: str, optional: tuple[str, ...]) -> bool:
     return bool(basis) and all(
         (old := controls.get(metric, {})).get("status") in {"complete", "not_applicable"}
-        and old.get("basis") == basis and old.get("measurement_profile") == profile
-        for metric, profile in profiles.items() if metric not in optional
+        and old.get("basis") == basis
+        for metric in COVERAGE["flow"] if metric not in optional
     )
 
 
-def _retry_days(prior: dict, membership: dict, profiles: dict) -> set[str]:
-    optional = tuple(metric for metric, profile in profiles.items() if profile.startswith("text-disabled-"))
+def _retry_days(prior: dict, membership: dict, optional: tuple[str, ...]) -> set[str]:
     retry = set()
     for key, member in membership.items():
         day, channel = key.split("/", 1)
         controls = prior.get(day, {}).get("flow", {}).get(channel, {})
-        if member["count"] and not _linked_flow(controls, member["basis"], profiles, optional):
+        if member["count"] and not _linked_flow(controls, member["basis"], optional):
             retry.add(day)
     return retry
 
@@ -547,7 +546,7 @@ def _stock_phase(client: Any, candidate: DailyCandidate, repo: dict, head: Any, 
                  context: dict, checkpoint: dict, *, clock) -> None:
     repoid = repo["id"]
     prior = candidate.family(target, repoid, "stock")
-    profile = context["stock_profile"]
+    fingerprint = context["stock_fingerprint"]
     optional = tuple(metric for metric, requested in (
         ("coverage.stock_text", context["wants_text"]), ("coverage.stock_lfs", context["wants_lfs"]),
     ) if not requested)
@@ -558,7 +557,7 @@ def _stock_phase(client: Any, candidate: DailyCandidate, repo: dict, head: Any, 
     pin_clock = canonical_clock(head.observed_to or head.observed_from or clock())
     tree = head.tree_oid or ""
     previous_snapshot = checkpoint.get("stock_snapshot", {})
-    same_snapshot = previous_snapshot.get("tree_oid") == tree and previous_snapshot.get("measurement_profile") == profile
+    same_snapshot = previous_snapshot.get("tree_oid") == tree and previous_snapshot.get("fingerprint") == fingerprint
     if _complete(old_status, "stock", optional=optional):
         return
     if not same_snapshot and old_status.get("coverage.stock_tree") in {"complete", "partial"}:
@@ -593,7 +592,6 @@ def _stock_phase(client: Any, candidate: DailyCandidate, repo: dict, head: Any, 
                     continue
                 fields["coverage"][metric] = {"status": "not_observed"}
                 limits[metric] = "pending_replay" if enables else "text_disabled"
-        fields["coverage"]["coverage.stock_tree"]["measurement_profile"] = profile
         rows = _measurement_rows(repoid, "stock", fields, details, observed_at=pin_clock)
     statuses = _coverage_status(rows)
     strength = {"complete": 4, "not_applicable": 3, "partial": 2, "unavailable": 1, "not_observed": 0}
@@ -604,7 +602,7 @@ def _stock_phase(client: Any, candidate: DailyCandidate, repo: dict, head: Any, 
     # Within one report day admit the first complete source snapshot or a proven refinement.
     if not regress and (not prior or improve):
         candidate.replace(target, repo, "stock", rows)
-        checkpoint["stock_snapshot"] = {"day": target, "tree_oid": tree, "measurement_profile": profile}
+        checkpoint["stock_snapshot"] = {"day": target, "tree_oid": tree, "fingerprint": fingerprint}
 
 
 def _protected_root(value: Any, root: pathlib.Path, catalog: pathlib.Path) -> pathlib.Path | None:
@@ -637,7 +635,7 @@ def _native_history(native: NativeWork, repo: dict, head: Any, memo: dict, targe
 
 
 def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], target: str, *, clock, note,
-                 memos: dict, prior: dict, scope_dates: set[str], native: NativeWork | None, profiles: dict,
+                 memos: dict, prior: dict, scope_dates: set[str], native: NativeWork | None, optional: tuple[str, ...],
                  normal: bool = True):
     heads, graphs = {}, {}
     for repo in repos:
@@ -659,7 +657,7 @@ def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], targ
         scoped_checkpoint = (memo.get("census_start", target) <= first_day
                              and memo.get("census_end", target) <= target
                              and (not eligible or eligible > target))
-        retry = _retry_days(prior.get(repoid, {}), checkpoint, profiles) if scoped_checkpoint else set()
+        retry = _retry_days(prior.get(repoid, {}), checkpoint, optional) if scoped_checkpoint else set()
         stamp = canonical_clock(head.observed_to or head.observed_from or clock())
         same_pin = (head.head_oid == memo.get("accepted_head") and head.tree_oid == memo.get("accepted_tree")
                     and head.total_commits == memo.get("reachable_commits"))
@@ -710,15 +708,15 @@ def _flow_scope(rows: list[dict], control: str) -> list[dict]:
     return [row for row in rows if row["metric"] == control or METRICS[row["metric"]].coverage == control]
 
 
-def _pending_control(repoid: str, channel: str, metric: str, basis: str, profile: str, stamp: str) -> dict:
-    reason = "text_disabled" if profile.startswith("text-disabled-") else "pending_replay"
+def _pending_control(repoid: str, channel: str, metric: str, basis: str, stamp: str,
+                     optional: tuple[str, ...]) -> dict:
+    reason = "text_disabled" if metric in optional else "pending_replay"
     return daily.row(metric, repoid, channel=channel, status="not_observed", observed_at=stamp, basis=basis,
-                     measurement_profile=profile, reason=reason)
+                     reason=reason)
 
 
 def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict, prior: dict,
-               scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...],
-               profiles: dict):
+               scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...]):
     jobs = []
     first = min(history.ARCHIVE_START, min(scope_dates)) if normal else min(scope_dates)
     for repo in repos:
@@ -771,7 +769,7 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
 
             if (old_counts == counts and all(
                     old_basis.get(channel) == entry["basis"]
-                    and _linked_flow(old_controls.get(channel, {}), entry["basis"], profiles, optional)
+                    and _linked_flow(old_controls.get(channel, {}), entry["basis"], optional)
                     for channel, entry in measured.items())):
                 continue
 
@@ -800,17 +798,17 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
                 entry = measured[channel]
                 basis = entry["basis"]
                 controls = old_controls.get(channel, {})
-                if _linked_flow(controls, basis, profiles, optional):
+                if _linked_flow(controls, basis, optional):
                     continue
                 rows = candidate.family(day, repoid, "flow", channel=channel)
                 if not preserve[channel]:
                     pending = []
-                    for metric, profile in profiles.items():
+                    for metric in COVERAGE["flow"]:
                         control = controls.get(metric, {})
-                        if control.get("basis") == basis and control.get("measurement_profile") == profile:
+                        if control.get("basis") == basis:
                             pending.extend(_flow_scope(rows, metric))
                         else:
-                            pending.append(_pending_control(repoid, channel, metric, basis, profile, stamp))
+                            pending.append(_pending_control(repoid, channel, metric, basis, stamp, optional))
                     candidate.replace(day, repo, "flow", pending, channel=channel)
                 # Retained nonempty populations needing replay are enumerated by the graph phase.
                 if entry["count"] and not nodes:
@@ -819,7 +817,7 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
                 priority = 0 if not nodes else 1 if day == target and normal else 2 if day in scope_dates else 3
                 jobs.append((priority, previous, day, int(repoid), channel, repo, nodes, stamp,
                              entry["fingerprint"], basis, preserve[channel]))
-        memo.update(census_method=history.CENSUS_METHOD, accepted_head=head.head_oid, accepted_tree=head.tree_oid,
+        memo.update(accepted_head=head.head_oid, accepted_tree=head.tree_oid,
                     reachable_commits=head.total_commits, census_start=first, census_end=target,
                     next_eligible_date=graph.next_eligible_date, census_membership=accepted)
     return sorted(jobs, key=lambda job: job[:5])
@@ -831,10 +829,10 @@ def _measurement_signature(rows: list[dict]) -> dict:
 
 
 def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, rows: list[dict], basis: str,
-                profiles: dict, *, replacing_unproven: bool, stamp: str) -> bool:
+                *, replacing_unproven: bool, stamp: str) -> bool:
     repoid = repo["id"]
-    proposed = [{**row, "basis": basis, "measurement_profile": profiles[row["metric"]]}
-                if row["metric"] in profiles and not any(row[axis] for axis in MATERIAL_AXES) else row
+    proposed = [{**row, "basis": basis}
+                if row["metric"] in COVERAGE["flow"] and not any(row[axis] for axis in MATERIAL_AXES) else row
                 for row in rows]
     old = candidate.family(day, repoid, "flow", channel=channel)
     previous = _flow_controls(old)
@@ -845,11 +843,6 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
             return False
         if any(strength[control["status"]] > strength[current.get(metric, {}).get("status", "not_observed")]
                for metric, control in previous.items()):
-            return False
-        if (_measurement_signature(old) == _measurement_signature(proposed)
-                and any(control.get("basis") for control in previous.values())
-                and all(previous.get(metric, {}).get("measurement_profile") == control["measurement_profile"]
-                        for metric, control in current.items())):
             return False
         census_rows = candidate.family(day, repoid, "history")
         replace_metrics = {"coverage.history_channel", "commits"}
@@ -863,21 +856,20 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
         candidate.replace(day, repo, "history", census_rows)
 
     replacement = []
-    for metric, profile in profiles.items():
+    for metric in COVERAGE["flow"]:
         before, after = previous.get(metric, {}), current.get(metric, {})
         old_scope, new_scope = _flow_scope(old, metric), _flow_scope(proposed, metric)
         if not after and before and before["basis"] == basis:
             replacement.extend(old_scope)
-        elif before and after and before["basis"] == basis and before["measurement_profile"] == profile and (
+        elif before and after and before["basis"] == basis and (
                 strength[before["status"]] > strength[after["status"]]
                 or _measurement_signature(old_scope) == _measurement_signature(new_scope)):
             replacement.extend(old_scope)
         else:
-            replacement.extend(new_scope or [_pending_control(repoid, channel, metric, basis, profile, stamp)])
+            replacement.extend(new_scope or [_pending_control(repoid, channel, metric, basis, stamp, ())])
     candidate.replace(day, repo, "flow", replacement, channel=channel)
     return _measurement_signature(old) != _measurement_signature(replacement) or any(
-        (before := previous.get(metric, {})).get("basis") != control.get("basis")
-        or before.get("measurement_profile") != control.get("measurement_profile")
+        previous.get(metric, {}).get("basis") != control.get("basis")
         for metric, control in _flow_controls(replacement).items()
     )
 
@@ -916,8 +908,7 @@ def _record_history_refresh(candidate: DailyCandidate, repos: list[dict], graphs
         candidate.replace(target, repo, "history_refresh", [result])
 
 
-def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: dict, heads: dict,
-                  profiles: dict, *, clock) -> None:
+def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: dict, heads: dict, *, clock) -> None:
     _, _, day, _, channel, repo, nodes, source_stamp, _, basis, replacing_unproven = job
     repoid = repo["id"]
     head = heads[repoid]
@@ -942,7 +933,7 @@ def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: d
                     fields["coverage"][metric] = {"status": "not_observed"}
                     limits[metric] = "pending_replay" if context["wants_text"] else "text_disabled"
         rows = _measurement_rows(repoid, "flow", fields, details, observed_at=clock(), channel=channel)
-    _admit_flow(candidate, repo, day, channel, rows, basis, profiles,
+    _admit_flow(candidate, repo, day, channel, rows, basis,
                 replacing_unproven=replacing_unproven, stamp=source_stamp)
 
 
@@ -966,9 +957,9 @@ def _source_deadline(start: float, timeout: int) -> float:
 
 
 def _work_context(options: dict, checkpoint: dict, budget: dict, native: NativeWork, stats: Counter,
-                  stock_profile: str, deadline: float, *, text: bool, lfs: bool) -> dict:
+                  stock_fingerprint: str, deadline: float, *, text: bool, lfs: bool) -> dict:
     native.deadline = deadline
-    return {**options, "stock_profile": stock_profile, "measure_text": text, "inspect_lfs": lfs,
+    return {**options, "stock_fingerprint": stock_fingerprint, "measure_text": text, "inspect_lfs": lfs,
             "wants_text": options["measure_text"], "wants_lfs": options["inspect_lfs"],
             "tree_cache": {}, "blob_cache": {}, "blob_sizes": {}, "blob_budget": budget, "text_work": {"used": 0},
             "native_factory": None if options["git_profile"] == "never" else native,
@@ -1002,7 +993,7 @@ def _pending_order(job: tuple, memos: dict, target: str) -> tuple:
 
 
 def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], heads: dict,
-                   jobs: list, memos: dict, options: dict, profiles: dict, stock_profile: str,
+                   jobs: list, memos: dict, options: dict, stock_fingerprint: str,
                    target: str, run_day: str, max_days: int, deadline: float, native: NativeWork, stats: Counter,
                    *, normal: bool, clock, note) -> tuple[int, int, int]:
     current, recovered = defaultdict(list), []
@@ -1020,7 +1011,7 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
 
     def context_for(repo: dict, bound: float, *, text: bool, lfs: bool) -> dict:
         repoid = repo["id"]
-        return _work_context(options, memos[repoid], budgets[repoid], native, stats, stock_profile,
+        return _work_context(options, memos[repoid], budgets[repoid], native, stats, stock_fingerprint,
                              bound, text=text, lfs=lfs)
 
     def available(job: tuple, bound: float) -> bool:
@@ -1045,7 +1036,7 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
                                          "flow", optional=COVERAGE["flow"][-2:]):
                     continue
                 if available(job, deadline):
-                    _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+                    _measure_flow(client, candidate, job, context, heads, clock=clock)
             if normal and (wants_text or wants_lfs):
                 prepared[repoid], entries, path_bytes = _prepared_scope(context, entry_capacity, path_capacity)
                 entry_capacity -= entries
@@ -1071,7 +1062,7 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
                                  clock=clock)
                     for job in current[repoid]:
                         if job[6] and wants_text and available(job, text_deadline):
-                            _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+                            _measure_flow(client, candidate, job, context, heads, clock=clock)
                 finally:
                     native.release(repo)
         finally:
@@ -1090,7 +1081,7 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
                     native.release(active_repo)
                 active_repo = repo
                 context = context_for(repo, deadline, text=wants_text, lfs=wants_lfs)
-            _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+            _measure_flow(client, candidate, job, context, heads, clock=clock)
     finally:
         if active_repo is not None:
             native.release(active_repo)
@@ -1118,10 +1109,10 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
         requested_units[repoid].add(unit)
         rows = candidate.family(day, repoid, "flow", channel=channel)
         controls = _flow_controls(rows)
-        if _linked_flow(controls, job[9], profiles, optional):
+        if _linked_flow(controls, job[9], optional):
             pending.pop(unit, None)
             continue
-        core_complete = _linked_flow(controls, job[9], profiles, COVERAGE["flow"][-2:])
+        core_complete = _linked_flow(controls, job[9], COVERAGE["flow"][-2:])
         family = "flow" if day == target and not core_complete else "replay"
         if family == "flow" or not normal and not core_complete:
             note(repo, "flow", next((row["reason"] for row in rows if row.get("reason") and row["metric"] in COVERAGE["flow"][:-2]), "pending_replay"))
@@ -1141,10 +1132,10 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
             rows = candidate.family(pending_day, repoid, "flow", channel=channel)
             controls = _flow_controls(rows)
             basis = membership.get(unit, {}).get("basis", "")
-            if _linked_flow(controls, basis, profiles, optional):
+            if _linked_flow(controls, basis, optional):
                 pending.pop(unit)
                 continue
-            required = not _linked_flow(controls, basis, profiles, COVERAGE["flow"][-2:])
+            required = not _linked_flow(controls, basis, COVERAGE["flow"][-2:])
             if normal and item.get("counted_on", "") < run_day and item["since"] < run_day and heads.get(repoid) is not None:
                 item["runs"] += 1
                 item["counted_on"] = run_day
@@ -1234,16 +1225,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     options = _measurement_options(args, classifier)
     owner_key = os.environ.get("OBSERVATORY_MEMBERSHIP_KEY", "")
     membership_key = owner_key or uuid.uuid4().hex + uuid.uuid4().hex
-    membership_key_id = _signature(owner_key, "membership-key-identity-v1") if owner_key else ""
-    stock_profile = "stock-v2-" + hashlib.sha256(json.dumps(
-        [classifier.fingerprint, materials.STOCK_TEXT_PROFILE, options["measure_text"], options["inspect_lfs"]],
-        separators=(",", ":"),
-    ).encode()).hexdigest()[:16]
-    profiles = history.flow_profiles(classifier.fingerprint, measure_text=options["measure_text"])
-    measurement_policy = hashlib.sha256(json.dumps(
-        [history.CENSUS_METHOD, sorted(profiles.items()), stock_profile, options["git_profile"]],
-        separators=(",", ":"), ensure_ascii=True,
-    ).encode()).hexdigest()
+    membership_key_id = _signature(owner_key, "observatory-membership-key") if owner_key else ""
+    stock_fingerprint = materials.stock_fingerprint(options)
     candidate = DailyCandidate(root)
     global_scope = {"id": "", "full_name": ""}
     catalog = {row["repository_id"]: row for row in metadata.read(catalog_path)} if normal else {}
@@ -1280,7 +1263,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
             metadata.write(catalog_path, catalog.values())
         if state_root is not None:
             for repoid, memo in memos.items():
-                checkpoint = {**memo, "measurement_policy": measurement_policy, "authorization_scope": scope_key}
+                checkpoint = {**memo, "authorization_scope": scope_key}
                 if membership_key_id:
                     checkpoint["membership_key_id"] = membership_key_id
                 for field in ("repository_id", "published_commit", "observation_tree", "publication_id"):
@@ -1314,7 +1297,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         note(global_scope, "discovery", reason)
         candidate.failure(target, global_scope, "discovery", observed_at=clock(), reason=reason)
         return finish(3)
-    scope_key = hashlib.sha256(f"github-owner-all-visible-v1:{actor_id}:{owner.casefold()}".encode()).hexdigest()
+    scope_key = hashlib.sha256(f"github-owner-all-visible:{actor_id}:{owner.casefold()}".encode()).hexdigest()
 
     if normal:
         prior_scan = candidate.find(target, "coverage.discovery")
@@ -1354,8 +1337,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         repoid = repo["id"]
         accepted = state.load_checkpoint(checkpoint_root or state_root, repoid) or {}
         usable = accepted.get("observation_tree") == base_observations and accepted.get("authorization_scope") == scope_key
-        if (usable and membership_key_id and accepted.get("membership_key_id") == membership_key_id
-                and accepted.get("census_method") == history.CENSUS_METHOD):
+        if usable and membership_key_id and accepted.get("membership_key_id") == membership_key_id:
             memos[repoid] = accepted
         elif usable:
             memos[repoid] = {field: accepted[field] for field in ("stock_snapshot", "stock_progress", "pending_flow")
@@ -1369,13 +1351,13 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         client.deadline = min(transport_deadline, heavy_deadline)
     try:
         heads, graphs = _graph_phase(client, candidate, repos, target, clock=clock, note=note, memos=memos,
-                                     prior=prior, scope_dates=scope_dates, profiles=profiles,
+                                     prior=prior, scope_dates=scope_dates, optional=optional_flow,
                                      normal=normal,
                                      native=None if options["git_profile"] == "never" else native)
         flow_jobs = _plan_flow(candidate, repos, graphs, memos, prior, scope_dates, target, membership_key,
-                               normal=normal, optional=optional_flow, profiles=profiles)
+                               normal=normal, optional=optional_flow)
         pending_count, oldest_pending_days, oldest_pending_runs = _material_work(
-            client, candidate, repos, heads, flow_jobs, memos, options, profiles, stock_profile, target,
+            client, candidate, repos, heads, flow_jobs, memos, options, stock_fingerprint, target,
             latest.isoformat(), max_days, heavy_deadline, native, native_stats, normal=normal, clock=clock, note=note)
         _record_history_refresh(candidate, repos, graphs, memos, prior, scope_dates, target,
                                 normal=normal, optional=optional_flow)

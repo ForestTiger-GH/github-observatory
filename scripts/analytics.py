@@ -32,7 +32,6 @@ class Scope:
     time_basis: str = ""
     reason: str = ""
     verified_at: str = ""
-    measurement_profile: str = ""
     coverage_measured: int | None = None
     coverage_expected: int | None = None
 
@@ -47,7 +46,6 @@ class Result:
     measured_scopes: int
     expected_scopes: int | None
     scopes: tuple[Scope, ...]
-    taxonomy_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -284,12 +282,11 @@ def _canonical_status(
     if history_after is not None and (not verified_at or _instant(verified_at) < history_after):
         return "history_outside_requested_reconciliation"
     if descriptor.family == "flow":
-        profile = evidence.get("measurement_profile", "")
+        basis = evidence.get("basis")
         proof = index.control(repository, "coverage.history_channel", channel)
-        if profile == daily.TRANSFERRED_PROFILE and history_after is None:
+        if not basis and evidence.get("observed_at"):
             return ""
-        if (not profile or profile == daily.TRANSFERRED_PROFILE or not proof.get("basis")
-                or evidence.get("basis") != proof["basis"]):
+        if not basis or basis != proof.get("basis"):
             return "flow_basis_not_verified"
     return ""
 
@@ -306,13 +303,19 @@ def _refresh_ranges(root, first: str, last: str) -> dict[str, list[Row]]:
     return ranges
 
 
-def _history_clock(index: _Partition, day: str, repository: str, channel: str, ranges: list[Row]) -> str:
+def _history_clock(
+    index: _Partition, day: str, repository: str, channel: str, ranges: list[Row],
+    flow_evidence: Row | None = None,
+) -> str:
     census = index.control(repository, "coverage.history")
     if census.get("status") != "complete":
         return ""
     proof = index.control(repository, "coverage.history_channel", channel)
+    basis = proof.get("basis")
+    if flow_evidence is not None and (not basis or flow_evidence.get("basis") != basis):
+        return ""
     direct = proof.get("observed_at") or census["observed_at"]
-    if not proof.get("basis"):
+    if not basis:
         return direct
     clocks = [direct, *(row["observed_at"] for row in ranges
                          if row["scope_start_utc"] <= day <= row["scope_end_utc"])]
@@ -424,8 +427,9 @@ def query(
     An omitted repository list requests the discovery cohort of each partition.
     Use an explicit repository list to query reconstructed history independently
     of discovery. Snapshot ranges require an explicit first or latest
-    per-repository policy. Flow needs an admitted census basis. A history watermark requests
-    verification at or after a known reconciliation instant.
+    per-repository policy. A history watermark requests verification at or after
+    a known reconciliation instant. Flow quantities without a membership basis
+    can be read without a watermark if they have recorded coverage.
 
     Material queries can filter by file_type, role and kind or by the read-time
     language, format_group and role_group labels. GitHub Linguist uses its own item labels.
@@ -512,20 +516,20 @@ def query(
             if not included(repository):
                 continue
             for scope_channel in channels:
-                verified = _history_clock(index, day, repository, scope_channel, refresh.get(repository, [])) if is_history else ""
-                proof = index.control(repository, descriptor.coverage, scope_channel)
+                common = index.control(repository, descriptor.coverage, scope_channel)
+                verified = _history_clock(
+                    index, day, repository, scope_channel, refresh.get(repository, []),
+                    flow_evidence=common if descriptor.family == "flow" else None,
+                ) if is_history else ""
                 scope = _evaluate(
                     index, day, repository, metric, descriptor, scope_channel,
                     dimensions, watermark, require_resolved, material_groups, verified,
                 )
-                profile = proof.get("measurement_profile", "")
-                if descriptor.family == "flow" and profile == daily.TRANSFERRED_PROFILE:
-                    verified = ""
                 coordinate = {"metric": metric, "repository_id": repository, "channel": scope_channel, **dimensions}
                 detail = index.coverage(coordinate, material=True) if dimensions.keys() == set(MATERIAL_AXES) else {}
-                coverage = detail or proof
+                coverage = detail or common
                 expected = coverage.get("expected")
-                scope = replace(scope, verified_at=verified, measurement_profile=profile,
+                scope = replace(scope, verified_at=verified,
                                 reason=scope.reason or coverage.get("reason", ""),
                                 coverage_measured=_number(coverage),
                                 coverage_expected=int(expected) if expected else None)
@@ -546,17 +550,8 @@ def query(
         scopes.append(selected)
 
     if not scopes and (descriptor.reduction == "unique" or descriptor.grain == "item"):
-        result = Result(None, None, "not_applicable", 0, 0, ())
-    elif len({scope.measurement_profile for scope in scopes
-              if scope.value is not None and scope.measurement_profile}) > 1:
-        measured = sum(scope.value is not None for scope in scopes)
-        expected = sum(scope.status != "not_applicable" for scope in scopes) if known_population else None
-        result = Result(None, None, "partial", measured, expected, tuple(scopes))
-    else:
-        result = _aggregation(scopes, known_population=known_population)
-    if taxonomy is not None and (selected_sectors or selected_cohorts):
-        result = replace(result, taxonomy_version=taxonomy.version)
-    return result
+        return Result(None, None, "not_applicable", 0, 0, ())
+    return _aggregation(scopes, known_population=known_population)
 
 
 def read_items(root, metric: str, day: str | dt.date, repository_id: str | int) -> SourceItems:

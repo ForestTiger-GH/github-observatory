@@ -22,7 +22,7 @@ from metrics import CHANNELS, FAMILIES, MATERIAL_AXES, METRICS, OPERATIONS, STAT
 DAILY_FIELDS = (
     "repository_id", "repository", "metric", *MATERIAL_AXES, "channel", "item",
     "value", "status", "observed_at", "window_start_utc", "window_end_utc", "time_basis",
-    "basis", "measurement_profile", "scope_start_utc", "scope_end_utc", "reason", "expected",
+    "basis", "scope_start_utc", "scope_end_utc", "reason", "expected",
 )
 _FIELDS = frozenset(DAILY_FIELDS)
 _NUMBER = re.compile(r"(?:0|[1-9][0-9]*)\Z")
@@ -38,11 +38,8 @@ _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _STATE_PATH = re.compile(r"repositories/([1-9][0-9]*)/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
-_PROFILE = re.compile(r"(?P<method>[a-z-]+)-v2-(?P<classifier>[0-9a-f]{16})\Z")
-TRANSFERRED_PROFILE = "transferred-v1"
-LINGUIST_PROFILE = "linguist-api-v1"
 _BODY_FIELDS = ("metric", *MATERIAL_AXES, "item", "value", "status", "reason", "expected")
-_BLOCK_FIELDS = ("family", "measurement_profile", "payload_sha256")
+_BLOCK_FIELDS = ("family", "payload_sha256")
 _STATE_FIELDS = (*_BLOCK_FIELDS, *_BODY_FIELDS)
 _REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
 _REPEAT = "="
@@ -51,14 +48,9 @@ _BODY_SPEC = {
     "languages": ("languages", "coverage.github_languages"),
 }
 _STOCK_REACHABILITY = frozenset({"reachable_commits", "coverage.stock_reachable"})
-_FLOW_METHODS = {
-    "coverage.flow_operations": "operations",
-    "coverage.flow_paths": "operations",
-    "coverage.flow_before": "bytes",
-    "coverage.flow_after": "bytes",
-    "coverage.flow_text_inserted": "text",
-    "coverage.flow_text_removed": "text",
-}
+_FLOW_CONTROLS = tuple(name for name, descriptor in METRICS.items()
+                       if descriptor.family == "flow" and descriptor.control)
+_FLOW_TEXT = frozenset({"coverage.flow_text_inserted", "coverage.flow_text_removed"})
 _LIMIT_REASONS = frozenset({
     "source_permission", "source_rate_limited", "source_invalid", "source_unavailable",
     "graph_incomplete", "tree_truncated", "blob_fetch_failed", "blob_size_limit",
@@ -162,50 +154,28 @@ def _validate_time(observation: dict[str, str], day: dt.date, temporal: str) -> 
             raise ValueError("Time-window bounds require an ordered rolling source window")
 
 
-def _profile_method(profile: str) -> str:
-    match = _PROFILE.fullmatch(profile)
-    return match["method"] if match else ""
-
-
 def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
     metric = observation["metric"]
-    basis, profile = (observation[field] for field in ("basis", "measurement_profile"))
+    basis = observation["basis"]
     start, end = (observation[field] for field in ("scope_start_utc", "scope_end_utc"))
     reason = observation["reason"]
-    common = not _is_material(observation)
-    flow_method = _FLOW_METHODS.get(metric) if common else None
     if basis and (not _DIGEST.fullmatch(basis) or not (
-        flow_method or metric in ("coverage.history_channel", "flow.empty")
+        metric in _FLOW_CONTROLS and not _is_material(observation)
+        or metric in ("coverage.history_channel", "flow.empty")
     )):
         raise ValueError("Membership basis is invalid for this observation")
     if metric == "coverage.history_channel" and (observation["status"] != "complete"
                                                    or not observation["observed_at"]):
         raise ValueError("A census channel control requires a complete dated observation")
-    if profile:
-        method = _profile_method(profile)
-        accepted = (
-            flow_method and (method == flow_method or flow_method == "text" and method == "text-disabled")
-            or metric in ("snapshot.stock_tree", "coverage.stock_tree") and method == "stock"
-            or metric == "snapshot.languages" and profile == LINGUIST_PROFILE
-            or metric == "flow.empty" and method in ("empty", "empty-text-disabled")
-            or profile == TRANSFERRED_PROFILE and (
-                flow_method or metric in ("flow.empty", "snapshot.stock_tree", "coverage.stock_tree")
-            )
-        )
-        if not accepted:
-            raise ValueError("Measurement profile is invalid for this observation")
-        if flow_method and profile != TRANSFERRED_PROFILE and not basis:
-            raise ValueError("Current flow profile requires its census channel basis")
-    if flow_method and basis and not profile:
-        raise ValueError("Flow basis requires a measurement profile")
     if metric == "coverage.history_refresh":
         if (not start or not end or _day(start) > _day(end) or _day(end) > day
                 or observation["status"] != "complete" or observation["time_basis"] != "source_observation"):
             raise ValueError("History refresh requires a verified closed UTC date range")
     elif start or end:
         raise ValueError("A closed-date scope is only applicable to history refresh")
-    if reason and (reason not in _LIMIT_REASONS or not METRICS[metric].control
-                   or observation["status"] == "complete"):
+    compact_text_limit = metric == "flow.empty" and reason == "text_disabled"
+    if reason and not compact_text_limit and (reason not in _LIMIT_REASONS or not METRICS[metric].control
+                                               or observation["status"] == "complete"):
         raise ValueError("Invalid coverage limitation reason")
 
 
@@ -268,8 +238,7 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
                      or status == "complete" and expected != value):
         raise ValueError("A known coverage denominator must bound its measured count")
     if metric.reduction == "form":
-        if (value or status != "complete" or not observation["observed_at"]
-                or not observation["measurement_profile"] or (metric.unit == "marker" and not observation["basis"])):
+        if value or status != "complete" or not observation["observed_at"]:
             raise ValueError("Incomplete compact observation form")
         return
     if metric.control and (not status or metric.unit == "status" and value):
@@ -524,6 +493,11 @@ def decode_day(content: bytes) -> list[dict[str, str]]:
     return list(_daily_cells(_csv_rows(stream, DAILY_FIELDS), encode=False))
 
 
+def encode_day(rows: Iterable[dict[str, str]]) -> bytes:
+    """Encode physical rows in canonical observation order."""
+    return _csv_bytes(DAILY_FIELDS, _daily_cells(sorted(rows, key=row_key), encode=True))
+
+
 def read_physical(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     path = day_path(root, day)
     _check_regular_path(path)
@@ -595,8 +569,7 @@ def _snapshot_address(item: str) -> tuple[dt.date, str]:
 
 
 def snapshot_digest(reference: Mapping[str, str], payload: bytes) -> str:
-    identity = "\0".join(("observatory-state-v2", reference["metric"], reference["repository_id"],
-                           reference["measurement_profile"], ""))
+    identity = "\0".join(("observatory-state", reference["metric"], reference["repository_id"], ""))
     return hashlib.sha256(identity.encode("ascii") + payload).hexdigest()
 
 
@@ -639,10 +612,9 @@ def _snapshot_rows(reference: Mapping[str, str], entries: list[dict[str, str]]) 
         clock = {} if METRICS[name].grain == "language" or _is_material(entry) else {
             field: reference[field] for field in ("repository", "observed_at", "time_basis")
         }
-        profile = reference["measurement_profile"] if name == "coverage.stock_tree" else ""
         result.append(row(name, reference["repository_id"], **{
             field: entry[field] for field in _BODY_FIELDS if field != "metric"
-        }, **clock, measurement_profile=profile))
+        }, **clock))
     return result
 
 
@@ -650,21 +622,21 @@ def _body_entries(payload: bytes) -> list[dict[str, str]]:
     return list(_csv_rows(io.StringIO(payload.decode("utf-8"), newline=""), _BODY_FIELDS))
 
 
-def state_bytes(blocks: Mapping[tuple[str, str], tuple[str, bytes]]) -> bytes:
-    """Serialize complete blocks in canonical family and digest order."""
+def state_bytes(blocks: Mapping[str, tuple[str, bytes]]) -> bytes:
+    """Serialize one complete block per family, in canonical family order."""
     rows = []
-    for (family, digest), (profile, payload) in sorted(blocks.items()):
+    for family, (digest, payload) in sorted(blocks.items()):
         entries = _body_entries(payload)
         if not entries:
             raise ValueError("Empty snapshot block")
-        entries[0].update(zip(_BLOCK_FIELDS, (family, profile, digest)))
+        entries[0].update(zip(_BLOCK_FIELDS, (family, digest)))
         rows.extend(entries)
     if not rows:
         raise ValueError("Empty dated state file")
     return _csv_bytes(_STATE_FIELDS, rows)
 
 
-def decode_state(relative_path: str | Path, content: bytes) -> dict[tuple[str, str], tuple[str, bytes]]:
+def decode_state(relative_path: str | Path, content: bytes) -> dict[str, tuple[str, bytes]]:
     """Validate every block using the repository identity and date from its path."""
     path = relative_path.as_posix() if isinstance(relative_path, Path) else relative_path
     match = _STATE_PATH.fullmatch(path)
@@ -675,36 +647,34 @@ def decode_state(relative_path: str | Path, content: bytes) -> dict[tuple[str, s
     blocks = {}
     entries = None
     for item in _csv_rows(stream, _STATE_FIELDS):
-        family, profile, digest = (item[field] for field in _BLOCK_FIELDS)
-        if family or profile or digest:
-            if family not in _BODY_SPEC or not profile or not _DIGEST.fullmatch(digest):
+        family, digest = (item[field] for field in _BLOCK_FIELDS)
+        if family or digest:
+            if family not in _BODY_SPEC or not _DIGEST.fullmatch(digest):
                 raise ValueError("Invalid dated state block header")
-            key = family, digest
-            if key in blocks:
-                raise ValueError("Duplicate dated state block")
+            if family in blocks:
+                raise ValueError("Duplicate dated state family")
             entries = []
-            blocks[key] = profile, entries
+            blocks[family] = digest, entries
         if entries is None:
             raise ValueError("Dated state continuation requires a block header")
         entries.append({field: item[field] for field in _BODY_FIELDS})
 
     admitted = {}
-    for (family, digest), (profile, entries) in blocks.items():
-        reference = row(f"snapshot.{family}", rid, measurement_profile=profile)
-        _validate_evidence(reference, date)
+    for family, (digest, entries) in blocks.items():
+        reference = row(f"snapshot.{family}", rid)
         body = _csv_bytes(_BODY_FIELDS, entries)
         if snapshot_digest(reference, body) != digest:
             raise ValueError("Snapshot block digest does not match its body and scope")
         validated = validate_day(_snapshot_rows(reference, entries), date)
         if _csv_bytes(_BODY_FIELDS, validated) != body:
             raise ValueError("Snapshot body is outside canonical encoding")
-        admitted[family, digest] = profile, body
+        admitted[family] = digest, body
     if state_bytes(admitted) != content:
         raise ValueError("Dated state file is outside canonical encoding")
     return admitted
 
 
-def _read_state(root: str | Path, relative: Path) -> dict[tuple[str, str], tuple[str, bytes]]:
+def _read_state(root: str | Path, relative: Path) -> dict[str, tuple[str, bytes]]:
     path = Path(root) / relative
     _check_regular_path(path)
     try:
@@ -724,28 +694,23 @@ def _referenced_body(root: str | Path, reference: Mapping[str, str], states: dic
     path, family, digest = _reference_key(reference)
     if path not in states:
         states[path] = _read_state(root, Path(path))
-    block = states[path].get((family, digest))
+    block = states[path].get(family)
     if block is None:
         raise ValueError("Referenced dated state block is missing")
-    profile, payload = block
-    if profile != reference["measurement_profile"]:
-        raise ValueError("Snapshot block profile does not match its daily reference")
+    stored_digest, payload = block
+    if stored_digest != digest:
+        raise ValueError("Snapshot block digest does not match its daily reference")
     return payload
 
 
 def _empty_rows(marker: Mapping[str, str]) -> list[dict[str, str]]:
-    profile = marker["measurement_profile"]
-    parsed = _PROFILE.fullmatch(profile)
-    text_disabled = bool(parsed and parsed["method"] == "empty-text-disabled")
+    text_disabled = marker["reason"] == "text_disabled"
     common = {field: marker[field] for field in ("repository", "channel", "observed_at", "time_basis")}
     rid = marker["repository_id"]
     controls = []
-    for metric, method in _FLOW_METHODS.items():
-        disabled = method == "text" and text_disabled
-        if disabled:
-            method = "text-disabled"
-        control_profile = f"{method}-v2-{parsed['classifier']}" if parsed else TRANSFERRED_PROFILE
-        controls.append(row(metric, rid, **common, basis=marker["basis"], measurement_profile=control_profile,
+    for metric in _FLOW_CONTROLS:
+        disabled = metric in _FLOW_TEXT and text_disabled
+        controls.append(row(metric, rid, **common, basis=marker["basis"],
                             value=None if disabled else 0, status="not_observed" if disabled else "complete",
                             reason="text_disabled" if disabled else ""))
     return [*controls, row("unique_changed_paths", rid, **common, status="complete", value=0)]
@@ -756,7 +721,7 @@ def _check_empty_census(marker: Mapping[str, str], index: Mapping[tuple[str, ...
     count = _get(index, "commits", rid, channel=channel)
     census = _get(index, "coverage.history_channel", rid, channel=channel)
     control = _get(index, "coverage.history", rid)
-    if (_amount(count) != 0 or not census or census["basis"] != marker["basis"]
+    if (_amount(count) != 0 or marker["basis"] and (not census or census["basis"] != marker["basis"])
             or not control or control["status"] != "complete"):
         raise ValueError("Empty flow marker requires matching zero census evidence")
 
@@ -766,12 +731,8 @@ def snapshot_candidate(scope: list[dict[str, str]], family: str) -> tuple[dict[s
     control = next((item for item in scope if item["metric"] == _BODY_SPEC[family][1]), None)
     if not control or not control["observed_at"] or control["status"] != "complete":
         return None
-    profile = control["measurement_profile"] if family == "stock_tree" else LINGUIST_PROFILE
-    if not profile:
-        return None
     reference = row(f"snapshot.{family}", control["repository_id"], repository=control["repository"],
-                    status="complete", observed_at=control["observed_at"], time_basis=control["time_basis"],
-                    measurement_profile=profile)
+                    status="complete", observed_at=control["observed_at"], time_basis=control["time_basis"])
     entries = [{field: item[field] for field in _BODY_FIELDS} for item in scope]
     try:
         expanded = _snapshot_rows(reference, entries)
@@ -783,21 +744,17 @@ def snapshot_candidate(scope: list[dict[str, str]], family: str) -> tuple[dict[s
 
 
 def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...], dict[str, str]]):
-    if {item["metric"] for item in scope} != {*_FLOW_METHODS, "unique_changed_paths"}:
+    if {item["metric"] for item in scope} != {*_FLOW_CONTROLS, "unique_changed_paths"}:
         return None
     controls = {item["metric"]: item for item in scope}
     root = controls["coverage.flow_operations"]
     rid, channel = root["repository_id"], root["channel"]
     count = _get(index, "commits", rid, channel=channel)
-    if _amount(count) != 0 or not root["basis"] or not root["observed_at"]:
+    if _amount(count) != 0 or not root["observed_at"]:
         return None
-    profile = root["measurement_profile"]
-    parsed = _PROFILE.fullmatch(profile)
-    if parsed:
-        mode = "empty-text-disabled" if controls["coverage.flow_text_inserted"]["status"] == "not_observed" else "empty"
-        profile = f"{mode}-v2-{parsed['classifier']}"
+    reason = controls["coverage.flow_text_inserted"]["reason"]
     marker = row("flow.empty", rid, repository=root["repository"], channel=channel, basis=root["basis"],
-                 measurement_profile=profile, observed_at=root["observed_at"], time_basis=root["time_basis"],
+                 reason=reason, observed_at=root["observed_at"], time_basis=root["time_basis"],
                  status="complete")
     return marker if sorted(_empty_rows(marker), key=row_key) == scope else None
 
@@ -812,8 +769,7 @@ def same_snapshot_evidence(current: list[dict[str, str]], prior: list[dict[str, 
 
 def _compact(
     root: str | Path, day: dt.date, rows: list[dict[str, str]],
-    previous: Mapping[tuple[str, str], str], anchors: Mapping[tuple[str, str], str | dt.date],
-    allow_new_snapshots: bool,
+    previous: Mapping[tuple[str, str], str], allow_new_snapshots: bool,
 ) -> tuple[list[dict[str, str]], list[tuple[dict[str, str], bytes]]]:
     candidates: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
     inline = []
@@ -849,8 +805,8 @@ def _compact(
                 reference, payload = snapshot
                 _, old_digest = _snapshot_address(old_reference["item"])
                 if snapshot_digest(reference, payload) == old_digest:
-                    if reference["measurement_profile"] != old_reference["measurement_profile"] or payload != old_payload:
-                        raise ValueError("An immutable snapshot block cannot be replaced")
+                    if payload != old_payload:
+                        raise ValueError("Snapshot block digest resolves to different content")
                     inline.append({**reference, "item": old_reference["item"]})
                     continue
 
@@ -859,27 +815,23 @@ def _compact(
             continue
         reference, payload = snapshot
         digest = snapshot_digest(reference, payload)
-        explicit_anchor = anchors.get(scope_key)
-        anchor = _day(explicit_anchor) if explicit_anchor is not None else day
-        if anchor > day:
-            raise ValueError("Snapshot reference cannot use a future anchor date")
         old_complete = any(item["metric"] == _BODY_SPEC[family][1] and item["status"] == "complete"
                            for item in old_scope)
         earlier = previous.get(scope_key)
-        if earlier and not old_reference and not old_complete and explicit_anchor is None:
+        if earlier and not old_reference and not old_complete:
             earlier_anchor, earlier_digest = _snapshot_address(earlier)
             if earlier_anchor >= day:
                 raise ValueError("Prior snapshot reference requires an earlier anchor date")
             if earlier_digest == digest:
                 reference["item"] = earlier
                 if _referenced_body(root, reference, states) != payload:
-                    raise ValueError("An immutable snapshot block cannot be replaced")
+                    raise ValueError("Snapshot block digest resolves to different content")
                 inline.append(reference)
                 continue
-        reference["item"] = f"{anchor.isoformat()}@{digest}"
+        reference["item"] = f"{day.isoformat()}@{digest}"
         inline.append(reference)
         bodies.append((reference, payload))
-    return sorted(inline, key=row_key), bodies
+    return inline, bodies
 
 
 def _expand(root: str | Path, rows: list[dict[str, str]], day: dt.date) -> list[dict[str, str]]:
@@ -958,7 +910,7 @@ def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, s
         if metric not in (
             "coverage.history", "coverage.history_channel", "coverage.history_refresh", "commits",
             "snapshot.stock_tree", "snapshot.languages", "flow.empty",
-        ) and (metric not in _FLOW_METHODS or _is_material(item)):
+        ) and (metric not in _FLOW_CONTROLS or _is_material(item)):
             continue
         _validate_row(item, date)
         if metric == "flow.empty":
@@ -989,16 +941,25 @@ def _write_bytes(path: Path, payload: bytes) -> None:
 def write_day(
     root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]], *,
     previous: Mapping[tuple[str, str], str] | None = None,
-    anchors: Mapping[tuple[str, str], str | dt.date] | None = None,
     allow_new_snapshots: bool = True,
 ) -> Path:
     """Write verified state blocks before publishing their physical daily addresses."""
     date = _day(day)
     validated = validate_day(rows, date)
-    physical, bodies = _compact(root, date, validated, previous or {}, anchors or {}, allow_new_snapshots)
+    physical, bodies = _compact(root, date, validated, previous or {}, allow_new_snapshots)
     path = day_path(root, day)
-    payload = _csv_bytes(DAILY_FIELDS, _daily_cells(physical, encode=True))
+    payload = encode_day(physical)
     staged = {}
+    references = {_reference_key(item) for item in physical if item["metric"].startswith("snapshot.")}
+    retired = {address for address in body_references(root, date) - references
+               if Path(address[0]).stem == date.isoformat()}
+    current_scopes = {(relative, family) for relative, family, _ in references}
+    if any((relative, family) not in current_scopes for relative, family, _ in retired):
+        raise ValueError("Removing an anchored snapshot requires an explicit correction")
+    if retired and any(
+        body_references(root, later) & retired for later in list_days(root) if later > date.isoformat()
+    ):
+        raise ValueError("Shared snapshot replacement requires an explicit correction")
     for reference, body in bodies:
         relative, family, digest = _reference_key(reference)
         if relative not in staged:
@@ -1007,15 +968,28 @@ def write_day(
             base = state_path.read_bytes() if state_path.exists() else None
             staged[relative] = base, decode_state(relative, base) if base is not None else {}
         _, blocks = staged[relative]
-        block = reference["measurement_profile"], body
-        if blocks.setdefault((family, digest), block) != block:
-            raise ValueError("An immutable snapshot block cannot be replaced")
-    for relative, (base, blocks) in staged.items():
-        state_payload = state_bytes(blocks)
-        if state_payload != base:
-            _write_bytes(Path(root) / relative, state_payload)
-    if not path.exists() or path.read_bytes() != payload:
-        _write_bytes(path, payload)
+        previous_block = blocks.get(family)
+        if previous_block is not None and previous_block != (digest, body):
+            if (relative, family, previous_block[0]) not in retired:
+                raise ValueError("Existing snapshot block requires an explicit correction")
+        blocks[family] = digest, body
+    written = {}
+    try:
+        for relative, (base, blocks) in staged.items():
+            state_payload = state_bytes(blocks)
+            if state_payload != base:
+                body = Path(root) / relative
+                _write_bytes(body, state_payload)
+                written[body] = base
+        if not path.exists() or path.read_bytes() != payload:
+            _write_bytes(path, payload)
+    except (OSError, ValueError):
+        for body, base in written.items():
+            if base is None:
+                body.unlink(missing_ok=True)
+            else:
+                _write_bytes(body, base)
+        raise
     return path
 
 

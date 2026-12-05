@@ -41,9 +41,19 @@ MAX_BLOB_BYTES = 100 * MIB
 MAX_REPO_BLOB_BYTES = GIB
 MAX_REPO_BLOBS = 100_000
 STREAM_BLOCK = MIB
-FLOW_OPERATIONS_PROFILE = "git-exact-rename-copy-v1"
-FLOW_TEXT_PROFILE = "git-myers-lf-v1"
-STOCK_TEXT_PROFILE = "utf8-lf-v1"
+_IMPLEMENTATION_FINGERPRINT = hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
+
+
+def _cache_fingerprint(context: dict, *settings: bool) -> str:
+    classifier = context.get("classifier") or load_rules()
+    inputs = (_IMPLEMENTATION_FINGERPRINT, classifier.fingerprint,
+              context.get("max_content_bytes", MAX_BLOB_BYTES), *settings)
+    return hashlib.sha256(repr(inputs).encode("ascii")).hexdigest()
+
+
+def stock_fingerprint(context: dict) -> str:
+    """Bind private stock reuse to its effective measurement inputs."""
+    return _cache_fingerprint(context, context.get("measure_text", True), context.get("inspect_lfs", False))
 
 
 def now() -> str:
@@ -568,26 +578,24 @@ def _sum_groups(destination: dict, source: dict) -> None:
         _sum_units(current, units)
 
 
-def _stock_prefix(context: dict, classifier: Any, tree: TreeResult, length: int) -> tuple[dict, str, int, dict, dict]:
+def _stock_prefix(context: dict, tree: TreeResult, length: int) -> tuple[dict, str, int, dict, dict]:
     progress = context.get("stock_progress")
     tree_oid = context.get("head_tree_oid")
     if not isinstance(progress, dict) or not tree.complete or not tree_oid or not OID.fullmatch(tree_oid):
         return {}, "", 0, {}, {}
-    policy = (classifier.fingerprint, STOCK_TEXT_PROFILE, context.get("inspect_lfs", False),
-              context.get("max_content_bytes", MAX_BLOB_BYTES))
-    profile = hashlib.sha256(repr(policy).encode("ascii")).hexdigest()
+    fingerprint = stock_fingerprint(context)
     position, groups, limits = 0, {}, {}
-    if (progress.get("tree_oid") == tree_oid and progress.get("profile") == profile
+    if (progress.get("tree_oid") == tree_oid and progress.get("fingerprint") == fingerprint
             and 0 <= progress.get("position", -1) < length):
         position = progress["position"]
         groups, limits = _restore_groups(progress["groups"])
-    return progress, profile, position, groups, limits
+    return progress, fingerprint, position, groups, limits
 
 
-def _save_stock_prefix(progress: dict, profile: str, tree_oid: str, position: int,
+def _save_stock_prefix(progress: dict, fingerprint: str, tree_oid: str, position: int,
                        groups: dict, limits: dict) -> None:
     progress.clear()
-    progress.update(tree_oid=tree_oid, profile=profile, position=position, groups=_encode_groups(groups, limits))
+    progress.update(tree_oid=tree_oid, fingerprint=fingerprint, position=position, groups=_encode_groups(groups, limits))
 
 
 def _classify(classifier: Any, entry: dict, repository_id: str, reading: BlobReading | None) -> dict:
@@ -612,8 +620,8 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
             entry["size"] = sizes[entry["sha"]]
         elif _size(entry) is not None:
             sizes[entry["sha"]] = entry["size"]
-    progress, profile, position, groups, limitations = (
-        _stock_prefix(context, classifier, tree, len(blobs)) if measure_text else ({}, "", 0, {}, {})
+    progress, fingerprint, position, groups, limitations = (
+        _stock_prefix(context, tree, len(blobs)) if measure_text else ({}, "", 0, {}, {})
     )
     candidates = [entry for entry in blobs[position:] if _git_kind(entry) == "file" and (
         measure_text or inspect_lfs and _size(entry) is not None and _size(entry) < LFS_MAX_BYTES)]
@@ -637,9 +645,9 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
         blob_limit = blob_limits.get(entry["sha"], "")
         if blob_limit == "blob_fetch_failed" and acquisition_limit:
             blob_limit = acquisition_limit
-        if profile and not prefix_saved and blob_limit in RETRYABLE_BLOB_LIMITS:
+        if fingerprint and not prefix_saved and blob_limit in RETRYABLE_BLOB_LIMITS:
             if index:
-                _save_stock_prefix(progress, profile, context["head_tree_oid"], index, groups, limitations)
+                _save_stock_prefix(progress, fingerprint, context["head_tree_oid"], index, groups, limitations)
             else:
                 progress.clear()
             prefix_saved = True
@@ -670,7 +678,7 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
                 add(STOCK_LFS, _lfs_size(content.prefix) or 0)
             else:
                 add(STOCK_LFS, None, blob_limit or "blob_fetch_failed")
-    if profile and not prefix_saved:
+    if fingerprint and not prefix_saved:
         progress.clear()
     if tree.complete or tree.entries:
         for metric, count in (
@@ -900,11 +908,11 @@ def _edit_plan(before: BlobReading | None, after: BlobReading | None, context: d
 
 @dataclass
 class FlowProgress:
-    """Reusable completed operation ranges from one admitted membership and profile."""
+    """Reusable completed operation ranges bound to membership and measurement inputs."""
 
     checkpoint: dict
     basis: str
-    profile: str
+    fingerprint: str
     total: int
     done: set[int]
     groups: dict
@@ -918,15 +926,12 @@ class FlowProgress:
         if not re.fullmatch(r"[a-f0-9]{64}", basis) or not total:
             checkpoint.clear()
             return None
-        classifier = context.get("classifier") or load_rules()
-        policy = (classifier.fingerprint, FLOW_OPERATIONS_PROFILE, FLOW_TEXT_PROFILE,
-                  context.get("max_content_bytes", MAX_BLOB_BYTES))
-        profile = hashlib.sha256(repr(policy).encode("ascii")).hexdigest()
-        if (checkpoint.get("basis"), checkpoint.get("profile"), checkpoint.get("total")) != (basis, profile, total):
+        fingerprint = _cache_fingerprint(context)
+        if (checkpoint.get("basis"), checkpoint.get("fingerprint"), checkpoint.get("total")) != (basis, fingerprint, total):
             checkpoint.clear()
         done = {index for start, stop in checkpoint.get("ranges", ()) for index in range(start, stop)}
         groups, _ = _restore_groups(checkpoint.get("groups", ()))
-        return cls(checkpoint, basis, profile, total, done, groups)
+        return cls(checkpoint, basis, fingerprint, total, done, groups)
 
     def save(self) -> None:
         self.checkpoint.clear()
@@ -938,7 +943,7 @@ class FlowProgress:
                 ranges[-1][1] += 1
             else:
                 ranges.append([index, index + 1])
-        self.checkpoint.update(basis=self.basis, profile=self.profile, total=self.total,
+        self.checkpoint.update(basis=self.basis, fingerprint=self.fingerprint, total=self.total,
                                ranges=ranges, groups=_encode_groups(self.groups, {}))
 
 

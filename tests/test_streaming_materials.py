@@ -51,7 +51,14 @@ class StreamingMaterialsTests(GitFixture):
         self.assertEqual(fields["text_lines_present"], 2)
         self.assertEqual(fields["expected"]["coverage.stock_text"], 3)
         self.assertEqual((progress["tree_oid"], progress["position"]), (tree_oid, 2))
+        self.assertEqual(progress["fingerprint"], materials.stock_fingerprint(context))
         self.assertNotIn("src/", repr(progress))
+
+        different_settings = {**context, "stock_progress": deepcopy(progress), "inspect_lfs": True}
+        fields, _ = materials.collect_stock(client, REPO, head, different_settings)
+        self.assertEqual(fields["text_lines_present"], 2)
+        self.assertNotEqual(different_settings["stock_progress"]["fingerprint"], progress["fingerprint"])
+
         stats = {}
         fields, rows = materials.collect_stock(client, REPO, head, {**context, "native_stats": stats})
         self.assertEqual((fields["files_present"], fields["text_lines_present"]), (3, 3))
@@ -101,10 +108,14 @@ class StreamingMaterialsTests(GitFixture):
         self.assertNotIn(root, repr(progress))
         checkpoint = deepcopy(progress)
 
-        # A distinct membership cannot consume previously measured positions.
+        # A distinct membership or measurement setting cannot consume measured positions.
         unrelated, _ = self.flow(root, **{**context, "flow_basis": "b" * 64, "flow_progress": checkpoint})
         self.assertEqual(unrelated["lines_added"], 2)
         self.assertEqual(checkpoint["basis"], "b" * 64)
+        checkpoint = deepcopy(progress)
+        changed, _ = self.flow(root, **{**context, "max_content_bytes": 9, "flow_progress": checkpoint})
+        self.assertEqual(changed["lines_added"], 2)
+        self.assertNotEqual(checkpoint["fingerprint"], progress["fingerprint"])
 
         stats = {}
         fields, rows = self.flow(root, **context, native_stats=stats)

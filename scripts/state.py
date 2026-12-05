@@ -20,14 +20,13 @@ from daily import _LIMIT_REASONS, _material_vocabulary
 from metrics import MATERIAL_AXES, METRICS
 
 CHECKPOINT_FIELDS = frozenset((
-    "repository_id", "measurement_policy", "authorization_scope", "membership_key_id", "census_membership",
-    "accepted_head", "accepted_tree", "reachable_commits", "census_method", "census_start", "census_end",
+    "repository_id", "authorization_scope", "membership_key_id", "census_membership",
+    "accepted_head", "accepted_tree", "reachable_commits", "census_start", "census_end",
     "next_eligible_date", "pending_flow", "stock_snapshot", "stock_progress", "flow_progress",
     "published_commit", "observation_tree", "publication_id",
 ))
 JOURNAL_FIELDS = frozenset(("run_id", "mode", "started_at", "finished_at", "status", "publication_id", "published_commit", "data_date_utc", "limitation_code"))
 OBJECT_CONTEXT = "object-generation.json"
-OBJECT_VERSION = 2
 MAX_OBJECT_BYTES = 64 * 1024 * 1024
 REPO_ID = re.compile(r"[1-9][0-9]{0,20}")
 OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -92,9 +91,9 @@ def _material_groups(groups: object, family: str) -> None:
 
 
 def _stock_progress(value: object) -> None:
-    if (not isinstance(value, dict) or set(value) != {"tree_oid", "profile", "position", "groups"}
+    if (not isinstance(value, dict) or set(value) != {"tree_oid", "fingerprint", "position", "groups"}
             or not isinstance(value["tree_oid"], str) or not OID.fullmatch(value["tree_oid"])
-            or not _digest(value["profile"]) or not _count(value["position"]) or value["position"] > 1_000_000):
+            or not _digest(value["fingerprint"]) or not _count(value["position"]) or value["position"] > 1_000_000):
         raise ValueError("Invalid stock progress")
     _material_groups(value["groups"], "stock")
 
@@ -105,8 +104,8 @@ def _flow_progress(value: object) -> None:
     for scope, entry in value.items():
         match = DAY_CHANNEL.fullmatch(scope) if isinstance(scope, str) else None
         if (match is None or not isinstance(entry, dict)
-                or set(entry) != {"basis", "profile", "total", "ranges", "groups"}
-                or not _digest(entry["basis"]) or not _digest(entry["profile"])
+                or set(entry) != {"basis", "fingerprint", "total", "ranges", "groups"}
+                or not _digest(entry["basis"]) or not _digest(entry["fingerprint"])
                 or not _count(entry["total"]) or not 1 <= entry["total"] <= 100_000
                 or not isinstance(entry["ranges"], list) or not 1 <= len(entry["ranges"]) <= entry["total"]):
             raise ValueError("Invalid flow progress scope")
@@ -132,17 +131,17 @@ def _checkpoint(value: Mapping[str, Any], repoid: str, *, accepted: bool) -> dic
             raise ValueError("Invalid checkpoint commit or tree")
     if any(accepted != bool(value.get(field)) for field in ("published_commit", "observation_tree")):
         raise ValueError("Invalid checkpoint publication proof")
-    for field in ("measurement_policy", "authorization_scope", "membership_key_id"):
+    for field in ("authorization_scope", "membership_key_id"):
         if field in value and not _digest(value[field]):
-            raise ValueError("Invalid checkpoint policy or scope")
+            raise ValueError("Invalid checkpoint authorization or membership key")
     if "reachable_commits" in value and not _count(value["reachable_commits"]):
         raise ValueError("Invalid reachable commit count")
-    if "census_method" in value and value["census_method"] != "reachable-committer-utc-v2":
-        raise ValueError("Invalid checkpoint census method")
+    if value.get("accepted_head") and (not value.get("accepted_tree") or not value.get("reachable_commits")):
+        raise ValueError("Incomplete checkpoint history pin")
     first, last = value.get("census_start"), value.get("census_end")
     if (first is not None or last is not None) and _day(first) > _day(last):
         raise ValueError("Invalid checkpoint census bounds")
-    if value.get("next_eligible_date"):
+    if value.get("next_eligible_date", "") != "":
         _day(value["next_eligible_date"])
     membership = value.get("census_membership", {})
     if not isinstance(membership, dict):
@@ -170,16 +169,15 @@ def _checkpoint(value: Mapping[str, Any], repoid: str, *, accepted: bool) -> dic
             _day(entry["last_attempted"])
         if entry["counted_on"] != "":
             _day(entry["counted_on"])
-    snapshot = value.get("stock_snapshot")
-    if snapshot is not None:
-        if (not isinstance(snapshot, dict) or set(snapshot) != {"day", "tree_oid", "measurement_profile"}
+    if "stock_snapshot" in value:
+        snapshot = value["stock_snapshot"]
+        if (not isinstance(snapshot, dict) or set(snapshot) != {"day", "tree_oid", "fingerprint"}
                 or not isinstance(snapshot["tree_oid"], str)
                 or (snapshot["tree_oid"] and not OID.fullmatch(snapshot["tree_oid"]))
-                or not isinstance(snapshot["measurement_profile"], str)
-                or not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,127}", snapshot["measurement_profile"])):
+                or not _digest(snapshot["fingerprint"])):
             raise ValueError("Invalid stock snapshot binding")
         _day(snapshot["day"])
-    if value.get("stock_progress") is not None:
+    if "stock_progress" in value:
         _stock_progress(value["stock_progress"])
     if "flow_progress" in value:
         _flow_progress(value["flow_progress"])
@@ -226,8 +224,11 @@ def load_checkpoint(root: str | pathlib.Path | None, repoid: str | int) -> dict[
     if root is None:
         return None
     repoid = _repository_id(repoid)
-    value = _load(pathlib.Path(root) / "checkpoints" / (repoid + ".json"))
-    return _checkpoint(value, repoid, accepted=True) if value is not None else None
+    try:
+        value = _load(pathlib.Path(root) / "checkpoints" / (repoid + ".json"))
+        return _checkpoint(value, repoid, accepted=True) if value is not None else None
+    except (OSError, ValueError, RecursionError):
+        return None
 
 
 def stage_checkpoint(root: str | pathlib.Path | None, repoid: str | int, data: Mapping[str, Any], publication_id: str) -> None:
@@ -328,20 +329,8 @@ def restore_object(root: pathlib.Path, url: str, token: str) -> str:
                 raise ValueError("Unexpected checkpoint object response")
             etag = response.headers.get("ETag", "")
             data = response.read(MAX_OBJECT_BYTES + 1)
-        if not ETAG.fullmatch(etag) or len(data) > MAX_OBJECT_BYTES:
-            raise ValueError("Invalid checkpoint object generation or size")
-        document = json.loads(data, object_pairs_hook=_unique)
-        if (not isinstance(document, dict) or set(document) != {"version", "checkpoints"}
-                or type(document["version"]) is not int or not isinstance(document["checkpoints"], dict)):
-            raise ValueError("Invalid checkpoint object contract")
-        if 0 < document["version"] < OBJECT_VERSION:
-            _atomic_json(root / OBJECT_CONTEXT, {"etag": etag, "object_id": object_id})
-            return "cold_obsolete"
-        if document["version"] != OBJECT_VERSION:
-            raise ValueError("Invalid checkpoint object version")
-        accepted = document["checkpoints"]
-        for repoid, value in accepted.items():
-            _checkpoint(value, _repository_id(repoid), accepted=True)
+        if not ETAG.fullmatch(etag):
+            raise ValueError("Invalid checkpoint object generation")
     except urllib.error.HTTPError as error:
         try:
             if error.code == 404:
@@ -350,12 +339,28 @@ def restore_object(root: pathlib.Path, url: str, token: str) -> str:
             return "cold_unavailable"
         finally:
             error.close()
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError):
         return "cold_unavailable"
+
+    try:
+        if len(data) > MAX_OBJECT_BYTES:
+            raise ValueError("Checkpoint object size limit")
+        document = json.loads(data, object_pairs_hook=_unique)
+        if (not isinstance(document, dict) or set(document) != {"checkpoints"}
+                or not isinstance(document["checkpoints"], dict)):
+            raise ValueError("Invalid checkpoint object contract")
+        accepted = document["checkpoints"]
+        for repoid, value in accepted.items():
+            _checkpoint(value, _repository_id(repoid), accepted=True)
+    except (ValueError, RecursionError):
+        accepted = {}
+        result = "cold_invalid"
+    else:
+        result = "restored" if accepted else "cold_empty"
     for repoid, value in accepted.items():
         _atomic_json(root / "checkpoints" / (repoid + ".json"), value)
     _atomic_json(root / OBJECT_CONTEXT, {"etag": etag, "object_id": object_id})
-    return "restored" if accepted else "cold_empty"
+    return result
 
 
 def save_object(root: pathlib.Path, url: str, token: str) -> str:
@@ -369,10 +374,11 @@ def save_object(root: pathlib.Path, url: str, token: str) -> str:
     if (set(context) != {"etag", "object_id"} or context["object_id"] != hashlib.sha256(url.encode("utf-8")).hexdigest()
             or not isinstance(etag, str) or (etag and not ETAG.fullmatch(etag))):
         raise ValueError("Invalid checkpoint object generation")
-    accepted = {path.stem: load_checkpoint(root, path.stem) for path in sorted((root / "checkpoints").glob("*.json"))}
+    accepted = {path.stem: value for path in sorted((root / "checkpoints").glob("*.json"))
+                if (value := load_checkpoint(root, path.stem)) is not None}
     if not accepted:
         return "unchanged"
-    document = {"version": OBJECT_VERSION, "checkpoints": accepted}
+    document = {"checkpoints": accepted}
     data = (json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
     if len(data) > MAX_OBJECT_BYTES:
         return "size_limit"

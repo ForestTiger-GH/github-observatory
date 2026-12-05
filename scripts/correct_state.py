@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 import daily
-from publish import PublicationError, _git, capture_base, verify_state_transition
+from publish import PublicationError, _git, _git_blobs, capture_base, verify_state_transition
 
 
 def _read_plan(path: Path) -> dict:
@@ -48,15 +48,13 @@ def _row_list(value: object) -> list:
 def _proposals(root: Path, plan: dict) -> dict:
     key = plan["repository_id"], plan["family"]
     proposals = {}
-    first_anchor = {}
     for day, change in sorted(plan["days"].items()):
         if not isinstance(change, dict) or set(change) != {"expected", "rows"}:
             raise ValueError(f"{day}: invalid correction fields")
         before = daily.read_day(root, day)
         if not before:
             raise ValueError(f"{day}: correction requires an existing daily partition")
-        evidence = daily.snapshot_evidence(daily.read_physical(root, day))
-        physical = evidence.pop(key, [])
+        physical = daily.snapshot_evidence(daily.read_physical(root, day)).get(key, [])
         compact = len(physical) == 1 and physical[0]["metric"] == f"snapshot.{key[1]}"
         prior_address = physical[0]["item"] if compact else ""
         actual = prior_address if compact else physical
@@ -74,12 +72,80 @@ def _proposals(root: Path, plan: dict) -> dict:
             continue
         old_keys = {daily.row_key(row) for row in prior}
         rows = daily.validate_day([row for row in before if daily.row_key(row) not in old_keys] + corrected, day)
-        anchors = {}
-        if not daily.same_snapshot_evidence(corrected, prior) and (snapshot := daily.snapshot_candidate(corrected, key[1])):
-            digest = daily.snapshot_digest(*snapshot)
-            anchors[key] = first_anchor.setdefault(digest, day)
-        proposals[day] = rows, evidence, anchors
+        if not rows:
+            raise ValueError(f"{day}: correction would remove all daily evidence")
+        snapshot = (daily.snapshot_candidate(corrected, key[1])
+                    if compact or not daily.same_snapshot_evidence(corrected, prior) else None)
+        proposals[day] = rows, corrected, snapshot, prior_address
     return proposals
+
+
+def _changes(root: Path, key: tuple[str, str], proposals: dict) -> dict[Path, bytes | None]:
+    repoid, family = key
+    metric = f"snapshot.{family}"
+    retired = {}
+    for day, (_, _, snapshot, old_address) in proposals.items():
+        digest = daily.snapshot_digest(*snapshot) if snapshot else ""
+        if old_address.startswith(f"{day}@") and old_address != f"{day}@{digest}":
+            retired[old_address] = day
+
+    states = {}
+    for anchor in retired.values():
+        relative = daily.body_path("", repoid, anchor)
+        states[relative.as_posix()] = daily._read_state(root, relative)
+    bodies = {path: {name: block for name, block in blocks.items() if name != family}
+              for path, blocks in states.items()}
+    changes = {}
+    expected = {}
+    first_anchor = {}
+    days = daily.list_days(root) if retired else sorted(proposals)
+    for day in days:
+        physical = daily.read_physical(root, day)
+        if day in proposals:
+            rows, scope, snapshot, old_address = proposals[day]
+        else:
+            reference = next((item for item in physical
+                              if item["repository_id"] == repoid and item["metric"] == metric
+                              and item["item"] in retired), None)
+            if reference is None:
+                continue
+            rows = daily.read_day(root, day)
+            old_address = reference["item"]
+            snapshot = reference, daily._referenced_body(root, reference, states)
+        if snapshot:
+            reference, body = snapshot
+            digest = daily.snapshot_digest(reference, body)
+            if old_address and old_address not in retired and old_address.endswith(f"@{digest}"):
+                address = old_address
+            else:
+                anchor = first_anchor.setdefault(digest, day)
+                relative = daily.body_path("", repoid, anchor)
+                path = relative.as_posix()
+                if path not in bodies:
+                    bodies[path] = daily._read_state(root, relative) if (root / relative).exists() else {}
+                if bodies[path].setdefault(family, (digest, body)) != (digest, body):
+                    raise ValueError(f"{day}: correction conflicts with an existing snapshot")
+                address = f"{anchor}@{digest}"
+            scope = [{**reference, "item": address}]
+        scoped = daily.snapshot_evidence(physical).get(key, [])
+        scoped_keys = {daily.row_key(row) for row in scoped}
+        output = [row for row in physical if daily.row_key(row) not in scoped_keys] + scope
+        expected[day] = rows
+        path = daily.day_path(root, day)
+        changes[path] = daily.encode_day(output)
+    for relative, blocks in bodies.items():
+        changes[root / relative] = daily.state_bytes(blocks) if blocks else None
+    changes = {path: payload for path, payload in changes.items()
+               if payload != (path.read_bytes() if path.exists() else None)}
+    for path, payload in changes.items():
+        if payload is None:
+            path.unlink()
+        else:
+            daily._write_bytes(path, payload)
+    for day, rows in expected.items():
+        if daily.read_day(root, day) != rows:
+            raise ValueError(f"{day}: correction differs from validated evidence")
+    return changes
 
 
 def _require_base(repository: Path, base: str) -> None:
@@ -105,26 +171,18 @@ def correct(repository: Path, plan_path: Path, *, apply: bool = False) -> str:
             if not proposals:
                 print("correction unchanged")
                 return base
-            paths = set()
-            for day, (rows, evidence, anchors) in proposals.items():
-                partition = daily.write_day(root, day, rows, anchors=anchors, allow_new_snapshots=bool(anchors))
-                paths.add(partition.relative_to(candidate).as_posix())
-                for anchor in anchors.values():
-                    paths.add(daily.body_path(root, key[0], anchor).relative_to(candidate).as_posix())
-                actual = daily.snapshot_evidence(daily.read_physical(root, day))
-                actual.pop(key, None)
-                if daily.read_day(root, day) != rows or actual != evidence:
-                    raise ValueError(f"{day}: correction changed evidence outside its declared scope")
-            _git(["add", "--", *sorted(paths)], candidate)
+            changes = {path.relative_to(candidate).as_posix(): payload
+                       for path, payload in _changes(root, key, proposals).items()}
+            _git(["add", "--", *sorted(changes)], candidate)
             staged = {path.decode() for path in _git(
-                ["diff", "--cached", "--name-only", "-z", base], candidate,
+                ["diff", "--cached", "--no-renames", "--name-only", "-z", base], candidate,
             ).split(b"\0") if path}
-            daily_paths = {daily.day_path(root, day).relative_to(candidate).as_posix() for day in proposals}
-            if not daily_paths <= staged <= paths or any(
-                _git(["show", f":{path}"], candidate) != (candidate / path).read_bytes() for path in staged
+            blobs = _git_blobs(_git, candidate, staged, None)
+            if staged != changes.keys() or blobs.keys() != {path for path, payload in changes.items() if payload is not None} or any(
+                _git(["cat-file", "blob", blob], candidate) != changes[path] for path, blob in blobs.items()
             ):
                 raise ValueError("Staged correction differs from the validated candidate")
-            verify_state_transition(candidate, base, staged)
+            verify_state_transition(candidate, base, staged, allow_removal=True)
             print(f"correction repository={key[0]} family={key[1]} days={','.join(proposals)}")
             for path in sorted(staged):
                 print(path)
@@ -136,7 +194,7 @@ def correct(repository: Path, plan_path: Path, *, apply: bool = False) -> str:
             head = capture_base(candidate)
             if _git(["rev-parse", f"{head}^"], candidate).decode().strip() != base:
                 raise ValueError("Correction commit does not directly extend its declared base")
-            verify_state_transition(candidate, base, staged, candidate=head)
+            verify_state_transition(candidate, base, staged, candidate=head, allow_removal=True)
             _require_base(repository, base)
             _git(["merge", "--ff-only", head], repository)
             return head

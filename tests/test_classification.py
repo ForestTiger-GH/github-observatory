@@ -181,24 +181,25 @@ class PortfolioClassificationTests(unittest.TestCase):
             self.assertEqual(groups.sector(identifier), "others")
             self.assertFalse(groups.assigned(identifier))
 
-    def test_taxonomy_version_tracks_sector_order_and_membership(self):
+    def test_repository_groups_follow_sector_order_and_membership(self):
         config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
         before = load_repository_groups()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "groups.json"
             path.write_text(json.dumps(config, separators=(",", ":")))
-            self.assertEqual(load_repository_groups(path).version, before.version)
+            self.assertEqual(load_repository_groups(path), before)
 
             sectors = config["sectors"]
             config["sectors"] = {"data": sectors["data"], **sectors}
             path.write_text(json.dumps(config))
             reordered = load_repository_groups(path)
-            self.assertNotEqual(reordered.version, before.version)
+            self.assertEqual(next(iter(reordered.sector_labels)), "data")
+            self.assertEqual(reordered.sectors, before.sectors)
 
             sectors["others"]["members"]["1463067557"] = "Tablinum"
             path.write_text(json.dumps(config))
             updated = load_repository_groups(path)
-            self.assertNotEqual(updated.version, reordered.version)
+            self.assertFalse(reordered.assigned("1463067557"))
             self.assertTrue(updated.assigned("1463067557"))
 
     def test_distinct_grouping_and_material_scope(self):

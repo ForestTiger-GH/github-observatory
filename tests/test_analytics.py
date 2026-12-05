@@ -1,3 +1,4 @@
+import json
 import pathlib
 import sys
 import tempfile
@@ -7,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
-from portfolio import load_repository_groups
+import portfolio
 
 DAY = "2026-01-03"
 NEXT = "2026-01-04"
@@ -19,7 +20,6 @@ PYTHON = dict(file_type="py", role="implementation", kind="text")
 
 class AnalyticsTests(unittest.TestCase):
     basis = "a" * 64
-    operations_profile = "operations-v2-" + "b" * 16
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -52,8 +52,7 @@ class AnalyticsTests(unittest.TestCase):
         return self.row("coverage.history_channel", channel="non_merge", clock=clock, basis=self.basis)
 
     def flow_control(self, metric, *, clock=WHEN, value):
-        return self.row(metric, clock=clock, value=value, channel="non_merge", basis=self.basis,
-                        measurement_profile=self.operations_profile)
+        return self.row(metric, clock=clock, value=value, channel="non_merge", basis=self.basis)
 
     def write(self, day, *rows):
         daily.write_day(self.root, day, rows)
@@ -208,8 +207,8 @@ class AnalyticsTests(unittest.TestCase):
 
     def test_flow_ignores_observations_without_matching_census(self):
         rows = [
-            *self.scope("1"), *self.census(count=2),
-            self.row("coverage.flow_operations", clock=LATER, channel="non_merge", value=2),
+            *self.scope("1"), *self.census(count=2), self.flow_proof(),
+            self.row("coverage.flow_operations", clock=LATER, channel="non_merge", value=2, basis="b" * 64),
             daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON),
         ]
         with patch.object(daily, "read_day", return_value=rows):
@@ -240,20 +239,24 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(missing.status, "not_observed")
 
     def test_preserved_archival_flow_is_readable_without_claiming_reconciliation(self):
-        self.write(DAY, *self.scope("1"), *self.census(count=2),
-                   self.row("coverage.flow_operations", channel="non_merge", value=2,
-                            measurement_profile=daily.TRANSFERRED_PROFILE),
+        self.write(DAY, *self.scope("1"), *self.census(count=2), self.flow_proof(),
+                   self.row("coverage.flow_operations", channel="non_merge", value=2),
                    daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON))
         result = analytics.query(self.root, "files_added", DAY, channel="non_merge")
         self.assertEqual(result.exact, 2)
         self.assertEqual(result.scopes[0].verified_at, "")
         reconciled = analytics.query(self.root, "files_added", DAY, channel="non_merge", history_after=WHEN)
         self.assertIsNone(reconciled.exact)
-        self.write(NEXT, *self.census(count=0, clock=LATER), self.flow_proof(clock=LATER),
-                   self.flow_control("coverage.flow_operations", clock=LATER, value=0))
+        self.write(NEXT, *self.census(count=1, clock=LATER), self.flow_proof(clock=LATER),
+                   self.flow_control("coverage.flow_operations", clock=LATER, value=3),
+                   daily.row("files_added", "1", value=3, channel="non_merge", **PYTHON))
         mixed = analytics.query(self.root, "files_added", DAY, NEXT, repository_ids=[1], channel="non_merge")
-        self.assertEqual((mixed.exact, mixed.subtotal), (None, None))
-        self.assertEqual([scope.value for scope in mixed.scopes], [2, 0])
+        self.assertEqual((mixed.exact, mixed.subtotal, mixed.status), (5, None, "complete"))
+        self.assertEqual([scope.verified_at for scope in mixed.scopes], ["", LATER])
+        reconciled = analytics.query(
+            self.root, "files_added", DAY, NEXT, repository_ids=[1], channel="non_merge", history_after=WHEN,
+        )
+        self.assertEqual((reconciled.exact, reconciled.subtotal, reconciled.status), (None, 3, "partial"))
 
     def test_rolling_lists_retain_rank_and_never_fill_missing_items(self):
         self.write(
@@ -281,7 +284,6 @@ class AnalyticsTests(unittest.TestCase):
         )
         result = analytics.query(self.root, "views", DAY, cohorts=("armada", "methodology"))
         self.assertEqual((result.exact, result.expected_scopes), (3, 3))
-        self.assertEqual(result.taxonomy_version, load_repository_groups().version)
 
     def test_others_includes_both_explicit_and_unassigned_members(self):
         repo_ids = ("1371796532", "1463067557", "1381835317")
@@ -291,11 +293,21 @@ class AnalyticsTests(unittest.TestCase):
             *(self.row("views", rid, value=1) for rid in repo_ids),
             *(self.row("unique_views", rid, value=1) for rid in repo_ids),
         )
-        taxonomy = load_repository_groups()
+        taxonomy = portfolio.load_repository_groups()
         result = analytics.query(self.root, "views", DAY, sectors=("others",), taxonomy=taxonomy)
         self.assertEqual((result.exact, result.expected_scopes), (2, 2))
-        self.assertEqual(result.taxonomy_version, taxonomy.version)
-        self.assertIsNone(analytics.query(self.root, "views", DAY).taxonomy_version)
+
+        config = json.loads((portfolio.RULES_ROOT / "repository_groups.json").read_text())
+        config["sectors"]["platforms"]["members"]["1463067557"] = "Tablinum"
+        original = daily.read_day(self.root, DAY)
+        with tempfile.TemporaryDirectory() as rules_dir:
+            rules = pathlib.Path(rules_dir)
+            (rules / "repository_groups.json").write_text(json.dumps(config), encoding="utf-8")
+            with patch.object(portfolio, "RULES_ROOT", rules):
+                others = analytics.query(self.root, "views", DAY, sectors=("others",))
+                platforms = analytics.query(self.root, "views", DAY, sectors=("platforms",))
+        self.assertEqual((others.exact, platforms.exact), (1, 1))
+        self.assertEqual(daily.read_day(self.root, DAY), original)
 
 
 if __name__ == "__main__":

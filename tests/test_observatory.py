@@ -451,7 +451,7 @@ class HistoricalCorrectionContracts(unittest.TestCase):
                 ], previous=seen)
                 seen["1", "languages"] = find(daily.read_physical(root, day), "snapshot.languages")["item"]
             original = seen["1", "languages"]
-            untouched_bytes = daily.day_path(root, untouched).read_bytes()
+            untouched_rows = daily.read_day(root, untouched)
             git("add", "observations")
             git("commit", "--quiet", "-m", "Dated archive fixture")
             base = git("rev-parse", "HEAD")
@@ -477,7 +477,9 @@ class HistoricalCorrectionContracts(unittest.TestCase):
             self.assertNotEqual(new, original)
             self.assertTrue(new.startswith(first + "@"))
             self.assertEqual(find(daily.read_physical(root, last), "snapshot.languages")["item"], new)
-            self.assertEqual(daily.day_path(root, untouched).read_bytes(), untouched_bytes)
+            self.assertEqual(find(daily.read_physical(root, untouched), "snapshot.languages")["item"],
+                             f"{untouched}@{original.split('@')[1]}")
+            self.assertEqual(daily.read_day(root, untouched), untouched_rows)
             for day, expected in ((first, "17"), (untouched, "12"), (last, "17")):
                 self.assertEqual(find(daily.read_day(root, day), "github_language_bytes")["value"], expected)
             with self.assertRaisesRegex(ValueError, "declared base"):

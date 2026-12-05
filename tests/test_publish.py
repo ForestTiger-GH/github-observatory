@@ -66,13 +66,19 @@ class PublicationTests(unittest.TestCase):
         )
         state.stage_checkpoint(self.state, "1", {}, PUBLICATION)
 
-    def write_languages(self, day=DAY, value=123, *, hour="02", extra=(), root=None):
+    def write_languages(self, day=DAY, value=123, *, hour="02", extra=(), root=None, previous=None):
         next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
         return daily.write_day(root or self.data, day, [
             daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=f"{next_day}T{hour}:00:00Z"),
             daily.row("github_language_bytes", "1", item="Python", value=value),
             *extra,
-        ])
+        ], previous=previous)
+
+    def stock(self):
+        return [
+            daily.row(metric, "1", status="complete", value=0, observed_at="2026-12-02T03:00:00Z")
+            for metric in ("coverage.stock_tree", "coverage.stock_files_detail", "coverage.stock_bytes")
+        ]
 
     def include_in_base(self):
         self.git(["add", "--", "observations"])
@@ -264,19 +270,13 @@ class PublicationTests(unittest.TestCase):
     def test_existing_dated_file_accepts_a_second_referenced_family(self):
         self.write_languages()
         self.include_in_base()
-        stamp = "2026-12-02T03:00:00Z"
-        self.write_languages(extra=[
-            daily.row("coverage.stock_tree", "1", status="complete", value=0,
-                      measurement_profile=f"stock-v2-{'a' * 16}", observed_at=stamp),
-            daily.row("coverage.stock_files_detail", "1", status="complete", value=0, observed_at=stamp),
-            daily.row("coverage.stock_bytes", "1", status="complete", value=0, observed_at=stamp),
-        ])
+        self.write_languages(extra=self.stock())
         self.stage()
         result = self.result()
         self.assertEqual(self.result().outcome, "already_published")
         self.assertEqual(self.remote_tip(), result.commit)
         path = f"repositories/1/{DAY}.csv"
-        self.assertEqual({family for family, _ in daily.decode_state(path, (self.data / path).read_bytes())},
+        self.assertEqual(daily.decode_state(path, (self.data / path).read_bytes()).keys(),
                          {"languages", "stock_tree"})
 
     def test_rejects_orphan_snapshot_body_even_if_hash_is_admitted(self):
@@ -295,7 +295,10 @@ class PublicationTests(unittest.TestCase):
 
     def test_rejects_an_extra_block_in_a_referenced_file(self):
         self.write_languages()
-        self.write_languages(value=456)
+        other = self.root / "other"
+        self.write_languages(extra=self.stock(), root=other)
+        relative = f"repositories/1/{DAY}.csv"
+        (self.data / relative).write_bytes((other / relative).read_bytes())
         self.assertEqual(publish.validate_observations(self.data), 1)
         self.stage()
         with self.assertRaisesRegex(publish.PublicationError, "unreferenced_candidate_block"):
@@ -303,22 +306,39 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.remote_tip(), self.base)
 
     def test_rejects_removing_an_existing_block_from_a_referenced_file(self):
-        self.write_languages()
+        self.write_languages(extra=self.stock())
         self.include_in_base()
-        self.write_languages(value=456)
+        other = self.root / "other"
+        self.write_languages(root=other)
+        for relative in (f"repositories/1/{DAY}.csv", f"{DAY[:4]}/{DAY}.csv"):
+            (self.data / relative).write_bytes((other / relative).read_bytes())
+        self.stage()
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_body_removed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_publisher_rejects_a_replacement_with_an_unchanged_shared_reference(self):
+        self.write_languages()
+        later = "2026-12-02"
+        reference = daily.read_physical(self.data, DAY)[0]["item"]
+        self.write_languages(later, previous={("1", "languages"): reference})
+        self.include_in_base()
         other = self.root / "other"
         self.write_languages(value=456, root=other)
-        relative = f"repositories/1/{DAY}.csv"
-        (self.data / relative).write_bytes((other / relative).read_bytes())
+        for relative in (f"repositories/1/{DAY}.csv", f"{DAY[:4]}/{DAY}.csv"):
+            (self.data / relative).write_bytes((other / relative).read_bytes())
         self.stage()
-        with self.assertRaisesRegex(publish.PublicationError, "immutable_body_changed"):
+        with self.assertRaisesRegex(publish.PublicationError, "retired_snapshot_still_referenced"):
             self.invoke()
         self.assertEqual(self.remote_tip(), self.base)
 
     def test_corpus_checks_invalid_unreferenced_block(self):
         self.write_languages()
-        self.write_languages(value=456)
-        path = self.data / f"repositories/1/{DAY}.csv"
+        other = self.root / "other"
+        self.write_languages(OLD_DAY, root=other)
+        relative = f"repositories/1/{OLD_DAY}.csv"
+        path = self.data / relative
+        path.write_bytes((other / relative).read_bytes())
         self.assertEqual(publish.validate_observations(self.data), 1)
         path.write_bytes(path.read_bytes().replace(b",123,", b",124,"))
         with self.assertRaises(ValueError):

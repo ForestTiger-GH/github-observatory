@@ -1,2 +1,2 @@
-family,measurement_profile,payload_sha256,metric,file_type,role,kind,item,value,status,reason,expected
-languages,linguist-api-v1,07625724fa5e89a94a2c6af974788fb3c9972fb8e3f74b1ea3394a1ee45ee527,coverage.github_languages,,,,,0,complete,,
+family,payload_sha256,metric,file_type,role,kind,item,value,status,reason,expected
+languages,19b1f710a1a1b85ce476f4304af86a6eff8882e00ad41658c89e94e90ae73140,coverage.github_languages,,,,,0,complete,,

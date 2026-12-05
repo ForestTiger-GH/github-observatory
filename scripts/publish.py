@@ -198,7 +198,8 @@ def validate_observations(data_root: pathlib.Path) -> int:
         if not path.is_file():
             raise PublicationError("unexpected_observation_path")
         if daily.is_body_path(relative):
-            blocks.update((relative, family, digest) for family, digest in daily.decode_state(relative, path.read_bytes()))
+            blocks.update((relative, family, digest)
+                          for family, (digest, _) in daily.decode_state(relative, path.read_bytes()).items())
             continue
         day = _day_from_relative(relative)
         if not daily.read_day(data_root, day):
@@ -463,9 +464,9 @@ def _git_blobs(git, checkout: pathlib.Path, paths: Iterable[str], revision: str 
 
 def verify_state_transition(
     repository: pathlib.Path, base: str, changes: set[str], *,
-    candidate: str | None = None, git=None,
+    candidate: str | None = None, git=None, allow_removal: bool = False,
 ) -> None:
-    """Verify immutable blocks and their admission links in a staged or committed transition."""
+    """Verify current snapshot bodies and their links in the staged or committed archive."""
     git = git or _git
     state_paths = {path for path in changes if path.startswith("observations/repositories/")}
     if not state_paths:
@@ -479,16 +480,20 @@ def verify_state_transition(
     base_blobs = _git_blobs(git, repository, state_paths, base)
     candidate_blobs = _git_blobs(git, repository, state_paths | (set(anchors.values()) & changes), candidate)
     anchor_references = {}
+    retired = set()
     for path, anchor in anchors.items():
-        if path not in candidate_blobs:
-            raise PublicationError("immutable_body_changed")
         relative = path.removeprefix("observations/")
         previous = daily.decode_state(relative, git(["cat-file", "blob", base_blobs[path]], repository)) if path in base_blobs else {}
-        blocks = daily.decode_state(relative, git(["cat-file", "blob", candidate_blobs[path]], repository))
-        if any(blocks.get(key) != value for key, value in previous.items()):
-            raise PublicationError("immutable_body_changed")
-        added = blocks.keys() - previous.keys()
-        if not added:
+        blocks = (daily.decode_state(relative, git(["cat-file", "blob", candidate_blobs[path]], repository))
+                  if path in candidate_blobs else {})
+        if not allow_removal and previous.keys() - blocks.keys():
+            raise PublicationError("candidate_body_removed")
+        rid, day = pathlib.PurePosixPath(path).parent.name, pathlib.PurePosixPath(path).stem
+        retired.update((rid, f"snapshot.{family}", f"{day}@{digest}")
+                       for family, (digest, body) in previous.items() if blocks.get(family) != (digest, body))
+        changed = {family: digest for family, (digest, body) in blocks.items()
+                   if previous.get(family) != (digest, body)}
+        if not changed:
             continue
         if anchor not in candidate_blobs:
             raise PublicationError("unreferenced_candidate_block")
@@ -498,10 +503,19 @@ def verify_state_transition(
                 (item["repository_id"], item["metric"], item["item"]) for item in physical
                 if item["metric"].startswith("snapshot.")
             }
-        rid, day = pathlib.PurePosixPath(path).parent.name, pathlib.PurePosixPath(path).stem
         if any((rid, f"snapshot.{family}", f"{day}@{digest}") not in anchor_references[anchor]
-               for family, digest in added):
+               for family, digest in changed.items()):
             raise PublicationError("unreferenced_candidate_block")
+    if retired:
+        earliest = min(item[2].split("@", 1)[0] for item in retired)
+        command = (["ls-tree", "-r", "--name-only", "-z", candidate] if candidate else ["ls-files", "-z"])
+        paths = _git_paths(git([*command, "--", "observations"], repository))
+        partitions = {path for path in paths
+                      if (match := PARTITION.fullmatch(path.removeprefix("observations/"))) and match[2] >= earliest}
+        for blob in set(_git_blobs(git, repository, partitions, candidate).values()):
+            physical = daily.decode_day(git(["cat-file", "blob", blob], repository))
+            if any((item["repository_id"], item["metric"], item["item"]) in retired for item in physical):
+                raise PublicationError("retired_snapshot_still_referenced")
 
 
 def _verify_snapshot_scope(

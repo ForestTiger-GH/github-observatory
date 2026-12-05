@@ -37,14 +37,14 @@ class StateTests(unittest.TestCase):
 
     def test_new_failed_candidate_never_overwrites_last_published_checkpoint(self):
         with tempfile.TemporaryDirectory() as root:
-            state.stage_checkpoint(root, "123", {"measurement_policy": "a" * 64}, "first")
+            state.stage_checkpoint(root, "123", {"reachable_commits": 1}, "first")
             state.acknowledge_publication(root, "first", "b" * 40, observation_tree=OBSERVATION_TREE)
-            state.stage_checkpoint(root, "123", {"measurement_policy": "c" * 64}, "failed")
-            self.assertEqual(state.load_checkpoint(root, "123")["measurement_policy"], "a" * 64)
+            state.stage_checkpoint(root, "123", {"reachable_commits": 2}, "failed")
+            self.assertEqual(state.load_checkpoint(root, "123")["reachable_commits"], 1)
 
     def test_durable_checkpoint_root_receives_only_acknowledged_evidence(self):
         with tempfile.TemporaryDirectory() as attempt, tempfile.TemporaryDirectory() as durable:
-            state.stage_checkpoint(attempt, "123", {"measurement_policy": "a" * 64}, "candidate")
+            state.stage_checkpoint(attempt, "123", {}, "candidate")
             self.assertIsNone(state.load_checkpoint(durable, "123"))
             state.acknowledge_publication(attempt, "candidate", "b" * 40,
                                           observation_tree=OBSERVATION_TREE, checkpoint_root=durable)
@@ -79,12 +79,12 @@ class StateTests(unittest.TestCase):
             accepted = root / "accepted"
             response = mock.MagicMock()
             response.headers = {"ETag": '"generation-1"'}
-            response.read.return_value = json.dumps({"version": state.OBJECT_VERSION, "checkpoints": {}}).encode()
+            response.read.return_value = b'{"checkpoints":{}}'
             response.status = 200
             response.__enter__.return_value = response
             with mock.patch.object(state, "_object_open", return_value=response) as opens:
                 self.assertEqual(state.restore_object(accepted, "https://example.com/object", "bearer"), "cold_empty")
-                state.stage_checkpoint(attempt, "123", {"measurement_policy": "a" * 64}, "candidate")
+                state.stage_checkpoint(attempt, "123", {}, "candidate")
                 state.stage_checkpoint(attempt, "456", {}, "unpublished")
                 state.acknowledge_publication(attempt, "candidate", "b" * 40,
                                               observation_tree=OBSERVATION_TREE, checkpoint_root=accepted)
@@ -92,25 +92,47 @@ class StateTests(unittest.TestCase):
                 self.assertEqual(state.save_object(accepted, "https://example.com/object", "bearer"), "saved")
                 request = opens.call_args.kwargs
                 self.assertEqual(request["condition"], {"If-Match": '"generation-1"'})
-                record = json.loads(request["data"])["checkpoints"]
+                document = json.loads(request["data"])
+                self.assertEqual(set(document), {"checkpoints"})
+                record = document["checkpoints"]
                 self.assertEqual(list(record), ["123"])
                 self.assertEqual(record["123"]["published_commit"], "b" * 40)
+                response.status = 200
+                response.read.return_value = request["data"]
+                restored = root / "restored"
+                self.assertEqual(state.restore_object(restored, "https://example.com/object", "bearer"), "restored")
+                self.assertEqual(state.load_checkpoint(restored, "123"), record["123"])
 
-    def test_obsolete_object_can_be_replaced_without_admitting_its_progress(self):
+    def test_invalid_object_can_be_replaced_without_admitting_its_progress(self):
+        for data in (b'{"version":2,"checkpoints":{}}', b'{"checkpoints":{"123":{}}}', b'{"checkpoints":'):
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as working:
+                root = pathlib.Path(working)
+                response = mock.MagicMock(status=200, headers={"ETag": '"stale-object"'})
+                response.read.return_value = data
+                response.__enter__.return_value = response
+                with mock.patch.object(state, "_object_open", return_value=response) as opens:
+                    self.assertEqual(state.restore_object(root, "https://example.com/object", "bearer"), "cold_invalid")
+                    self.assertIsNone(state.load_checkpoint(root, "123"))
+                    state.stage_checkpoint(root, "123", {}, "candidate")
+                    state.acknowledge_publication(root, "candidate", "b" * 40, observation_tree=OBSERVATION_TREE)
+                    response.status = 204
+                    self.assertEqual(state.save_object(root, "https://example.com/object", "bearer"), "saved")
+                    self.assertEqual(opens.call_args.kwargs["condition"], {"If-Match": '"stale-object"'})
+
+    def test_invalid_local_checkpoint_is_rebuilt_from_acknowledged_evidence(self):
         with tempfile.TemporaryDirectory() as working:
             root = pathlib.Path(working)
-            response = mock.MagicMock(status=200, headers={"ETag": '"stale-object"'})
-            response.read.return_value = b'{"version":1,"checkpoints":{"123":{"stock_progress":"obsolete"}}}'
-            response.__enter__.return_value = response
-            with mock.patch.object(state, "_object_open", return_value=response) as opens:
-                self.assertEqual(state.restore_object(root, "https://example.com/object", "bearer"), "cold_obsolete")
+            path = root / "checkpoints" / "123.json"
+            path.parent.mkdir()
+            accepted = {"repository_id": "123", "publication_id": "previous", "published_commit": "b" * 40,
+                        "observation_tree": OBSERVATION_TREE}
+            for content in ('{"repository_id":', json.dumps({**accepted, "accepted_head": "a" * 40}),
+                            json.dumps({**accepted, "stock_snapshot": None})):
+                path.write_text(content, encoding="utf-8")
                 self.assertIsNone(state.load_checkpoint(root, "123"))
-                state.stage_checkpoint(root, "123", {}, "candidate")
-                state.acknowledge_publication(root, "candidate", "b" * 40, observation_tree=OBSERVATION_TREE)
-                response.status = 204
-                self.assertEqual(state.save_object(root, "https://example.com/object", "bearer"), "saved")
-                self.assertEqual(opens.call_args.kwargs["condition"], {"If-Match": '"stale-object"'})
-                self.assertEqual(json.loads(opens.call_args.kwargs["data"])["version"], state.OBJECT_VERSION)
+            state.stage_checkpoint(root, "123", {}, "candidate")
+            state.acknowledge_publication(root, "candidate", "b" * 40, observation_tree=OBSERVATION_TREE)
+            self.assertEqual(state.load_checkpoint(root, "123")["published_commit"], "b" * 40)
 
     def test_missing_object_is_created_conditionally_and_unavailable_restore_blocks_write(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -131,7 +153,7 @@ class StateTests(unittest.TestCase):
         scope = "2026-01-01/non_merge"
         dimensions = ["py", "implementation", "text"]
         progress = {
-            "basis": "a" * 64, "profile": "b" * 64, "total": 4,
+            "basis": "a" * 64, "fingerprint": "b" * 64, "total": 4,
             "ranges": [[0, 1], [2, 4]],
             "groups": [[dimensions, {"files_added": [2, 2, 0]}, {}]],
         }

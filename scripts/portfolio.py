@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +25,6 @@ class MaterialView:
 
 @dataclass(frozen=True)
 class RepositoryGroups:
-    version: str
     sectors: Mapping[str, frozenset[str]]
     sector_labels: Mapping[str, str]
     cohorts: Mapping[str, frozenset[str]]
@@ -118,16 +115,7 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
             raise ValueError("A material view declares its required evidence")
         views[code] = MaterialView(entry["label"], None if candidates is None else _members(candidates), evidence)
 
-    payload = json.dumps(
-        {"sector_order": list(sectors), "taxonomy": document},
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    )
-    version = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
     return RepositoryGroups(
-        version,
         MappingProxyType(sectors), MappingProxyType(sector_labels), MappingProxyType(cohorts),
         MappingProxyType(cohort_labels), MappingProxyType(views), MappingProxyType(reference_labels),
         MappingProxyType(sector_by_repository),

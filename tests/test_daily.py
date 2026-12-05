@@ -31,8 +31,8 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(original, target.read_bytes())
             with target.open(newline="") as file:
                 self.assertEqual(next(csv.reader(file)), list(daily.DAILY_FIELDS))
-            self.assertEqual(daily.DAILY_FIELDS[-6:], (
-                "basis", "measurement_profile", "scope_start_utc", "scope_end_utc", "reason", "expected",
+            self.assertEqual(daily.DAILY_FIELDS[-5:], (
+                "basis", "scope_start_utc", "scope_end_utc", "reason", "expected",
             ))
             self.assertEqual(target, pathlib.Path(working) / "2026" / f"{DAY}.csv")
             self.assertEqual(daily.list_days(working), [DAY])
