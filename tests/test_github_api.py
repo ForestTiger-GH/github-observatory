@@ -68,6 +68,40 @@ class APIContracts(unittest.TestCase):
         self.assertEqual(client.graphql("query{}", {}), {"repository": None})
         self.assertEqual(waits, [2])
 
+    def test_graphql_and_http_share_per_operation_retry_count(self):
+        events = iter([
+            http_error(500),
+            Response({"errors": [{"type": "RATE_LIMITED"}]}, {"retry-after": "0"}),
+            http_error(500),
+        ])
+
+        def opener(*args, **kwargs):
+            event = next(events)
+            if isinstance(event, Exception):
+                raise event
+            return event
+
+        client = GitHubClient("fixture", opener=opener, max_retries=2, sleep=lambda _: None)
+        with self.assertRaises(GitHubAPIError) as caught:
+            client.graphql("query{}", {})
+        self.assertEqual(caught.exception.code, "server_error")
+        self.assertEqual(client.request_count, 3)
+        self.assertEqual(client.requests_by_resource, {"graphql": 3})
+
+    def test_graphql_points_exhaustion_does_not_consume_rest_budget(self):
+        events = iter([
+            Response({"data": {"repository": None}}, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "115"}),
+            Response({"available": True}),
+        ])
+        client = GitHubClient("fixture", opener=lambda *args, **kwargs: next(events),
+                              monotonic=lambda: 100, clock=lambda: 100)
+        self.assertEqual(client.graphql("query{}", {}), {"repository": None})
+        with self.assertRaises(GitHubAPIError) as caught:
+            client.graphql("query{}", {})
+        self.assertEqual(caught.exception.code, "rate_limited")
+        self.assertEqual(client.get("/user").data, {"available": True})
+        self.assertEqual(client.requests_by_resource, {"graphql": 1, "discovery": 1})
+
     def test_primary_reset_and_secondary_delay(self):
         client = GitHubClient("x", clock=lambda: 100)
         self.assertEqual(client._retry_delay({"x-ratelimit-remaining": "0", "x-ratelimit-reset": "115"}, 0, True), 16)

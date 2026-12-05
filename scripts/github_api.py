@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any, Callable
 
@@ -78,8 +79,8 @@ class GitHubClient:
 
     def __init__(
         self, token: str, api_version: str = DEFAULT_API_VERSION,
-        user_agent: str = "github-observatory", *, max_requests: int = 4500,
-        deadline_seconds: float = 1500, deadline: float | None = None, max_retries: int = 3,
+        user_agent: str = "github-observatory", *, max_requests: int = 5000,
+        deadline_seconds: float = 12600, deadline: float | None = None, max_retries: int = 3,
         timeout: float = 60, max_response_bytes: int = 16 * 1024 * 1024,
         opener: Callable[..., Any] | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -97,6 +98,8 @@ class GitHubClient:
         self._monotonic, self._clock = monotonic, clock
         self.deadline = deadline if deadline is not None else monotonic() + deadline_seconds
         self.request_count = 0
+        self.requests_by_resource: Counter[str] = Counter()
+        self._blocked_until: dict[str, float] = {}
         self.last_response: GitHubResponse | None = None
 
     def _headers(self, graphql: bool = False) -> dict[str, str]:
@@ -124,11 +127,18 @@ class GitHubClient:
         if self._monotonic() >= self.deadline:
             raise GitHubAPIError(None, "deadline_exhausted")
 
-    def _wait(self, seconds: float) -> None:
-        seconds = max(0.0, seconds)
-        if self._monotonic() + seconds >= self.deadline:
-            raise GitHubAPIError(None, "deadline_exhausted")
-        self._sleep(seconds)
+    def _retry(self, headers: dict[str, str], resource: str, attempt: int, code: str) -> bool:
+        rate_limited = code == "rate_limited"
+        delay = self._retry_delay(headers, attempt, rate_limited)
+        if rate_limited:
+            self._blocked_until[resource] = self._monotonic() + delay
+        if (attempt >= self.max_retries or self.request_count >= self.max_requests
+                or delay > self.timeout or self._monotonic() + delay >= self.deadline):
+            return False
+        self._sleep(delay)
+        if rate_limited:
+            self._blocked_until.pop(resource, None)
+        return True
 
     def _retry_delay(self, headers: dict[str, str], attempt: int, rate_limited: bool) -> float:
         retry_after = headers.get("retry-after")
@@ -152,18 +162,46 @@ class GitHubClient:
                 pass
         return float((60 if rate_limited else 1) * (2 ** attempt))
 
-    def _request(self, request: urllib.request.Request) -> GitHubResponse:
+    def _read(self, response: Any, maximum: int, deadline: float) -> bytes:
+        raw = bytearray()
+        read = getattr(response, "read1", response.read)
+        while len(raw) < maximum:
+            if self._monotonic() >= deadline:
+                raise TimeoutError
+            block = read(min(1024 * 1024, maximum - len(raw)))
+            if not block:
+                break
+            raw.extend(block)
+        return bytes(raw)
+
+    def _request(self, request: urllib.request.Request, *, graphql: bool = False) -> GitHubResponse:
+        resource = "graphql" if graphql else "core"
+        path = urllib.parse.urlsplit(request.full_url).path
+        category = resource
+        if not graphql:
+            if path in {"/user", "/user/repos"}:
+                category = "discovery"
+            elif "/traffic/" in path:
+                category = "traffic"
+            elif path.endswith("/languages"):
+                category = "linguist"
+            elif "/git/" in path or "/commits/" in path:
+                category = "git"
         for attempt in range(self.max_retries + 1):
             self._budget()
+            if self._monotonic() < self._blocked_until.get(resource, 0):
+                raise GitHubAPIError(None, "rate_limited")
             self.request_count += 1
+            self.requests_by_resource[category] += 1
             observed_from = _timestamp()
+            response_deadline = min(self.deadline, self._monotonic() + self.timeout)
             try:
                 # Reject cross-host redirects before credentials can leave GitHub.
-                with self._opener(request, timeout=min(self.timeout, max(0.1, self.deadline - self._monotonic()))) as response:
+                with self._opener(request, timeout=max(0.001, response_deadline - self._monotonic())) as response:
                     final_url = getattr(response, "url", request.full_url)
                     if isinstance(final_url, str):
                         self._url(final_url)
-                    raw = response.read(self.max_response_bytes + 1)
+                    raw = self._read(response, self.max_response_bytes + 1, response_deadline)
                     if len(raw) > self.max_response_bytes:
                         raise GitHubAPIError(response.status, "response_too_large")
                     try:
@@ -171,26 +209,41 @@ class GitHubClient:
                     except (ValueError, UnicodeDecodeError) as exc:
                         raise GitHubAPIError(response.status, "invalid_payload") from exc
                     result = GitHubResponse(data, {k.lower(): v for k, v in response.headers.items()}, response.status, observed_from, _timestamp())
+                    if graphql and not isinstance(data, dict):
+                        raise GitHubAPIError(response.status, "graphql_error")
+                    if graphql and data.get("errors"):
+                        errors = data["errors"]
+                        limited = isinstance(errors, list) and any(isinstance(error, dict) and (
+                            error.get("type") == "RATE_LIMITED" or "rate limit" in str(error.get("message", "")).lower()
+                        ) for error in errors)
+                        if limited and self._retry(result.headers, resource, attempt, "rate_limited"):
+                            continue
+                        raise GitHubAPIError(response.status, "rate_limited" if limited else "graphql_error")
+                    if result.headers.get("x-ratelimit-remaining") == "0":
+                        self._blocked_until[resource] = self._monotonic() + self._retry_delay(result.headers, 0, True)
                     self.last_response = result
                     return result
             except urllib.error.HTTPError as exc:
                 # Inspect bounded message only to classify throttling, never persist it.
-                body = exc.read(min(self.max_response_bytes, 8192)).decode("utf-8", errors="replace")
-                headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+                with exc:
+                    headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+                    try:
+                        body = self._read(exc, min(self.max_response_bytes, 8192), response_deadline).decode("utf-8", errors="replace")
+                    except (TimeoutError, OSError):
+                        body = ""
                 rate_limited = exc.code == 429 or (exc.code == 403 and (
                     "retry-after" in headers or headers.get("x-ratelimit-remaining") == "0"
                     or "rate limit" in body.lower() or "secondary rate" in body.lower()))
                 retriable = rate_limited or exc.code in {500, 502, 503, 504}
-                if retriable and attempt < self.max_retries:
-                    self._wait(self._retry_delay(headers, attempt, rate_limited))
-                    continue
                 code = "rate_limited" if rate_limited else {401: "permission_denied", 403: "permission_denied", 404: "not_found"}.get(exc.code, "server_error" if exc.code >= 500 else "unexpected_status")
-                raise GitHubAPIError(exc.code, code, headers=headers) from None
-            except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as exc:
-                if attempt < self.max_retries:
-                    self._wait(self._retry_delay({}, attempt, False))
+                if retriable and self._retry(headers, resource, attempt, code):
                     continue
-                raise GitHubAPIError(None, "transport_error") from None
+                raise GitHubAPIError(exc.code, code, headers=headers) from None
+            except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError):
+                code = "deadline_exhausted" if self._monotonic() >= self.deadline else "transport_error"
+                if self._retry({}, resource, attempt, code):
+                    continue
+                raise GitHubAPIError(None, code) from None
         raise AssertionError("Unreachable request state")
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> GitHubResponse:
@@ -227,20 +280,7 @@ class GitHubClient:
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
         request = urllib.request.Request(GRAPHQL_URL, data=payload, headers=self._headers(graphql=True), method="POST")
-        for attempt in range(self.max_retries + 1):
-            response = self._request(request)
-            if not isinstance(response.data, dict):
-                raise GitHubAPIError(response.status, "graphql_error")
-            errors = response.data.get("errors")
-            if errors:
-                limited = isinstance(errors, list) and any(isinstance(error, dict) and (
-                    error.get("type") == "RATE_LIMITED" or "rate limit" in str(error.get("message", "")).lower()
-                ) for error in errors)
-                if limited and attempt < self.max_retries:
-                    self._wait(self._retry_delay(response.headers, attempt, True))
-                    continue
-                raise GitHubAPIError(response.status, "rate_limited" if limited else "graphql_error")
-            if not isinstance(response.data.get("data"), dict):
-                raise GitHubAPIError(response.status, "graphql_error")
-            return response.data["data"]
-        raise AssertionError("Unreachable GraphQL state")
+        response = self._request(request, graphql=True)
+        if not isinstance(response.data.get("data"), dict):
+            raise GitHubAPIError(response.status, "graphql_error")
+        return response.data["data"]

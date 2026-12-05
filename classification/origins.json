@@ -1,11 +1,11 @@
 {
   "origins": [
     {
-      "id": "observatory-daily-data-origin",
+      "id": "observatory-collected-data-origin",
       "priority": 200,
       "value": "first_party",
       "match": [
-        {"repository_ids": ["1381835317"], "path_globs": ["observations/daily/**"]}
+        {"repository_ids": ["1381835317"], "path_globs": ["observations/daily/**", "observations/state/**", "metadata/repositories.csv"]}
       ]
     },
     {
@@ -48,11 +48,11 @@
   ],
   "generations": [
     {
-      "id": "observatory-daily-data-generation",
+      "id": "observatory-collected-data-generation",
       "priority": 200,
       "value": "generated",
       "match": [
-        {"repository_ids": ["1381835317"], "path_globs": ["observations/daily/**"]}
+        {"repository_ids": ["1381835317"], "path_globs": ["observations/daily/**", "observations/state/**", "metadata/repositories.csv"]}
       ]
     },
     {

@@ -30,7 +30,7 @@ Keep the repository as a compact evidence collector, not an analytics product.
 Core rules:
 
 1. Repository discovery remains automatic; do not maintain a normal-operation allow-list.
-2. The scheduled collection is configured for **02:00 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets.
+2. The scheduled collection is configured for **02:17 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets.
 3. Branch/ref names are internal resolution details and must not become stored observation dimensions.
 4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed Git paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings. Public Traffic paths are the explicit source-specific audience exception; private navigation remains suppressed.
 5. Process pinned canonical trees and file changes transiently for joint material classification, counts, line statistics and exact blob-byte sizes. Store no file inventory. Exact complete totals require complete enumeration; partial known amounts retain explicit coverage. Count logical blob paths, including symlink blobs; gitlinks are separate references.
@@ -40,7 +40,7 @@ Core rules:
 9. Keep implementation dependency-light and API-first using the Python standard library and GitHub APIs. A selected bounded native-Git profile may process temporary objects for demonstrated exactness needs; it never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
 10. Keep descriptive files route-oriented. Do not manually duplicate generated observations into documentation.
 11. Update `SCHEMA.md` whenever stored field semantics change, and update README only when the repository-level route or operating model changes.
-12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Store metric facts and scope controls in its single active contract. Latest descriptive state belongs to `metadata/repositories.csv`. Keep run and publication diagnostics in protected state or workflow output.
+12. The canonical quantitative owner is `observations/daily/YYYY/YYYY-MM-DD.csv`. Store metric facts and scope controls in its single active contract. Immutable snapshot bodies under `observations/state/` are admitted through daily references. Latest descriptive state belongs to `metadata/repositories.csv`. Keep run and publication diagnostics in protected state or workflow output.
 13. Keep root and ordinary flows separate from merge-first-parent flows. Preserve joint material coordinates. Resolve a query against one admissible grain and evaluate its coverage before summing.
 14. Reconcile verified Git history independently of material replay. Retract superseded flow quantities under a confirmed basis change and retain pending coverage for deferred work. Publish only validated candidate paths in one remote update. Report degraded and source-unavailable outcomes after valid evidence is published. Advance optional protected checkpoints only after remote confirmation.
 15. Keep material classification and owner-assigned portfolio rules independent. Apply portfolio groups only during analytical reads.

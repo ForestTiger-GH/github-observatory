@@ -41,10 +41,12 @@ def received_at(response: Any, fallback: str) -> str:
     return end
 
 
-def list_owned_repositories(client: Any, owner: str) -> list[dict]:
+def list_owned_repositories(client: Any, owner: str) -> tuple[str, list[dict]]:
     account = client.get("/user").data
-    if not isinstance(account, dict) or str(account.get("login", "")).casefold() != owner.casefold():
+    if (not isinstance(account, dict) or str(account.get("login", "")).casefold() != owner.casefold()
+            or not re.fullmatch(r"[1-9][0-9]*", str(account.get("id", "")))):
         raise GitHubAPIError(None, "permission_denied")
+    actor = str(account["id"])
     response = client.get_paginated("/user/repos", {"affiliation": "owner", "visibility": "all", "sort": "full_name", "direction": "asc", "per_page": 100})
     found = {}
     for item in response:
@@ -52,6 +54,8 @@ def list_owned_repositories(client: Any, owner: str) -> list[dict]:
             raise ValueError("Invalid repository discovery")
         if str(item["owner"].get("login", "")).casefold() != owner.casefold():
             continue
+        if str(item["owner"].get("id")) != actor:
+            raise ValueError("Conflicting repository owner identity")
         repoid = str(item.get("id", ""))
         name, slug = item.get("name"), item.get("full_name")
         if (not re.fullmatch(r"[1-9][0-9]*", repoid) or not isinstance(name, str)
@@ -66,10 +70,10 @@ def list_owned_repositories(client: Any, owner: str) -> list[dict]:
         if item.get("created_at"):
             canonical_clock(item["created_at"])
         repo = {**item, "id": repoid, "visibility": visibility}
-        if repoid in found and found[repoid] != repo:
-            raise ValueError("Conflicting discovered repository identity")
+        if repoid in found:
+            raise ValueError("Repeated discovered repository identity")
         found[repoid] = repo
-    return sorted(found.values(), key=lambda repo: int(repo["id"]))
+    return actor, sorted(found.values(), key=lambda repo: int(repo["id"]))
 
 
 def verify_repository_identity(data: Any, repo: dict) -> None:

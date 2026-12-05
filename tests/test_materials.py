@@ -256,17 +256,18 @@ class FlowTests(GitFixture):
         self.assertNotIn("file_change_occurrences", fields)
         self.assertEqual(rows, [])
 
-    def test_total_diff_work_is_bounded_even_when_each_pair_fits(self):
+    def test_diff_timeout_does_not_remove_operations_or_sizes(self):
         self.file("a.txt", b"old\n")
-        self.file("b.txt", b"left\n")
         root = self.commit("Root")
         self.file("a.txt", b"new\n")
-        self.file("b.txt", b"right\n")
         child = self.commit("Edit")
-        fields, _ = self.flow(child, root, max_total_text_diff_cells=2)
+        fields, _ = self.flow(child, root, max_text_diff_seconds=0)
         self.assertEqual(fields["coverage"]["coverage.flow_operations"]["status"], "complete")
-        self.assertEqual(fields["coverage"]["coverage.flow_text_inserted"], {"status": "partial", "value": 1})
-        self.assertEqual(fields["lines_added"], 1)
+        self.assertEqual(fields["file_bytes_before"], 4)
+        control = "coverage.flow_text_inserted"
+        self.assertEqual(fields["coverage"][control], {"status": "partial", "value": ""})
+        self.assertEqual(fields["limitations"][control], "text_diff_timeout")
+        self.assertNotIn("lines_added", fields)
 
 
 if __name__ == "__main__":

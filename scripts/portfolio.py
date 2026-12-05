@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +15,7 @@ from classification import RULES_ROOT, read_json
 
 _CODE = re.compile(r"[a-z][a-z0-9_]*", re.ASCII)
 _REPOSITORY_ID = re.compile(r"[1-9][0-9]*", re.ASCII)
+_UNASSIGNED_SECTOR = "others"
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class MaterialView:
 
 @dataclass(frozen=True)
 class RepositoryGroups:
+    version: str
     sectors: Mapping[str, frozenset[str]]
     sector_labels: Mapping[str, str]
     cohorts: Mapping[str, frozenset[str]]
@@ -33,10 +37,11 @@ class RepositoryGroups:
     _sector_by_repository: Mapping[str, str]
 
     def sector(self, repository_id: str | int) -> str:
-        identifier = str(repository_id)
-        if not _REPOSITORY_ID.fullmatch(identifier):
-            raise ValueError("A positive decimal repository ID is required")
-        return self._sector_by_repository.get(identifier, "pending")
+        return self._sector_by_repository.get(_repository_id(repository_id), _UNASSIGNED_SECTOR)
+
+    def assigned(self, repository_id: str | int) -> bool:
+        """Report whether the owner explicitly placed this repository in a sector."""
+        return _repository_id(repository_id) in self._sector_by_repository
 
     def cohort_members(self, *cohort_ids: str) -> frozenset[str]:
         return frozenset().union(*(self.cohorts[code] for code in cohort_ids))
@@ -44,6 +49,13 @@ class RepositoryGroups:
 
 def _text(value) -> bool:
     return isinstance(value, str) and bool(value.strip()) and all(ord(character) >= 32 for character in value)
+
+
+def _repository_id(value: str | int) -> str:
+    identifier = str(value)
+    if not _REPOSITORY_ID.fullmatch(identifier):
+        raise ValueError("A positive decimal repository ID is required")
+    return identifier
 
 
 def _members(values) -> frozenset[str]:
@@ -75,7 +87,7 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
         raise ValueError("Unexpected portfolio group sections")
 
     sectors = {}
-    sector_labels = {"pending": "Pending classification"}
+    sector_labels = {}
     sector_by_repository = {}
     reference_labels = {}
     for code, entry in _entries(document["sectors"], {"label", "members"}):
@@ -89,6 +101,8 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
         sector_labels[code] = entry["label"]
         sector_by_repository.update(dict.fromkeys(identifiers, code))
         reference_labels.update(members)
+    if not sectors or next(reversed(sectors)) != _UNASSIGNED_SECTOR:
+        raise ValueError("The Others sector must be declared last")
 
     cohorts = {}
     cohort_labels = {}
@@ -104,7 +118,16 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
             raise ValueError("A material view declares its required evidence")
         views[code] = MaterialView(entry["label"], None if candidates is None else _members(candidates), evidence)
 
+    payload = json.dumps(
+        {"sector_order": list(sectors), "taxonomy": document},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    version = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
     return RepositoryGroups(
+        version,
         MappingProxyType(sectors), MappingProxyType(sector_labels), MappingProxyType(cohorts),
         MappingProxyType(cohort_labels), MappingProxyType(views), MappingProxyType(reference_labels),
         MappingProxyType(sector_by_repository),

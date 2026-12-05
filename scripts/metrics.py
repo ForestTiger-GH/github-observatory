@@ -64,7 +64,9 @@ def _catalog() -> dict[str, Metric]:
         add(metric, "metadata", "repository", "snapshot", "selection", unit, "coverage.metadata")
 
     add("coverage.history", "history", "repository", "event", "control", "commits")
+    add("coverage.history_channel", "history", "channel", "event", "control", "status")
     add("commits", "history", "channel", "event", "additive", "commits", "coverage.history")
+    add("coverage.history_refresh", "history_refresh", "repository", "event", "control", "status")
 
     for name in ("legacy_observed_commits", "legacy_commits_with_unknown_changed_files"):
         add(name, "legacy", "repository", "event", "additive", "commits")
@@ -100,9 +102,12 @@ def _catalog() -> dict[str, Metric]:
             add(f"{prefix}_{direction}", "flow", "material_channel", "event", "additive", unit, control)
     add(OPERATIONS + ("file_change_occurrences",), "flow", "material_channel", "event", "additive", "occurrences", "coverage.flow_operations")
     add("unique_changed_paths", "flow", "channel", "event", "path_days", "paths", "coverage.flow_paths")
+    add("flow.empty", "flow", "channel", "event", "form", "marker")
 
     add("coverage.github_languages", "languages", "repository", "snapshot", "control", "items")
     add("github_language_bytes", "languages", "language", "snapshot", "selection", "bytes", "coverage.github_languages")
+    add("snapshot.stock_tree", "stock", "repository", "snapshot", "form", "reference")
+    add("snapshot.languages", "languages", "repository", "snapshot", "form", "reference")
     for family in ("views", "clones"):
         control = f"coverage.traffic_{family}"
         add(control, family, "repository", "event", "control", "status")

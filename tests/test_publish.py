@@ -64,10 +64,13 @@ class PublicationTests(unittest.TestCase):
             outcome=outcome, changed_days=days, base_commit=self.base, start_date=DAY, end_date=DAY,
             metadata_path=metadata_path,
         )
-        state.stage_checkpoint(self.state, "1", {"pending_ranges": []}, PUBLICATION)
+        state.stage_checkpoint(self.state, "1", {}, PUBLICATION)
+
+    def result(self, outcome=1, git=None):
+        return publish.publish(self.data, self.state, outcome, repository=self.repository, git=git)
 
     def invoke(self, outcome=1, git=None):
-        return publish.publish(self.data, self.state, outcome, repository=self.repository, git=git)
+        return self.result(outcome, git).commit
 
     def remote_tip(self):
         return publish.capture_base(self.remote)
@@ -78,9 +81,12 @@ class PublicationTests(unittest.TestCase):
         self.configure(repository)
         return repository
 
-    def advance_remote(self, repository):
-        (repository / "note.md").write_text("Concurrent independent change.\n", encoding="utf-8")
-        publish._git(["add", "--", "note.md"], repository)
+    def advance_remote(self, repository, *, dependency=False):
+        path = "classification/rules.txt" if dependency else "note.md"
+        target = repository / path
+        target.parent.mkdir(exist_ok=True)
+        target.write_text("Concurrent upstream change.\n", encoding="utf-8")
+        publish._git(["add", "--", path], repository)
         publish._git(["commit", "--message", "Concurrent upstream change"], repository)
         publish._git(["push", "origin", "HEAD:refs/heads/main"], repository)
 
@@ -111,26 +117,31 @@ class PublicationTests(unittest.TestCase):
     def test_remote_change_rejects_candidate_without_acknowledgment(self):
         self.write()
         self.stage()
-        self.advance_remote(self.peer())
+        self.advance_remote(self.peer(), dependency=True)
         with self.assertRaisesRegex(publish.PublicationError, "remote_changed_retry_collection"):
             self.invoke()
         self.assertEqual(publish.capture_base(self.repository), self.base)
         self.assertIsNone(state.load_checkpoint(self.state, "1"))
 
-    def test_push_ref_race_after_fetch_preserves_upstream_and_checkpoint(self):
+    def test_push_ref_race_retries_once_when_upstream_dependencies_match(self):
         self.write()
         self.stage()
         peer = self.peer()
+        pushes = 0
 
         def git(arguments, repository):
+            nonlocal pushes
             if arguments[0] == "push":
-                self.advance_remote(peer)
+                pushes += 1
+                if pushes == 1:
+                    self.advance_remote(peer)
             return publish._git(arguments, repository)
 
-        with self.assertRaisesRegex(publish.PublicationError, "git_push_failed"):
-            self.invoke(git=git)
-        self.assertNotEqual(self.remote_tip(), publish.capture_base(self.repository))
-        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+        result = self.result(git=git)
+        self.assertEqual((result.outcome, result.checkpoint, pushes), ("committed", "advanced", 2))
+        self.assertEqual(result.commit, self.remote_tip())
+        self.assertEqual(self.git(["show", "HEAD:note.md"]), b"Concurrent upstream change.\n")
+        self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], result.commit)
 
     def test_lease_refuses_recreation_if_main_disappears_after_fetch(self):
         self.write()
@@ -157,7 +168,9 @@ class PublicationTests(unittest.TestCase):
                 raise publish.PublicationError("git_push_timed_out")
             return output
 
-        commit = self.invoke(git=git)
+        result = self.result(git=git)
+        commit = result.commit
+        self.assertEqual(result.outcome, "already_published")
         self.assertEqual(self.remote_tip(), commit)
         self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], commit)
         self.assertEqual(self.invoke(), commit)
@@ -180,9 +193,47 @@ class PublicationTests(unittest.TestCase):
 
     def test_verified_no_change_uses_current_remote_without_new_commit(self):
         self.stage(days=())
-        self.assertEqual(self.invoke(), self.base)
+        result = self.result()
+        self.assertEqual((result.outcome, result.commit), ("unchanged", self.base))
         self.assertEqual(self.remote_tip(), self.base)
         self.assertEqual(state.load_checkpoint(self.state, "1")["published_commit"], self.base)
+
+    def test_published_candidate_reports_independent_checkpoint_failure(self):
+        self.write()
+        self.stage(outcome=4)
+        with mock.patch.object(publish, "acknowledge_publication", side_effect=OSError):
+            result = self.result(outcome=4)
+        self.assertEqual((result.outcome, result.checkpoint), ("committed", "failed"))
+        self.assertEqual(result.commit, self.remote_tip())
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_snapshot_body_and_reference_publish_together(self):
+        row = daily.row("coverage.discovery", status="complete", value=0)
+        daily.write_day(self.data, DAY, [
+            row, daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at="2026-12-02T02:00:00Z"),
+            daily.row("github_language_bytes", "1", language="Python", value=123),
+        ])
+        self.stage()
+        result = self.result()
+        changes = self.git(["diff", "--name-only", self.base, result.commit]).decode().splitlines()
+        self.assertEqual(len(changes), 2)
+        self.assertEqual(changes[0], f"observations/daily/{DAY[:4]}/{DAY}.csv")
+        self.assertRegex(changes[1], r"observations/state/languages/[0-9a-f]{2}/[0-9a-f]{64}\.csv")
+        self.assertEqual(daily.read_day(self.data, DAY)[-1]["value"], "123")
+
+    def test_rejects_orphan_snapshot_body_even_if_hash_is_admitted(self):
+        self.write()
+        self.stage()
+        manifest_path = self.state / publish.MANIFEST_NAME
+        document = json.loads(manifest_path.read_text(encoding="utf-8"))
+        relative = f"state/languages/aa/{'a' * 64}.csv"
+        body = self.data / relative
+        body.parent.mkdir(parents=True)
+        body.write_bytes(b"made up")
+        document["files"][relative] = {"size": 7, "sha256": publish.hashlib.sha256(b"made up").hexdigest()}
+        manifest_path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaisesRegex(publish.PublicationError, "unreferenced_candidate_body"):
+            self.invoke()
 
     def test_rejects_modified_candidate_and_unlisted_observation_file(self):
         path = self.write()

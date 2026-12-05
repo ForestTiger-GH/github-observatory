@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import daily
@@ -27,6 +27,10 @@ class Scope:
     observed_at: str = ""
     time_basis: str = ""
     reason: str = ""
+    verified_at: str = ""
+    measurement_profile: str = ""
+    coverage_measured: int | None = None
+    coverage_expected: int | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,7 @@ class Result:
     measured_scopes: int
     expected_scopes: int | None
     scopes: tuple[Scope, ...]
+    taxonomy_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -98,7 +103,7 @@ def _repository_id(value: str | int) -> str:
 
 def _descriptor(metric: str) -> Metric:
     descriptor = METRICS.get(metric)
-    if descriptor is None or descriptor.control:
+    if descriptor is None or descriptor.control or descriptor.reduction == "form":
         raise ValueError("Select a known statistical measure")
     return descriptor
 
@@ -240,29 +245,60 @@ def _vector_scope(
 
 
 def _canonical_status(
-    index: _Partition, repository: str, descriptor: Metric, evidence: Row,
-    history_after: dt.datetime | None,
+    index: _Partition, repository: str, channel: str, descriptor: Metric, evidence: Row,
+    history_after: dt.datetime | None, verified_at: str,
 ) -> str:
     if descriptor.family not in ("history", "flow"):
         return ""
     census = index.control(repository, "coverage.history")
     if not census or census["status"] != "complete" or not census["observed_at"]:
         return "history_not_verified"
-    if history_after is not None and _instant(census["observed_at"]) < history_after:
+    if history_after is not None and (not verified_at or _instant(verified_at) < history_after):
         return "history_outside_requested_reconciliation"
-    if descriptor.family == "flow" and evidence.get("observed_at") != census["observed_at"]:
-        return "flow_basis_not_verified"
+    if descriptor.family == "flow":
+        profile = evidence.get("measurement_profile", "")
+        proof = index.control(repository, "coverage.history_channel", channel)
+        if profile == daily.TRANSFERRED_PROFILE and history_after is None:
+            return ""
+        if (not profile or profile == daily.TRANSFERRED_PROFILE or not proof.get("basis")
+                or evidence.get("basis") != proof["basis"]):
+            return "flow_basis_not_verified"
     return ""
+
+
+def _refresh_ranges(root, first: str, last: str) -> dict[str, list[Row]]:
+    ranges: dict[str, list[Row]] = defaultdict(list)
+    for day in daily.list_days(root):
+        if day < first:
+            continue
+        for row in daily.read_planning_rows(root, day):
+            if (row["metric"] == "coverage.history_refresh" and row["scope_end_utc"] >= first
+                    and row["scope_start_utc"] <= last):
+                ranges[row["repository_id"]].append(row)
+    return ranges
+
+
+def _history_clock(index: _Partition, day: str, repository: str, channel: str, ranges: list[Row]) -> str:
+    census = index.control(repository, "coverage.history")
+    if census.get("status") != "complete":
+        return ""
+    proof = index.control(repository, "coverage.history_channel", channel)
+    direct = proof.get("observed_at") or census["observed_at"]
+    if not proof.get("basis"):
+        return direct
+    clocks = [direct, *(row["observed_at"] for row in ranges
+                         if row["scope_start_utc"] <= day <= row["scope_end_utc"])]
+    return max(clocks, key=_instant)
 
 
 def _evaluate(
     index: _Partition, day: str, repository: str, metric: str, descriptor: Metric,
     channel: str, dimensions: Mapping[str, str], history_after: dt.datetime | None,
-    require_resolved: bool,
+    require_resolved: bool, verified_at: str = "",
 ) -> Scope:
     archetype = {"metric": metric, "repository_id": repository, "channel": channel}
     shared = index.coverage(archetype)
-    error = _canonical_status(index, repository, descriptor, shared, history_after)
+    error = _canonical_status(index, repository, channel, descriptor, shared, history_after, verified_at)
     if error:
         status = shared.get("status", "not_observed")
         if status in ("complete", "partial") or error == "history_outside_requested_reconciliation":
@@ -419,6 +455,8 @@ def query(
     scopes = []
     known_population = True
     latest = defaultdict(list)
+    is_history = descriptor.family in ("history", "flow")
+    refresh = _refresh_ranges(root, first.isoformat(), last.isoformat()) if watermark is not None else {}
     for offset in range((last - first).days + 1):
         day = (first + dt.timedelta(days=offset)).isoformat()
         index = _Partition(daily.read_day(root, day))
@@ -437,10 +475,23 @@ def query(
             if not included(repository):
                 continue
             for scope_channel in channels:
+                verified = _history_clock(index, day, repository, scope_channel, refresh.get(repository, [])) if is_history else ""
+                proof = index.control(repository, descriptor.coverage, scope_channel)
                 scope = _evaluate(
                     index, day, repository, metric, descriptor, scope_channel,
-                    dimensions, watermark, require_resolved,
+                    dimensions, watermark, require_resolved, verified,
                 )
+                profile = proof.get("measurement_profile", "")
+                if descriptor.family == "flow" and profile == daily.TRANSFERRED_PROFILE:
+                    verified = ""
+                coordinate = {"metric": metric, "repository_id": repository, "channel": scope_channel, **dimensions}
+                detail = index.coverage(coordinate, material=True) if dimensions.keys() == set(MATERIAL_AXES) else {}
+                coverage = detail or proof
+                expected = coverage.get("expected")
+                scope = replace(scope, verified_at=verified, measurement_profile=profile,
+                                reason=scope.reason or coverage.get("reason", ""),
+                                coverage_measured=_number(coverage),
+                                coverage_expected=int(expected) if expected else None)
                 if snapshot != "partition":
                     latest[repository].append(scope)
                 else:
@@ -458,8 +509,17 @@ def query(
         scopes.append(selected)
 
     if not scopes and (descriptor.reduction == "unique" or descriptor.grain == "item"):
-        return Result(None, None, "not_applicable", 0, 0, ())
-    return _aggregation(scopes, known_population=known_population)
+        result = Result(None, None, "not_applicable", 0, 0, ())
+    elif len({scope.measurement_profile for scope in scopes
+              if scope.value is not None and scope.measurement_profile}) > 1:
+        measured = sum(scope.value is not None for scope in scopes)
+        expected = sum(scope.status != "not_applicable" for scope in scopes) if known_population else None
+        result = Result(None, None, "partial", measured, expected, tuple(scopes))
+    else:
+        result = _aggregation(scopes, known_population=known_population)
+    if taxonomy is not None and (selected_sectors or selected_cohorts):
+        result = replace(result, taxonomy_version=taxonomy.version)
+    return result
 
 
 def read_items(root, metric: str, day: str | dt.date, repository_id: str | int) -> SourceItems:

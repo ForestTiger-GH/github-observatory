@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
+import io
 import os
 import re
 import tempfile
@@ -20,6 +22,7 @@ from metrics import CHANNELS, FAMILIES, MATERIAL_AXES, METRICS, OPERATIONS, STAT
 DAILY_FIELDS = (
     "repository_id", "repository", "metric", *MATERIAL_AXES, "channel", "item",
     "value", "status", "observed_at", "window_start_utc", "window_end_utc", "time_basis",
+    "basis", "measurement_profile", "scope_start_utc", "scope_end_utc", "reason", "expected",
 )
 _FIELDS = frozenset(DAILY_FIELDS)
 _NUMBER = re.compile(r"(?:0|[1-9][0-9]*)\Z")
@@ -33,6 +36,33 @@ _PROVIDER_LANGUAGE = re.compile(r"[\w+.#*' /()&!$@,:-]{1,100}\Z")
 _TIME_BASES = ("source_observation", "run_start_proxy")
 _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_PROFILE = re.compile(r"(?P<method>[a-z-]+)-v2-(?P<classifier>[0-9a-f]{16})\Z")
+TRANSFERRED_PROFILE = "transferred-v1"
+LINGUIST_PROFILE = "linguist-api-v1"
+_BODY_FIELDS = ("metric", *MATERIAL_AXES, "value", "status", "reason", "expected")
+_REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
+_REPEAT = "="
+_BODY_SPEC = {
+    "stock_tree": ("stock", "coverage.stock_tree"),
+    "languages": ("languages", "coverage.github_languages"),
+}
+_STOCK_REACHABILITY = frozenset({"reachable_commits", "coverage.stock_reachable"})
+_FLOW_METHODS = {
+    "coverage.flow_operations": "operations",
+    "coverage.flow_paths": "operations",
+    "coverage.flow_before": "bytes",
+    "coverage.flow_after": "bytes",
+    "coverage.flow_text_inserted": "text",
+    "coverage.flow_text_removed": "text",
+}
+_LIMIT_REASONS = frozenset({
+    "source_permission", "source_rate_limited", "source_invalid", "source_unavailable",
+    "graph_incomplete", "tree_truncated", "blob_fetch_failed", "blob_size_limit",
+    "unsupported_encoding", "text_diff_timeout", "text_diff_failed", "text_memory_limit", "text_disabled",
+    "run_budget", "disk_budget",
+    "pending_replay", "bucket_omitted", "bucket_expired",
+})
 
 
 def _day(value: str | dt.date) -> dt.date:
@@ -134,6 +164,53 @@ def _validate_time(observation: dict[str, str], day: dt.date, temporal: str) -> 
             raise ValueError("Time-window bounds require an ordered rolling source window")
 
 
+def _profile_method(profile: str) -> str:
+    match = _PROFILE.fullmatch(profile)
+    return match["method"] if match else ""
+
+
+def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
+    metric = observation["metric"]
+    basis, profile = (observation[field] for field in ("basis", "measurement_profile"))
+    start, end = (observation[field] for field in ("scope_start_utc", "scope_end_utc"))
+    reason = observation["reason"]
+    common = not _is_material(observation)
+    flow_method = _FLOW_METHODS.get(metric) if common else None
+    if basis and (not _DIGEST.fullmatch(basis) or not (
+        flow_method or metric in ("coverage.history_channel", "flow.empty")
+    )):
+        raise ValueError("Membership basis is invalid for this observation")
+    if metric == "coverage.history_channel" and (observation["status"] != "complete"
+                                                   or not observation["observed_at"]):
+        raise ValueError("A census channel control requires a complete dated observation")
+    if profile:
+        method = _profile_method(profile)
+        accepted = (
+            flow_method and (method == flow_method or flow_method == "text" and method == "text-disabled")
+            or metric in ("snapshot.stock_tree", "coverage.stock_tree") and method == "stock"
+            or metric == "snapshot.languages" and profile == LINGUIST_PROFILE
+            or metric == "flow.empty" and method in ("empty", "empty-text-disabled")
+            or profile == TRANSFERRED_PROFILE and (
+                flow_method or metric in ("flow.empty", "snapshot.stock_tree", "coverage.stock_tree")
+            )
+        )
+        if not accepted:
+            raise ValueError("Measurement profile is invalid for this observation")
+        if flow_method and profile != TRANSFERRED_PROFILE and not basis:
+            raise ValueError("Current flow profile requires its census channel basis")
+    if flow_method and basis and not profile:
+        raise ValueError("Flow basis requires a measurement profile")
+    if metric == "coverage.history_refresh":
+        if (not start or not end or _day(start) > _day(end) or _day(end) > day
+                or observation["status"] != "complete" or observation["time_basis"] != "source_observation"):
+            raise ValueError("History refresh requires a verified closed UTC date range")
+    elif start or end:
+        raise ValueError("A closed-date scope is only applicable to history refresh")
+    if reason and (reason not in _LIMIT_REASONS or not METRICS[metric].control
+                   or observation["status"] == "complete"):
+        raise ValueError("Invalid coverage limitation reason")
+
+
 def _validate_row(observation: dict[str, str], day: dt.date) -> None:
     name = observation["metric"]
     metric = METRICS.get(name)
@@ -173,9 +250,13 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         valid = safe_traffic_path(item, label) if metric.family == "paths" else safe_referrer_label(item)
         if not valid:
             raise ValueError("Unsafe Traffic item")
+    elif metric.unit == "reference":
+        if not _DIGEST.fullmatch(item):
+            raise ValueError("Snapshot reference requires a content digest")
     elif item:
         raise ValueError("Item coordinate is inapplicable to this metric")
     _validate_time(observation, day, metric.temporal)
+    _validate_evidence(observation, day)
 
     value, status = observation["value"], observation["status"]
     if status and status not in STATUSES:
@@ -184,6 +265,16 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         raise ValueError("Observation values must be nonnegative decimal integers")
     if value and status and status not in _MEASURED:
         raise ValueError("An unmeasured observation cannot carry a numeric value")
+    expected = observation["expected"]
+    if expected and (not metric.control or metric.unit == "status" or not _NUMBER.fullmatch(expected)
+                     or value and int(expected) < int(value)
+                     or status == "complete" and expected != value):
+        raise ValueError("A known coverage denominator must bound its measured count")
+    if metric.reduction == "form":
+        if (value or status != "complete" or not observation["observed_at"]
+                or not observation["measurement_profile"] or (metric.unit == "marker" and not observation["basis"])):
+            raise ValueError("Incomplete compact observation form")
+        return
     if metric.control and (not status or metric.unit == "status" and value):
         raise ValueError("Invalid population control")
     if metric.unit == "presence" and value not in ("0", "1"):
@@ -198,6 +289,9 @@ def _validate_association(observation, index) -> None:
     metric = METRICS[observation["metric"]]
     root_key = coverage_key(observation)
     parent = index.get(root_key)
+    if observation["metric"] == "commits":
+        parent = _get(index, "coverage.history_channel", observation["repository_id"],
+                      channel=observation["channel"]) or parent
     material = _is_material(observation)
     joint_control = metric.control and metric.material and material
     if joint_control:
@@ -252,6 +346,14 @@ def _check_counts(index, families, labels) -> None:
                 counts = [_amount(_get(index, "commits", rid, channel=channel)) for channel in CHANNELS]
                 if None in counts or _amount(control) not in (None, sum(counts)):
                     raise ValueError("Complete history requires both channel counts")
+            for channel in CHANNELS:
+                proof = _get(index, "coverage.history_channel", rid, channel=channel)
+                if proof:
+                    count = _get(index, "commits", rid, channel=channel)
+                    if not control or control["status"] != "complete" or _amount(count) is None:
+                        raise ValueError("A census basis requires a complete census count")
+                    if any(count[key] and proof[key] != count[key] for key in ("observed_at", "time_basis")):
+                        raise ValueError("A census basis disagrees with its count observation time")
         elif family == "stock":
             control = _get(index, "coverage.stock_files_detail", rid)
             if control and control["status"] == "complete" and control["value"]:
@@ -263,10 +365,18 @@ def _check_counts(index, families, labels) -> None:
                 control = _get(index, "coverage.flow_operations", rid, channel=channel)
                 if control and control["status"] == "complete" and control["value"]:
                     _check_operation_count(group, channel, int(control["value"]))
+                proof = _get(index, "coverage.history_channel", rid, channel=channel)
+                for item in group:
+                    if item["channel"] == channel and item["basis"] and (not proof or item["basis"] != proof["basis"]):
+                        raise ValueError("Flow basis does not match the census channel")
         elif family in ("views", "clones"):
             count = _get(index, family, rid)
             control = _get(index, f"coverage.traffic_{family}", rid)
-            _check_traffic_pair(count, _get(index, "unique_" + family, rid))
+            unique = _get(index, "unique_" + family, rid)
+            _check_traffic_pair(count, unique, control)
+            if _amount(count) is not None and (not control or control["status"] != "complete"
+                                                or not control["observed_at"]):
+                raise ValueError("Measured daily Traffic requires a complete dated source control")
             if control and control["status"] == "complete" and _amount(count) is None:
                 raise ValueError("Complete daily Traffic requires the returned source bucket")
         elif family in ("referrers", "paths", "languages"):
@@ -290,11 +400,13 @@ def _check_operation_count(group, channel: str, expected: int) -> None:
         raise ValueError("Operation counts do not reconcile the complete population")
 
 
-def _check_traffic_pair(count, unique) -> None:
+def _check_traffic_pair(count, unique, control=None) -> None:
     total, distinct = _amount(count), _amount(unique)
     if (total is None) != (distinct is None) or (total is not None and total < distinct):
         raise ValueError("Traffic needs paired count and valid unique count")
-    if total is not None and any(count[key] != unique[key] for key in ("status", "observed_at", "time_basis")):
+    keys = ("status", "observed_at", "time_basis")
+    if total is not None and any((count[key] or (control or {}).get(key, ""))
+                                 != (unique[key] or (control or {}).get(key, "")) for key in keys):
         raise ValueError("Traffic counts require one observation basis")
 
 
@@ -365,6 +477,8 @@ def validate_day(rows: Iterable[Mapping[str, Any]], day: str | dt.date) -> list[
             raise ValueError("Observation row does not match the canonical header")
         observation = {field: _cell(supplied[field]) for field in DAILY_FIELDS}
         _validate_row(observation, date)
+        if METRICS[observation["metric"]].reduction == "form":
+            raise ValueError("Compact observations require expansion before semantic validation")
         key = row_key(observation)
         if key in index:
             raise ValueError("Duplicate observation key")
@@ -394,61 +508,358 @@ def list_days(root: str | Path) -> list[str]:
                   if _DATE.fullmatch(path.stem) and path == day_path(base, path.stem))
 
 
+def _csv_rows(stream, fields: tuple[str, ...]):
+    reader = csv.DictReader(stream, strict=True)
+    try:
+        if tuple(reader.fieldnames or ()) != fields:
+            raise ValueError("Unexpected observation CSV header")
+        for item in reader:
+            if None in item or None in item.values():
+                raise ValueError("Observation field count does not match the header")
+            yield item
+    except csv.Error as exc:
+        raise ValueError("Invalid observation CSV encoding") from exc
+
+
 def _read_rows(path: Path):
+    _check_regular_path(path)
     try:
         file = path.open("r", encoding="utf-8", newline="")
     except FileNotFoundError:
         return
     with file:
-        reader = csv.DictReader(file, strict=True)
-        try:
-            if tuple(reader.fieldnames or ()) != DAILY_FIELDS:
-                raise ValueError("Unexpected observation CSV header")
-            for item in reader:
-                if None in item or None in item.values():
-                    raise ValueError("Observation field count does not match the header")
-                yield item
-        except csv.Error as exc:
-            raise ValueError("Invalid observation CSV encoding") from exc
+        yield from _daily_cells(_csv_rows(file, DAILY_FIELDS), encode=False)
+
+
+def _daily_cells(rows: Iterable[dict[str, str]], *, encode: bool):
+    prior = defaultdict(dict)
+    for observation in rows:
+        item = dict(observation)
+        previous = prior[item["repository_id"]]
+        for field in _REPEAT_FIELDS:
+            value = item[field]
+            if not value:
+                continue
+            if encode and previous.get(field) == value:
+                item[field] = _REPEAT
+            elif not encode and value == _REPEAT:
+                if field not in previous:
+                    raise ValueError("An observation repeat requires a prior value in its repository scope")
+                item[field] = previous[field]
+            else:
+                previous[field] = value
+        yield item
+
+
+def _csv_bytes(fields: tuple[str, ...], rows: Iterable[Mapping[str, str]]) -> bytes:
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fields, lineterminator="\n", extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    return stream.getvalue().encode("utf-8")
+
+
+def _check_regular_path(path: Path) -> None:
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("Observation paths must not use symbolic links")
+
+
+def body_path(root: str | Path, family: str, digest: str) -> Path:
+    if family not in _BODY_SPEC or not _DIGEST.fullmatch(digest):
+        raise ValueError("Invalid snapshot body address")
+    return Path(root) / "state" / family / digest[:2] / f"{digest}.csv"
+
+
+def is_body_path(path: str | Path) -> bool:
+    parts = Path(path).parts
+    if len(parts) != 4 or parts[0] != "state" or not parts[3].endswith(".csv"):
+        return False
+    try:
+        return body_path("", parts[1], parts[3][:-4]).parts == parts
+    except ValueError:
+        return False
+
+
+def _body_digest(reference: Mapping[str, str], payload: bytes) -> str:
+    identity = "\0".join(("observatory-state-v1", reference["metric"], reference["repository_id"],
+                           reference["measurement_profile"], ""))
+    return hashlib.sha256(identity.encode("ascii") + payload).hexdigest()
+
+
+def _snapshot_family(reference: Mapping[str, str]) -> str:
+    return reference["metric"].removeprefix("snapshot.")
+
+
+def _tree_family(candidate: Mapping[str, str], family: str) -> bool:
+    return (METRICS[candidate["metric"]].family == _BODY_SPEC[family][0]
+            and candidate["metric"] not in _STOCK_REACHABILITY
+            and METRICS[candidate["metric"]].reduction != "form")
+
+
+def _snapshot_rows(reference: Mapping[str, str], entries: list[dict[str, str]]) -> list[dict[str, str]]:
+    family = _snapshot_family(reference)
+    control = _BODY_SPEC[family][1]
+    if any(entry["metric"] not in METRICS or not _tree_family(entry, family) for entry in entries):
+        raise ValueError("Snapshot body includes an observation outside its family")
+    complete = {entry["metric"] for entry in entries if entry["status"] == "complete" and not _is_material(entry)}
+    if control not in complete or family == "stock_tree" and not {
+        "coverage.stock_files_detail", "coverage.stock_bytes",
+    }.issubset(complete):
+        raise ValueError("Snapshot body lacks the complete family controls")
+    result = []
+    for entry in entries:
+        name = entry["metric"]
+        clock = {} if METRICS[name].grain == "language" or _is_material(entry) else {
+            field: reference[field] for field in ("repository", "observed_at", "time_basis")
+        }
+        profile = reference["measurement_profile"] if name == "coverage.stock_tree" else ""
+        result.append(row(name, reference["repository_id"], **{
+            field: entry[field] for field in _BODY_FIELDS if field != "metric"
+        }, **clock, measurement_profile=profile))
+    return result
+
+
+def _body_rows(root: str | Path, reference: Mapping[str, str]) -> list[dict[str, str]]:
+    path = body_path(root, _snapshot_family(reference), reference["item"])
+    _check_regular_path(path)
+    try:
+        payload = path.read_bytes()
+    except FileNotFoundError as exc:
+        raise ValueError("Referenced snapshot body is missing") from exc
+    if _body_digest(reference, payload) != reference["item"]:
+        raise ValueError("Snapshot body digest does not match its daily reference")
+    entries = list(_csv_rows(io.StringIO(payload.decode("utf-8"), newline=""), _BODY_FIELDS))
+    rows = _snapshot_rows(reference, entries)
+    if _csv_bytes(_BODY_FIELDS, sorted(rows, key=row_key)) != payload:
+        raise ValueError("Snapshot body is outside canonical encoding")
+    return rows
+
+
+def _empty_rows(marker: Mapping[str, str]) -> list[dict[str, str]]:
+    profile = marker["measurement_profile"]
+    parsed = _PROFILE.fullmatch(profile)
+    text_disabled = bool(parsed and parsed["method"] == "empty-text-disabled")
+    common = {field: marker[field] for field in ("repository", "channel", "observed_at", "time_basis")}
+    rid = marker["repository_id"]
+    controls = []
+    for metric, method in _FLOW_METHODS.items():
+        disabled = method == "text" and text_disabled
+        if disabled:
+            method = "text-disabled"
+        control_profile = f"{method}-v2-{parsed['classifier']}" if parsed else TRANSFERRED_PROFILE
+        controls.append(row(metric, rid, **common, basis=marker["basis"], measurement_profile=control_profile,
+                            value=None if disabled else 0, status="not_observed" if disabled else "complete",
+                            reason="text_disabled" if disabled else ""))
+    return [*controls, row("unique_changed_paths", rid, **common, status="complete", value=0)]
+
+
+def _check_empty_census(marker: Mapping[str, str], index: Mapping[tuple[str, ...], dict[str, str]]) -> None:
+    rid, channel = marker["repository_id"], marker["channel"]
+    count = _get(index, "commits", rid, channel=channel)
+    census = _get(index, "coverage.history_channel", rid, channel=channel)
+    control = _get(index, "coverage.history", rid)
+    if (_amount(count) != 0 or not census or census["basis"] != marker["basis"]
+            or not control or control["status"] != "complete"):
+        raise ValueError("Empty flow marker requires matching zero census evidence")
+
+
+def _snapshot_candidate(scope: list[dict[str, str]], family: str):
+    control = next((item for item in scope if item["metric"] == _BODY_SPEC[family][1]), None)
+    if not control or not control["observed_at"] or control["status"] != "complete":
+        return None
+    profile = control["measurement_profile"] if family == "stock_tree" else LINGUIST_PROFILE
+    if not profile:
+        return None
+    reference = row(f"snapshot.{family}", control["repository_id"], repository=control["repository"],
+                    status="complete", observed_at=control["observed_at"], time_basis=control["time_basis"],
+                    measurement_profile=profile)
+    entries = [{field: item[field] for field in _BODY_FIELDS} for item in scope]
+    try:
+        expanded = _snapshot_rows(reference, entries)
+    except ValueError:
+        return None
+    if expanded != scope:
+        return None
+    payload = _csv_bytes(_BODY_FIELDS, scope)
+    reference["item"] = _body_digest(reference, payload)
+    return reference, payload
+
+
+def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...], dict[str, str]]):
+    if {item["metric"] for item in scope} != {*_FLOW_METHODS, "unique_changed_paths"}:
+        return None
+    controls = {item["metric"]: item for item in scope}
+    root = controls["coverage.flow_operations"]
+    rid, channel = root["repository_id"], root["channel"]
+    count = _get(index, "commits", rid, channel=channel)
+    if _amount(count) != 0 or not root["basis"] or not root["observed_at"]:
+        return None
+    profile = root["measurement_profile"]
+    parsed = _PROFILE.fullmatch(profile)
+    if parsed:
+        mode = "empty-text-disabled" if controls["coverage.flow_text_inserted"]["status"] == "not_observed" else "empty"
+        profile = f"{mode}-v2-{parsed['classifier']}"
+    marker = row("flow.empty", rid, repository=root["repository"], channel=channel, basis=root["basis"],
+                 measurement_profile=profile, observed_at=root["observed_at"], time_basis=root["time_basis"],
+                 status="complete")
+    return marker if sorted(_empty_rows(marker), key=row_key) == scope else None
+
+
+def _compact(rows: list[dict[str, str]]):
+    candidates: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
+    inline = []
+    for item in rows:
+        metric = item["metric"]
+        family = METRICS[metric].family
+        if family in ("stock", "languages") and metric not in _STOCK_REACHABILITY:
+            candidates[(item["repository_id"], "stock_tree" if family == "stock" else family, "")].append(item)
+        elif family == "flow":
+            candidates[(item["repository_id"], family, item["channel"])].append(item)
+        else:
+            inline.append(item)
+    index = {row_key(item): item for item in rows}
+    bodies = []
+    for (_, family, _), scope in candidates.items():
+        if family == "flow":
+            marker = _empty_candidate(scope, index)
+            inline.extend([marker] if marker else scope)
+        else:
+            snapshot = _snapshot_candidate(scope, family)
+            if snapshot:
+                reference, payload = snapshot
+                inline.append(reference)
+                bodies.append((reference, payload))
+            else:
+                inline.extend(scope)
+    return sorted(inline, key=row_key), bodies
+
+
+def _expand(root: str | Path, rows: list[dict[str, str]], day: dt.date) -> list[dict[str, str]]:
+    references = {}
+    markers = {}
+    inline = []
+    for item in rows:
+        metric = METRICS.get(item["metric"])
+        if not metric or metric.reduction != "form":
+            inline.append(item)
+            continue
+        _validate_row(item, day)
+        if metric.unit == "marker":
+            members = markers
+            key = item["repository_id"], item["channel"]
+        else:
+            members = references
+            key = item["repository_id"], _snapshot_family(item)
+        if key in members:
+            raise ValueError("Duplicate compact observation scope")
+        members[key] = item
+
+    for item in inline:
+        name = item["metric"]
+        descriptor = METRICS.get(name)
+        if not descriptor:
+            continue
+        rid, family = item["repository_id"], descriptor.family
+        snapshot_family = "stock_tree" if family == "stock" else family
+        if (rid, snapshot_family) in references and _tree_family(item, snapshot_family):
+            raise ValueError("Inline scope conflicts with a snapshot reference")
+        if family == "flow" and (rid, item["channel"]) in markers:
+            raise ValueError("Inline flow conflicts with an empty marker")
+
+    index = {row_key(item): item for item in inline}
+    for marker in markers.values():
+        _check_empty_census(marker, index)
+        inline.extend(_empty_rows(marker))
+    for reference in references.values():
+        inline.extend(_body_rows(root, reference))
+    return inline
 
 
 def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
-    path = day_path(root, day)
-    return validate_day(_read_rows(path), day) if path.exists() else []
+    date = _day(day)
+    path = day_path(root, date)
+    _check_regular_path(path)
+    if not path.exists():
+        return []
+    return validate_day(_expand(root, list(_read_rows(path)), date), date)
+
+
+def body_references(root: str | Path, day: str | dt.date) -> set[str]:
+    """List physical snapshot targets. Full semantic admission uses read_day."""
+    date = _day(day)
+    paths = set()
+    for item in _read_rows(day_path(root, date)):
+        if item["metric"].startswith("snapshot."):
+            _validate_row(item, date)
+            paths.add(body_path("", _snapshot_family(item), item["item"]).as_posix())
+    return paths
 
 
 def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
-    """Read only the census and enclosing flow controls for recovery planning."""
+    """Read sources and controls for planning without decoding stock or Linguist bodies."""
     date = _day(day)
     observed = {}
+    markers = []
     for item in _read_rows(day_path(root, date)):
         metric = item["metric"]
-        if metric not in ("coverage.history", "commits") and (
-            not metric.startswith("coverage.flow_") or _is_material(item)
-        ):
+        if metric not in (
+            "coverage.history", "coverage.history_channel", "coverage.history_refresh", "commits",
+            "snapshot.stock_tree", "snapshot.languages", "flow.empty",
+        ) and (metric not in _FLOW_METHODS or _is_material(item)):
             continue
         _validate_row(item, date)
-        key = row_key(item)
-        if key in observed:
-            raise ValueError("Duplicate observation planning key")
-        observed[key] = item
-    return list(observed.values())
+        if metric == "flow.empty":
+            markers.append(item)
+        for value in _empty_rows(item)[:-1] if metric == "flow.empty" else (item,):
+            key = row_key(value)
+            if key in observed:
+                raise ValueError("Duplicate observation planning key")
+            observed[key] = value
+    for marker in markers:
+        _check_empty_census(marker, observed)
+    return [observed[key] for key in sorted(observed)]
+
+
+def _write_snapshot(path: Path, payload: bytes) -> None:
+    _check_regular_path(path)
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError("An immutable snapshot body cannot be replaced")
+        return
+    _write_bytes(path, payload, immutable=True)
+
+
+def _write_bytes(path: Path, payload: bytes, *, immutable: bool = False) -> None:
+    _check_regular_path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(payload)
+            file.close()
+            if immutable:
+                try:
+                    os.link(temporary, path)
+                except FileExistsError:
+                    _check_regular_path(path)
+                    if path.read_bytes() != payload:
+                        raise ValueError("An immutable snapshot body cannot be replaced") from None
+            else:
+                os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def write_day(root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]]) -> Path:
     validated = validate_day(rows, day)
+    physical, bodies = _compact(validated)
     path = day_path(root, day)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        try:
-            writer = csv.DictWriter(file, DAILY_FIELDS, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(validated)
-            file.close()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    payload = _csv_bytes(DAILY_FIELDS, _daily_cells(physical, encode=True))
+    for reference, body in bodies:
+        _write_snapshot(body_path(root, _snapshot_family(reference), reference["item"]), body)
+    _check_regular_path(path)
+    if not path.exists() or path.read_bytes() != payload:
+        _write_bytes(path, payload)
     return path
 
 

@@ -2,7 +2,7 @@ name: Collect GitHub Observatory
 
 on:
   schedule:
-    - cron: "0 2 * * *"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -14,9 +14,11 @@ concurrency:
 
 jobs:
   collect:
-    if: github.repository == 'ForestTiger-GH/github-observatory' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'ForestTiger-GH/github-observatory' && github.ref == 'refs/heads/main' &&
+      toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 240
     permissions:
       contents: write
     env:
@@ -26,6 +28,13 @@ jobs:
       OBSERVATORY_RUN_ID: ${{ format('actions-{0}-{1}', github.run_id, github.run_attempt) }}
 
     steps:
+      - name: Set job deadline
+        shell: bash
+        run: |
+          started=$(date -u +%s)
+          printf 'OBSERVATORY_JOB_START_UNIX=%s\nOBSERVATORY_JOB_DEADLINE_UNIX=%s\n' \
+            "$started" "$((started + 240 * 60))" >> "$GITHUB_ENV"
+
       - name: Checkout Observatory
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,24 +53,35 @@ jobs:
         run: |
           umask 077
           runtime=$(mktemp -d "$RUNNER_TEMP/observatory.XXXXXXXX")
-          mkdir "$runtime/state" "$runtime/work"
-          printf 'OBSERVATORY_STATE_ROOT=%s/state\nTMPDIR=%s/work\n' "$runtime" "$runtime" >> "$GITHUB_ENV"
+          mkdir "$runtime/state" "$runtime/checkpoint" "$runtime/work"
+          printf 'OBSERVATORY_STATE_ROOT=%s/state\nOBSERVATORY_CHECKPOINT_ROOT=%s/checkpoint\nTMPDIR=%s/work\n' \
+            "$runtime" "$runtime" "$runtime" >> "$GITHUB_ENV"
           printf 'checkout_commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python scripts/publish.py --check-contract
+
+      - name: Restore protected checkpoint
+        id: restore
+        env:
+          OBSERVATORY_CHECKPOINT_URL: ${{ secrets.OBSERVATORY_CHECKPOINT_URL }}
+          OBSERVATORY_CHECKPOINT_TOKEN: ${{ secrets.OBSERVATORY_CHECKPOINT_TOKEN }}
+        run: python scripts/state.py restore
 
       - name: Collect closed-day observations
         id: collection
         shell: bash
         env:
           OBSERVATORY_TOKEN: ${{ secrets.OBSERVATORY_TOKEN }}
+          OBSERVATORY_MEMBERSHIP_KEY: ${{ secrets.OBSERVATORY_MEMBERSHIP_KEY }}
         run: |
           result=0
-          python scripts/collect.py --git-profile auto --max-days 30 --max-requests 5000 --timeout-seconds 1200 || result=$?
+          python scripts/collect.py --git-profile auto --max-days 30 --max-requests 5000 --timeout-seconds 12600 || result=$?
           printf 'exit_code=%s\n' "$result" >> "$GITHUB_OUTPUT"
 
       - name: Publish admitted observations
         id: publication
-        if: steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1' || steps.collection.outputs.exit_code == '3'
+        if: >-
+          steps.collection.outputs.exit_code == '0' || steps.collection.outputs.exit_code == '1' ||
+          steps.collection.outputs.exit_code == '3' || steps.collection.outputs.exit_code == '4'
         shell: bash
         env:
           COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
@@ -71,44 +91,24 @@ jobs:
           git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python scripts/publish.py --collection-exit "$COLLECTION_EXIT"
 
+      - name: Store protected checkpoint
+        id: save
+        if: steps.publication.outputs.checkpoint_status == 'advanced'
+        env:
+          OBSERVATORY_CHECKPOINT_URL: ${{ secrets.OBSERVATORY_CHECKPOINT_URL }}
+          OBSERVATORY_CHECKPOINT_TOKEN: ${{ secrets.OBSERVATORY_CHECKPOINT_TOKEN }}
+        run: python scripts/state.py save
+
       - name: Report collection and publication outcome
         if: always() && !cancelled()
-        shell: bash
         env:
           COLLECTION_EXIT: ${{ steps.collection.outputs.exit_code }}
-          PUBLICATION_OUTCOME: ${{ steps.publication.outcome }}
+          PUBLICATION_RESULT: ${{ steps.publication.outputs.publication_result }}
           PUBLICATION_ERROR: ${{ steps.publication.outputs.error_code }}
           EVENT_COMMIT: ${{ github.sha }}
           CHECKOUT_COMMIT: ${{ steps.runtime.outputs.checkout_commit }}
-          TARGET_START: ${{ steps.publication.outputs.target_start }}
-          TARGET_END: ${{ steps.publication.outputs.target_end }}
-          CHANGED_DAYS: ${{ steps.publication.outputs.changed_days }}
           PUBLISHED_COMMIT: ${{ steps.publication.outputs.published_commit }}
-        run: |
-          case "$COLLECTION_EXIT" in
-            0) collection=complete ;;
-            1) collection=degraded ;;
-            3) collection=source_unavailable ;;
-            '') collection=not_started ;;
-            *) collection=fatal ;;
-          esac
-          {
-            printf '### Observatory %s execution\n\n' "$OBSERVATORY_MODE"
-            printf -- '- Attempt: %s\n' "$OBSERVATORY_RUN_ID"
-            printf -- '- Event commit: %s\n' "$EVENT_COMMIT"
-            printf -- '- Checkout commit: %s\n' "${CHECKOUT_COMMIT:-unavailable}"
-            printf -- '- Collection: %s\n' "$collection"
-            printf -- '- Runtime: ephemeral\n'
-            printf -- '- Publication: %s\n' "$PUBLICATION_OUTCOME"
-            if [[ -n "$TARGET_START" ]]; then
-              printf -- '- Target dates (UTC): %s to %s\n' "$TARGET_START" "$TARGET_END"
-              printf -- '- Admitted date files: %s\n' "$CHANGED_DAYS"
-            fi
-            if [[ -n "$PUBLISHED_COMMIT" ]]; then
-              printf -- '- Confirmed commit: %s\n' "$PUBLISHED_COMMIT"
-            fi
-            if [[ -n "$PUBLICATION_ERROR" ]]; then
-              printf -- '- Publication failure: %s\n' "$PUBLICATION_ERROR"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          [[ "$collection" == "complete" && "$PUBLICATION_OUTCOME" == "success" ]]
+          CHECKPOINT_RESTORE: ${{ steps.restore.outputs.checkpoint_restore }}
+          CHECKPOINT_STATUS: ${{ steps.publication.outputs.checkpoint_status }}
+          CHECKPOINT_SAVE: ${{ steps.save.outputs.checkpoint_save }}
+        run: python scripts/publish.py --report

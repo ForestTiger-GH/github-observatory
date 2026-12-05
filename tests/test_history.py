@@ -1,10 +1,14 @@
 from pathlib import Path
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from github_api import GitHubAPIError
-from history import group_commits, history_fields, list_commits, plan_dirty_days, resolve_head
+from history import HeadResolution, group_commits, history_fields, list_commits, native_groups, plan_dirty_days, resolve_head
+from materials import GitObjects
 
 REPO = {"id": "1", "full_name": "example/project"}
 
@@ -95,6 +99,43 @@ class HistoryContracts(unittest.TestCase):
         self.assertEqual(history_fields(values), {"commits": 3, "non_merge_commits": 2, "merge_commits": 1, "commits_expected": 3, "commits_processed": 3})
         values[0]["committedDate"] = "2026-01-02T00:30:00+03:00"
         self.assertIn("2026-01-01", group_commits(values, "2026-01-01"))
+
+    def test_native_difference_keeps_survivors_and_finds_preexisting_calendar_gaps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            subprocess.run(["git", "init", "--quiet", "--bare", directory], check=True)
+            env = dict(os.environ, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="a@example.test",
+                       GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="a@example.test")
+
+            def commit(day, subject, *parents):
+                when = day + "T12:00:00Z"
+                parent_args = [arg for parent in parents for arg in ("-p", parent)]
+                return subprocess.check_output(
+                    ["git", "-C", directory, "commit-tree", tree, "-m", subject, *parent_args],
+                    env=dict(env, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when),
+                ).decode().strip()
+
+            tree = subprocess.check_output(["git", "-C", directory, "mktree"], input=b"").decode().strip()
+            root = commit("2026-01-01", "survivor")
+            replaced = commit("2026-01-02", "old member", root)
+            old = commit("2026-01-03", "deleted day", replaced)
+            new_member = commit("2026-01-02", "same-count replacement", root)
+            late = commit("2025-11-01", "previously unseen day", root)
+            merge = commit("2026-01-04", "merge", new_member, late)
+            future = commit("2026-01-06", "held for cutoff", merge)
+            proven = {"fingerprint": "b" * 64, "basis": "c" * 64, "count": 1}
+            graph = native_groups(
+                GitObjects(path, {}), HeadResolution(future, 5, False, tree_oid=tree),
+                {"accepted_head": old, "accepted_tree": tree, "reachable_commits": 3,
+                 "census_membership": {"2026-01-01/non_merge": proven}}, "2026-01-04", set(),
+            )
+            self.assertEqual(graph.retained, {"2026-01-01/non_merge": proven})
+            self.assertEqual([node["oid"] for node in graph.groups["2025-11-01"]], [late])
+            self.assertEqual([node["oid"] for node in graph.groups["2026-01-02"]], [new_member])
+            self.assertEqual(graph.groups["2026-01-03"], [])
+            self.assertEqual(graph.groups["2026-01-04"][0]["parents"], [new_member])
+            self.assertEqual(graph.groups["2026-01-04"][0]["parent_count"], 2)
+            self.assertEqual(graph.next_eligible_date, "2026-01-06")
 
 
 if __name__ == "__main__": unittest.main()

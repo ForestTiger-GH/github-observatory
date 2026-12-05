@@ -172,20 +172,45 @@ class ClassificationTests(unittest.TestCase):
 
 
 class PortfolioClassificationTests(unittest.TestCase):
-    def test_owner_assignments_and_pending(self):
+    def test_explicit_and_unassigned_other_repositories(self):
         groups = load_repository_groups()
         self.assertEqual({key: len(members) for key, members in groups.sectors.items()}, {
             "platforms": 3, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 14,
-            "data": 4, "business": 4, "trading": 3, "others": 2,
+            "data": 6, "business": 3, "trading": 3, "others": 1,
         })
         self.assertEqual(groups.sector("1169689333"), "platforms")
         self.assertEqual(groups.sector("990158962"), "trading")
         self.assertEqual(groups.sector("1169689579"), "trading")
         self.assertEqual(groups.sector("1423739485"), "trading")
         self.assertEqual(groups.sector("347684425"), "business")
-        self.assertEqual(groups.sector("1381835317"), "others")
+        self.assertEqual(groups.sector("1381835317"), "data")
+        self.assertEqual(groups.sector("1144531837"), "data")
+        self.assertEqual(groups.sector("1371796532"), "others")
+        self.assertTrue(groups.assigned("1371796532"))
+        self.assertEqual(list(groups.sector_labels)[-1], "others")
         for identifier in ("1457151892", "1460005411", "1463067557"):
-            self.assertEqual(groups.sector(identifier), "pending")
+            self.assertEqual(groups.sector(identifier), "others")
+            self.assertFalse(groups.assigned(identifier))
+
+    def test_taxonomy_version_tracks_sector_order_and_membership(self):
+        config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
+        before = load_repository_groups()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "groups.json"
+            path.write_text(json.dumps(config, separators=(",", ":")))
+            self.assertEqual(load_repository_groups(path).version, before.version)
+
+            sectors = config["sectors"]
+            config["sectors"] = {"data": sectors["data"], **sectors}
+            path.write_text(json.dumps(config))
+            reordered = load_repository_groups(path)
+            self.assertNotEqual(reordered.version, before.version)
+
+            sectors["others"]["members"]["1463067557"] = "Tablinum"
+            path.write_text(json.dumps(config))
+            updated = load_repository_groups(path)
+            self.assertNotEqual(updated.version, reordered.version)
+            self.assertTrue(updated.assigned("1463067557"))
 
     def test_distinct_grouping_and_material_scope(self):
         groups = load_repository_groups()

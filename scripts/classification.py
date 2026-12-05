@@ -55,22 +55,35 @@ def read_json(path: Path) -> dict:
     return result
 
 
+ENCODING_MARKS = (b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")
+BINARY_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"PK\x03\x04",
+                b"%PDF-", b"\x7fELF", b"\x00asm", b"SQLite format 3\x00", b"Rar!\x1a\x07", b"\x1f\x8b")
+CONTROL_CHARACTERS = re.compile(r"[\x01-\x08\x0b\x0e-\x1f]")
+
+
+def measured_content_kind(prefix: bytes, has_nul: bool, utf8: bool, codepoints: int, controls: int) -> str:
+    if prefix.startswith(ENCODING_MARKS):
+        return "unknown"
+    if has_nul or prefix.startswith(BINARY_MAGIC):
+        return "binary"
+    if not utf8:
+        return "unknown"
+    return "binary" if controls * 20 > codepoints else "text"
+
+
 def content_kind(content: bytes | None, git_entry_kind: str = "file") -> str:
     """Identify known content from supplied bytes, without interpreting a Git diff flag."""
     if git_entry_kind == "gitlink":
         return "not_applicable"
-    if content is None or content.startswith((b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")):
+    if content is None:
         return "unknown"
-    magic = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"PK\x03\x04",
-             b"%PDF-", b"\x7fELF", b"\x00asm", b"SQLite format 3\x00", b"Rar!\x1a\x07", b"\x1f\x8b")
-    if b"\x00" in content or content.startswith(magic):
-        return "binary"
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return "unknown"
-    controls = sum(ord(c) < 32 and c not in "\t\n\r\f" for c in text)
-    return "binary" if text and controls / len(text) > 0.05 else "text"
+        return measured_content_kind(content, b"\x00" in content, False, 0, 0)
+    controls = sum(1 for _ in CONTROL_CHARACTERS.finditer(text))
+    return measured_content_kind(content, "\x00" in text, True, len(text), controls)
+
 
 
 def _shebang_format(content: bytes | None) -> tuple[str, str] | None:
@@ -262,9 +275,11 @@ class Classifier:
         return self._families.get(file_format, "unknown")
 
     def classify(self, path: str, repo_id: str = "", git_entry_kind: str = "file",
-                 content: bytes | None = None) -> dict[str, str]:
+                 content: bytes | None = None, *, inspected_kind: str | None = None) -> dict[str, str]:
         if git_entry_kind not in GIT_KINDS:
             raise ValueError("Unknown Git entry kind")
+        if inspected_kind is not None and inspected_kind not in CONTENT_KINDS:
+            raise ValueError("Unknown content kind")
         if not isinstance(path, str) or not path or "\x00" in path:
             raise ValueError("A Git path is required for temporary classification")
         segments = tuple(path.split("/"))
@@ -294,7 +309,8 @@ class Classifier:
         return {
             "language": language, "extension": extension, "format": file_format,
             "material_type": purpose, "origin": origin, "generation": generation,
-            "git_kind": git_entry_kind, "content_kind": content_kind(content, git_entry_kind),
+            "git_kind": git_entry_kind,
+            "content_kind": content_kind(content, git_entry_kind) if inspected_kind is None else inspected_kind,
         }
 
     def _resolve(self, axis: str, path: tuple[str, ...], lower_path: tuple[str, ...],

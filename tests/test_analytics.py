@@ -7,6 +7,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
+from portfolio import load_repository_groups
 
 DAY = "2026-01-03"
 NEXT = "2026-01-04"
@@ -20,6 +21,9 @@ PYTHON = dict(
 
 
 class AnalyticsTests(unittest.TestCase):
+    basis = "a" * 64
+    operations_profile = "operations-v2-" + "b" * 16
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -47,6 +51,13 @@ class AnalyticsTests(unittest.TestCase):
             self.row("commits", rid, clock=clock, value=0, channel="merge_first_parent"),
         ]
 
+    def flow_proof(self, *, clock=WHEN):
+        return self.row("coverage.history_channel", channel="non_merge", clock=clock, basis=self.basis)
+
+    def flow_control(self, metric, *, clock=WHEN, value):
+        return self.row(metric, clock=clock, value=value, channel="non_merge", basis=self.basis,
+                        measurement_profile=self.operations_profile)
+
     def write(self, day, *rows):
         daily.write_day(self.root, day, rows)
 
@@ -70,16 +81,18 @@ class AnalyticsTests(unittest.TestCase):
 
     def test_unique_and_path_days_have_separate_reducers(self):
         self.write(
-            DAY, *self.scope("1"), *self.census(count=2),
+            DAY, *self.scope("1"), *self.census(count=2), self.flow_proof(),
+            self.row("coverage.traffic_views"),
             self.row("views", value=7), self.row("unique_views", value=4),
-            self.row("coverage.flow_paths", channel="non_merge", value=5),
+            self.flow_control("coverage.flow_paths", value=3),
             self.row("unique_changed_paths", channel="non_merge", value=3),
         )
         self.write(
-            NEXT, *self.scope("1", clock=LATER), *self.census(count=1, clock=LATER),
+            NEXT, *self.scope("1", clock=LATER), *self.census(count=1, clock=LATER), self.flow_proof(clock=LATER),
+            self.row("coverage.traffic_views", clock=LATER),
             self.row("views", clock=LATER, value=5),
             self.row("unique_views", clock=LATER, value=3),
-            self.row("coverage.flow_paths", clock=LATER, channel="non_merge", value=2),
+            self.flow_control("coverage.flow_paths", clock=LATER, value=2),
             self.row("unique_changed_paths", clock=LATER, channel="non_merge", value=2),
         )
         self.assertEqual(analytics.query(self.root, "views", DAY, NEXT).exact, 12)
@@ -169,13 +182,41 @@ class AnalyticsTests(unittest.TestCase):
 
     def test_occurrences_derive_from_disjoint_operation_counts(self):
         self.write(
-            DAY, *self.scope("1"), *self.census(count=2),
-            self.row("coverage.flow_operations", channel="non_merge", value=3),
+            DAY, *self.scope("1"), *self.census(count=2), self.flow_proof(),
+            self.flow_control("coverage.flow_operations", value=3),
             daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON),
             daily.row("files_modified", "1", value=1, channel="non_merge", **PYTHON),
         )
         result = analytics.query(self.root, "file_change_occurrences", DAY, channel="non_merge")
         self.assertEqual(result.exact, 3)
+
+    def test_refresh_verifies_old_membership_without_replacing_measurement_clock(self):
+        self.write(DAY, *self.scope("1"), *self.census(count=2), self.flow_proof(),
+                   self.flow_control("coverage.flow_operations", value=2),
+                   daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON))
+        self.write(NEXT, self.row("coverage.history_refresh", clock=LATER,
+                                  scope_start_utc=DAY, scope_end_utc=NEXT))
+        result = analytics.query(self.root, "files_added", DAY, channel="non_merge", history_after=LATER)
+        self.assertEqual(result.exact, 2)
+        self.assertEqual((result.scopes[0].observed_at, result.scopes[0].verified_at), (WHEN, LATER))
+        missing = analytics.query(self.root, "commits", NEXT, repository_ids=[1], history_after=LATER)
+        self.assertEqual(missing.status, "not_observed")
+
+    def test_preserved_archival_flow_is_readable_without_claiming_reconciliation(self):
+        self.write(DAY, *self.scope("1"), *self.census(count=2),
+                   self.row("coverage.flow_operations", channel="non_merge", value=2,
+                            measurement_profile=daily.TRANSFERRED_PROFILE),
+                   daily.row("files_added", "1", value=2, channel="non_merge", **PYTHON))
+        result = analytics.query(self.root, "files_added", DAY, channel="non_merge")
+        self.assertEqual(result.exact, 2)
+        self.assertEqual(result.scopes[0].verified_at, "")
+        reconciled = analytics.query(self.root, "files_added", DAY, channel="non_merge", history_after=WHEN)
+        self.assertIsNone(reconciled.exact)
+        self.write(NEXT, *self.census(count=0, clock=LATER), self.flow_proof(clock=LATER),
+                   self.flow_control("coverage.flow_operations", clock=LATER, value=0))
+        mixed = analytics.query(self.root, "files_added", DAY, NEXT, repository_ids=[1], channel="non_merge")
+        self.assertEqual((mixed.exact, mixed.subtotal), (None, None))
+        self.assertEqual([scope.value for scope in mixed.scopes], [2, 0])
 
     def test_rolling_lists_retain_rank_and_never_fill_missing_items(self):
         self.write(
@@ -197,11 +238,27 @@ class AnalyticsTests(unittest.TestCase):
         repo_ids = ("1124795931", "1423739485", "1341646865", "1381835317")
         self.write(
             DAY, *self.scope(*repo_ids),
+            *(self.row("coverage.traffic_views", rid) for rid in repo_ids),
             *(self.row("views", rid, value=1) for rid in repo_ids),
             *(self.row("unique_views", rid, value=1) for rid in repo_ids),
         )
         result = analytics.query(self.root, "views", DAY, cohorts=("armada", "methodology"))
         self.assertEqual((result.exact, result.expected_scopes), (3, 3))
+        self.assertEqual(result.taxonomy_version, load_repository_groups().version)
+
+    def test_others_includes_both_explicit_and_unassigned_members(self):
+        repo_ids = ("1371796532", "1463067557", "1381835317")
+        self.write(
+            DAY, *self.scope(*repo_ids),
+            *(self.row("coverage.traffic_views", rid) for rid in repo_ids),
+            *(self.row("views", rid, value=1) for rid in repo_ids),
+            *(self.row("unique_views", rid, value=1) for rid in repo_ids),
+        )
+        taxonomy = load_repository_groups()
+        result = analytics.query(self.root, "views", DAY, sectors=("others",), taxonomy=taxonomy)
+        self.assertEqual((result.exact, result.expected_scopes), (2, 2))
+        self.assertEqual(result.taxonomy_version, taxonomy.version)
+        self.assertIsNone(analytics.query(self.root, "views", DAY).taxonomy_version)
 
 
 if __name__ == "__main__":

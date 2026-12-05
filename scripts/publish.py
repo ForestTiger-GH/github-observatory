@@ -11,16 +11,19 @@ import json
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import partial
 
 import daily
 import metadata
-from state import _atomic_json, acknowledge_publication
+from state import _atomic_json, _unique, acknowledge_publication
 
-ADMITTED = {0: "complete", 1: "degraded", 3: "source_unavailable"}
+ADMITTED = {0: "complete", 1: "degraded_required", 3: "source_unavailable", 4: "complete_with_limits"}
 OBSERVATORY_REMOTE = "https://github.com/ForestTiger-GH/github-observatory"
 TARGET_REF = "refs/heads/main"
 MANIFEST_NAME = "publication.json"
@@ -28,17 +31,37 @@ METADATA_PATH = "metadata/repositories.csv"
 MANIFEST_FIELDS = {
     "mode", "publication_id", "run_id",
     "outcome", "base_commit", "candidate_commit",
-    "start_date", "end_date", "files",
+    "start_date", "end_date", "files", "diagnostics",
 }
+DIAGNOSTIC_MAPS = {"http_requests", "limitations"}
+DIAGNOSTIC_COUNTS = {
+    "native_bytes", "native_objects", "elapsed_seconds", "pending_count",
+    "oldest_pending_days", "oldest_pending_runs",
+}
+BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows")
 GIT_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PARTITION = re.compile(r"daily/([0-9]{4})/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv")
 DIGEST = re.compile(r"[0-9a-f]{64}")
+DIAGNOSTIC_LABEL = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}")
 
 
 class PublicationError(RuntimeError):
     """A bounded failure code suitable for operational output."""
+
+
+@dataclass(frozen=True)
+class Publication:
+    outcome: str
+    commit: str
+    checkpoint: str
+
+
+@dataclass(frozen=True)
+class CandidateFiles:
+    changes: dict[str, str]
+    required: dict[str, str]
 
 
 def _git(
@@ -46,8 +69,8 @@ def _git(
 ) -> bytes:
     env = {
         key: value for key, value in os.environ.items()
-        if key not in {"OBSERVATORY_TOKEN", "OBSERVATORY_PUBLISH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"}
-        and not key.startswith(("GIT_TRACE", "GIT_CONFIG"))
+        if key not in {"GITHUB_TOKEN", "GH_TOKEN"}
+        and not key.startswith(("OBSERVATORY_", "GIT_TRACE", "GIT_CONFIG"))
         and key not in {"GIT_CURL_VERBOSE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
     }
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -64,17 +87,32 @@ def _git(
                 GIT_CONFIG_KEY_2="credential.helper",
                 GIT_CONFIG_VALUE_2="",
             )
-    try:
-        result = subprocess.run(
-            ["git", "-c", f"core.hooksPath={os.devnull}", *arguments],
-            cwd=repository, env=env, capture_output=True, timeout=120, check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise PublicationError(f"git_{arguments[0]}_timed_out") from exc
-    if result.returncode:
+    deadline = os.environ.get("OBSERVATORY_JOB_DEADLINE_UNIX")
+    timeout = min(120, float(deadline) - time.time()) if deadline else 120
+    if timeout <= 0:
+        raise PublicationError(f"git_{arguments[0]}_timed_out")
+    separate_group = os.name == "posix"
+    with subprocess.Popen(
+        ["git", "-c", f"core.hooksPath={os.devnull}", *arguments],
+        cwd=repository, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        start_new_session=separate_group,
+    ) as process:
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                if separate_group:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            process.communicate()
+            raise PublicationError(f"git_{arguments[0]}_timed_out") from exc
+    if process.returncode:
         # Git diagnostics may contain credential-bearing URLs or private paths.
         raise PublicationError(f"git_{arguments[0]}_failed")
-    return result.stdout
+    return output
 
 
 def _checked_ref(raw: bytes) -> str:
@@ -116,6 +154,18 @@ def _partition_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     return path
 
 
+def _body_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
+    if not daily.is_body_path(relative):
+        raise PublicationError("invalid_body_path")
+    path = data_root / relative
+    parts = pathlib.PurePosixPath(relative).parts
+    if any((data_root.joinpath(*parts[:index])).is_symlink() for index in range(len(parts) + 1)):
+        raise PublicationError("invalid_body_path")
+    if not path.is_file():
+        raise PublicationError("missing_candidate_body")
+    return path
+
+
 def validate_observations(data_root: pathlib.Path) -> None:
     """Validate the entire corpus and its physical layout explicitly."""
     if data_root.is_symlink() or not (data_root / "daily").is_dir():
@@ -125,10 +175,13 @@ def validate_observations(data_root: pathlib.Path) -> None:
         relative = path.relative_to(data_root).as_posix()
         if path.is_symlink():
             raise PublicationError("invalid_observation_path")
-        if path.is_dir() and (relative == "daily" or re.fullmatch(r"daily/[0-9]{4}", relative)):
+        if path.is_dir() and (re.fullmatch(r"daily(?:/[0-9]{4})?", relative)
+                              or re.fullmatch(r"state(?:/(?:stock_tree|languages)(?:/[0-9a-f]{2})?)?", relative)):
             continue
         if not path.is_file():
             raise PublicationError("unexpected_observation_path")
+        if daily.is_body_path(relative):
+            continue
         day = _day_from_relative(relative)
         if not daily.read_day(data_root, day):
             raise PublicationError("empty_observation_partition")
@@ -150,6 +203,23 @@ def check_contract(data_root: pathlib.Path) -> None:
     validate_metadata(data_root)
 
 
+def _validate_diagnostics(diagnostics: object) -> None:
+    def integer(value: object) -> bool:
+        return type(value) is int and 0 <= value < 2**63
+
+    if not isinstance(diagnostics, dict) or set(diagnostics) - DIAGNOSTIC_MAPS - DIAGNOSTIC_COUNTS:
+        raise PublicationError("invalid_collection_diagnostics")
+    if any(not integer(value) for key, value in diagnostics.items() if key in DIAGNOSTIC_COUNTS):
+        raise PublicationError("invalid_collection_diagnostics")
+    for key in DIAGNOSTIC_MAPS & diagnostics.keys():
+        values = diagnostics[key]
+        if (not isinstance(values, dict) or len(values) > 128
+                or any(not isinstance(label, str) or not DIAGNOSTIC_LABEL.fullmatch(label) or GIT_OID.fullmatch(label)
+                       or not integer(value)
+                       for label, value in values.items())):
+            raise PublicationError("invalid_collection_diagnostics")
+
+
 def _validate_manifest(value: object) -> dict:
     if not isinstance(value, dict) or set(value) != MANIFEST_FIELDS:
         raise PublicationError("publication_manifest_missing_or_invalid")
@@ -161,6 +231,7 @@ def _validate_manifest(value: object) -> dict:
         raise PublicationError("publication_id_invalid")
     if type(value["outcome"]) is not int or value["outcome"] not in ADMITTED:
         raise PublicationError("collection_not_publishable")
+    _validate_diagnostics(value["diagnostics"])
     base, candidate = value["base_commit"], value["candidate_commit"]
     if not isinstance(base, str) or not GIT_OID.fullmatch(base):
         raise PublicationError("publication_base_invalid")
@@ -180,7 +251,7 @@ def _validate_manifest(value: object) -> dict:
         if relative == METADATA_PATH:
             if mode != "collect":
                 raise PublicationError("backfill_metadata_change")
-        else:
+        elif not daily.is_body_path(relative):
             day = _day_from_relative(relative)
             if day > end or (mode == "backfill" and day < start):
                 raise PublicationError("candidate_partition_outside_scope")
@@ -197,15 +268,25 @@ def write_manifest(
     data_root: pathlib.Path, state_root: pathlib.Path, *,
     publication_id: str, run_id: str, mode: str, outcome: int, changed_days: Iterable[str],
     base_commit: str, start_date: str, end_date: str, metadata_path: pathlib.Path | None = None,
+    diagnostics: dict | None = None,
 ) -> None:
     """Admit completed candidate files with exact hashes as the last collection step."""
     if state_root.resolve().is_relative_to(data_root.resolve()):
         raise PublicationError("protected_state_inside_observations")
     files = {}
+    referenced = set()
     for day in sorted(set(changed_days)):
         relative = f"daily/{_date(day)[:4]}/{day}.csv"
         content = _partition_path(data_root, relative).read_bytes()
         files[relative] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+        referenced.update(daily.body_references(data_root, day))
+    if referenced:
+        checkout = data_root.resolve().parent
+        pending = _pending_changes(_git, checkout, base_commit)
+        for relative in sorted(referenced):
+            if f"observations/{relative}" in pending:
+                content = _body_path(data_root, relative).read_bytes()
+                files[relative] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
     if metadata_path is not None:
         if metadata_path.absolute() != metadata.path_for(data_root).absolute():
             raise PublicationError("invalid_metadata_path")
@@ -214,7 +295,7 @@ def write_manifest(
     candidate = _validate_manifest({
         "mode": mode, "publication_id": publication_id, "run_id": run_id, "outcome": outcome,
         "base_commit": base_commit, "candidate_commit": None, "start_date": start_date,
-        "end_date": end_date, "files": files,
+        "end_date": end_date, "files": files, "diagnostics": diagnostics or {},
     })
     _atomic_json(state_root / MANIFEST_NAME, candidate)
 
@@ -224,7 +305,7 @@ def _read_manifest(state_root: pathlib.Path) -> dict:
     try:
         if path.is_symlink():
             raise PublicationError("publication_manifest_missing_or_invalid")
-        return _validate_manifest(json.loads(path.read_text(encoding="utf-8")))
+        return _validate_manifest(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique))
     except (OSError, ValueError) as exc:
         raise PublicationError("publication_manifest_missing_or_invalid") from exc
 
@@ -282,27 +363,80 @@ def _metadata_path(data_root: pathlib.Path) -> pathlib.Path:
     return path
 
 
-def _verify_files(data_root: pathlib.Path, manifest: dict) -> dict[str, str]:
-    expected = {}
+def _verify_files(data_root: pathlib.Path, manifest: dict) -> CandidateFiles:
+    expected, required = {}, {}
+    referenced, changed_bodies = set(), set()
     for relative, entry in manifest["files"].items():
         is_metadata = relative == METADATA_PATH
-        path = _metadata_path(data_root) if is_metadata else _partition_path(data_root, relative)
+        if is_metadata:
+            path = _metadata_path(data_root)
+        elif daily.is_body_path(relative):
+            path = _body_path(data_root, relative)
+            changed_bodies.add(relative)
+        else:
+            path = _partition_path(data_root, relative)
         content = path.read_bytes()
         if len(content) != entry["size"] or hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise PublicationError("candidate_digest_mismatch")
-        rows = metadata.read(path) if is_metadata else daily.read_day(data_root, path.stem)
-        if not rows and not is_metadata:
-            raise PublicationError("empty_candidate_file")
+        if is_metadata:
+            metadata.read(path)
+        elif relative not in changed_bodies:
+            if not daily.read_day(data_root, path.stem):
+                raise PublicationError("empty_candidate_file")
+            referenced.update(daily.body_references(data_root, path.stem))
         expected[relative if is_metadata else f"observations/{relative}"] = entry["sha256"]
-    return expected
+    if not changed_bodies <= referenced:
+        raise PublicationError("unreferenced_candidate_body")
+    for relative in referenced:
+        path = _body_path(data_root, relative)
+        required[f"observations/{relative}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return CandidateFiles(expected, {**expected, **required})
 
 
-def _verify_staged(staged: set[str], expected: dict[str, str], read_blob) -> None:
-    if not staged <= expected.keys():
+def _verify_git_files(git, checkout: pathlib.Path, staged: set[str], files: CandidateFiles, *, revision: str | None = None) -> None:
+    if not staged <= files.changes.keys():
         raise PublicationError("unexpected_staged_path")
-    for path in staged:
-        if hashlib.sha256(read_blob(path)).hexdigest() != expected[path]:
-            raise PublicationError("staged_digest_mismatch")
+    if not files.required:
+        return
+    algorithm = git(["rev-parse", "--show-object-format"], checkout).decode("ascii").strip()
+    if algorithm not in {"sha1", "sha256"}:
+        raise PublicationError("unexpected_git_object_format")
+    paths = sorted(files.required)
+    for offset in range(0, len(paths), 128):
+        batch = paths[offset:offset + 128]
+        command = ["ls-tree", "-z", revision] if revision else ["ls-files", "--stage", "-z"]
+        entries = {}
+        for item in git([*command, "--", *batch], checkout).split(b"\0"):
+            if not item:
+                continue
+            info, raw_path = item.split(b"\t", 1)
+            if revision:
+                mode, kind, oid = info.split()
+            else:
+                mode, oid, stage = info.split()
+                kind = b"blob"
+                if stage != b"0":
+                    raise PublicationError("unexpected_staged_file_mode")
+            entries[os.fsdecode(raw_path)] = (mode, kind, oid)
+        for path in batch:
+            entry = entries.get(path)
+            if not entry or entry[:2] != (b"100644", b"blob"):
+                raise PublicationError("unexpected_staged_file_mode")
+            content = (checkout / path).read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+            object_id = hashlib.new(algorithm, f"blob {len(content)}\0".encode("ascii") + content).hexdigest().encode("ascii")
+            if digest != files.required[path] or object_id != entry[2]:
+                raise PublicationError("staged_digest_mismatch")
+
+
+def _verify_body_immutability(git, checkout: pathlib.Path, changes: set[str], base: str, *, candidate: str | None = None) -> None:
+    bodies = sorted(path for path in changes if daily.is_body_path(path.removeprefix("observations/")))
+    for offset in range(0, len(bodies), 128):
+        revision = [base, candidate] if candidate else ["--cached", base]
+        altered = git(["diff", "--diff-filter=CDMRTUXB", "--no-renames", "--name-only", "-z", *revision,
+                       "--", *bodies[offset:offset + 128]], checkout)
+        if altered:
+            raise PublicationError("immutable_body_changed")
 
 
 def _fetch(git, repository: pathlib.Path) -> str:
@@ -334,24 +468,85 @@ def _publishing_git(repository: pathlib.Path):
     return _git
 
 
+def _can_rebase(git, checkout: pathlib.Path, base: str, remote: str) -> bool:
+    return _reachable(git, checkout, base, remote) and not git(
+        ["diff", "--no-renames", "--name-only", "-z", base, remote, "--", *BASE_DEPENDENCIES], checkout,
+    )
+
+
+def _candidate_commit(git, checkout: pathlib.Path, state_root: pathlib.Path, base: str, files: CandidateFiles, manifest: dict) -> str:
+    if not files.changes:
+        return base
+    git(["add", "--", *sorted(files.changes)], checkout)
+    staged = _git_paths(git(["diff", "--cached", "--no-renames", "--name-only", "-z"], checkout))
+    _verify_git_files(git, checkout, staged, files)
+    _verify_body_immutability(git, checkout, staged, base)
+    if not staged:
+        return base
+    first, last = manifest["start_date"], manifest["end_date"]
+    dates = last if first == last else f"{first} to {last}"
+    verb = "Backfill" if manifest["mode"] == "backfill" else "Collect"
+    git(["commit", "--message", f"{verb} repository observations {dates}"], checkout)
+    head = _checked_ref(git(["rev-parse", "--verify", "HEAD"], checkout))
+    manifest["candidate_commit"] = head
+    _atomic_json(state_root / MANIFEST_NAME, manifest)
+    return head
+
+
+def _verify_candidate_commit(git, checkout: pathlib.Path, head: str, base: str, files: CandidateFiles) -> None:
+    parents = git(["rev-list", "--parents", "--max-count=1", head], checkout).decode("ascii").split()
+    if parents != [head, base]:
+        raise PublicationError("publication_candidate_commit_invalid")
+    changes = _git_paths(git(["diff", "--no-renames", "--name-only", "-z", base, head], checkout))
+    _verify_git_files(git, checkout, changes, files, revision=head)
+    _verify_body_immutability(git, checkout, changes, base, candidate=head)
+
+
+def _rebase_candidate(git, checkout: pathlib.Path, state_root: pathlib.Path, remote: str, files: CandidateFiles, manifest: dict) -> str:
+    git(["rebase", "--no-autostash", "--onto", remote, manifest["base_commit"]], checkout)
+    head = _checked_ref(git(["rev-parse", "--verify", "HEAD"], checkout))
+    _verify_candidate_commit(git, checkout, head, remote, files)
+    manifest.update(base_commit=remote, candidate_commit=head)
+    _atomic_json(state_root / MANIFEST_NAME, manifest)
+    return head
+
+
+def _confirmed(
+    state_root: pathlib.Path, checkpoint_root: pathlib.Path | None, manifest: dict,
+    outcome: str, commit: str, *, checkpoint_current: bool = True,
+) -> Publication:
+    if not checkpoint_current:
+        return Publication(outcome, commit, "skipped_advanced")
+    try:
+        count = acknowledge_publication(state_root, manifest["publication_id"], commit, checkpoint_root=checkpoint_root)
+    except (OSError, ValueError):
+        return Publication(outcome, commit, "failed")
+    return Publication(outcome, commit, "advanced" if count else "unchanged")
+
+
 def publish(
     data_root: pathlib.Path, state_root: pathlib.Path, collection_exit: int, *,
     repository: pathlib.Path | None = None, checkpoint_root: pathlib.Path | None = None, git=None,
-) -> str:
+) -> Publication:
     """Stage only admitted paths and publish one fast-forward commit on main."""
     repository = (repository or pathlib.Path.cwd()).resolve()
     if data_root.is_symlink() or data_root.resolve() != repository / "observations":
         raise PublicationError("invalid_observations_root")
     data_root = repository / "observations"
+    if state_root.is_symlink():
+        raise PublicationError("state_root_not_protected")
     state_root = state_root.resolve()
-    if state_root.is_relative_to(data_root):
-        raise PublicationError("protected_state_inside_observations")
+    if state_root.is_relative_to(repository) or repository.is_relative_to(state_root):
+        raise PublicationError("state_root_not_protected")
     manifest = _load_manifest(state_root, collection_exit)
-    expected = _verify_files(data_root, manifest)
+    files = _verify_files(data_root, manifest)
     git = git or _publishing_git(repository)
     checkpoint_setting = checkpoint_root or os.environ.get("OBSERVATORY_CHECKPOINT_ROOT")
     checkpoint_root = pathlib.Path(checkpoint_setting).resolve() if checkpoint_setting else None
-    if checkpoint_root is not None and (checkpoint_root.is_relative_to(repository) or repository.is_relative_to(checkpoint_root)):
+    if checkpoint_root is not None and (
+        checkpoint_root.is_relative_to(repository) or repository.is_relative_to(checkpoint_root)
+        or checkpoint_root.is_relative_to(state_root) or state_root.is_relative_to(checkpoint_root)
+    ):
         raise PublicationError("checkpoint_root_not_protected")
     if git(["symbolic-ref", "HEAD"], repository).strip() != TARGET_REF.encode("ascii"):
         raise PublicationError("unexpected_publication_branch")
@@ -362,56 +557,43 @@ def publish(
     if git(["diff", "--cached", "--no-renames", "--name-only", "-z"], repository):
         raise PublicationError("unexpected_staged_path")
     pending = _pending_changes(git, repository)
-    if not pending <= expected.keys():
+    if not pending <= files.changes.keys():
         raise PublicationError("unexpected_observation_change")
     remote = _fetch(git, repository)
 
     if manifest["candidate_commit"]:
-        parent = _checked_ref(git(["rev-parse", "--verify", f"{head}^"], repository))
-        if parent != base:
-            raise PublicationError("publication_candidate_commit_invalid")
-        changes = _git_paths(git(["diff", "--no-renames", "--name-only", "-z", base, head], repository))
-        _verify_staged(changes, expected, lambda path: git(["show", f"{head}:{path}"], repository))
+        _verify_candidate_commit(git, repository, head, base, files)
         if _reachable(git, repository, head, remote):
-            if remote == head:
-                acknowledge_publication(state_root, manifest["publication_id"], head, checkpoint_root=checkpoint_root)
-            return head
-    if remote != base:
+            return _confirmed(state_root, checkpoint_root, manifest, "already_published", head, checkpoint_current=remote == head)
+    if remote != base and not _can_rebase(git, repository, base, remote):
         raise PublicationError("remote_changed_retry_collection")
 
-    if not manifest["candidate_commit"] and expected:
-        git(["add", "--", *sorted(expected)], repository)
-        staged = _git_paths(git(["diff", "--cached", "--no-renames", "--name-only", "-z"], repository))
-        _verify_staged(staged, expected, lambda path: git(["show", f":{path}"], repository))
-        if staged:
-            for path in staged:
-                if not git(["ls-files", "--stage", "-z", "--", path], repository).startswith(b"100644 "):
-                    raise PublicationError("unexpected_staged_file_mode")
-            date_range = manifest["end_date"]
-            if manifest["start_date"] != date_range:
-                date_range = f"{manifest['start_date']} to {date_range}"
-            verb = "Backfill" if manifest["mode"] == "backfill" else "Collect"
-            git(["commit", "--message", f"{verb} repository observations {date_range}"], repository)
-            head = _checked_ref(git(["rev-parse", "--verify", "HEAD"], repository))
-            _atomic_json(state_root / MANIFEST_NAME, dict(manifest, candidate_commit=head))
-    if head != base:
-        if _checked_ref(git(["rev-parse", "--verify", f"{head}^"], repository)) != base:
-            raise PublicationError("publication_candidate_commit_invalid")
+    if not manifest["candidate_commit"]:
+        head = _candidate_commit(git, repository, state_root, base, files, manifest)
+        if head == base:
+            return _confirmed(state_root, checkpoint_root, manifest, "unchanged", remote)
+        _verify_candidate_commit(git, repository, head, base, files)
+    rebased = remote != base
+    if rebased:
+        head = _rebase_candidate(git, repository, state_root, remote, files, manifest)
+        base = remote
+    while True:
         try:
             # The direct parent check guarantees a fast-forward. The lease also rejects a ref rewind.
             git(["push", f"--force-with-lease={TARGET_REF}:{base}", "origin", f"{head}:{TARGET_REF}"], repository)
-        except PublicationError as exc:
+        except PublicationError as error:
             try:
                 remote = _fetch(git, repository)
-                confirmed = _reachable(git, repository, head, remote)
             except PublicationError:
-                confirmed = False
-            if not confirmed:
-                raise exc
-            if remote != head:
-                return head
-    acknowledge_publication(state_root, manifest["publication_id"], head, checkpoint_root=checkpoint_root)
-    return head
+                raise error from None
+            if _reachable(git, repository, head, remote):
+                return _confirmed(state_root, checkpoint_root, manifest, "already_published", head, checkpoint_current=remote == head)
+            if rebased or remote == base or not _can_rebase(git, repository, base, remote):
+                raise error
+            head = _rebase_candidate(git, repository, state_root, remote, files, manifest)
+            base, rebased = remote, True
+        else:
+            return _confirmed(state_root, checkpoint_root, manifest, "committed", head)
 
 
 def _write_step_output(values: dict) -> None:
@@ -420,6 +602,53 @@ def _write_step_output(values: dict) -> None:
         with pathlib.Path(output).open("a", encoding="utf-8") as handle:
             for name, value in values.items():
                 handle.write(f"{name}={value}\n")
+
+
+def _report(state_root: pathlib.Path | None) -> int:
+    raw_exit = os.environ.get("COLLECTION_EXIT", "")
+    collection = ADMITTED.get(int(raw_exit), "fatal") if raw_exit.isdecimal() else "not_started"
+    publication = os.environ.get("PUBLICATION_RESULT") or "not_started"
+    manifest = None
+    if state_root is not None:
+        try:
+            manifest = _read_manifest(state_root)
+        except PublicationError:
+            pass
+    mode = os.environ.get("OBSERVATORY_MODE", "")
+    lines = [f"### Observatory {mode} execution", "", f"- Collection: {collection}", f"- Publication: {publication}"]
+    fields = {
+        "OBSERVATORY_RUN_ID": "Attempt",
+        "EVENT_COMMIT": "Event commit",
+        "CHECKOUT_COMMIT": "Checkout commit",
+        "PUBLISHED_COMMIT": "Confirmed commit",
+        "PUBLICATION_ERROR": "Publication failure",
+        "CHECKPOINT_RESTORE": "Checkpoint restore",
+        "CHECKPOINT_STATUS": "Checkpoint admission",
+        "CHECKPOINT_SAVE": "Checkpoint storage",
+    }
+    for key, label in fields.items():
+        if value := os.environ.get(key):
+            lines.append(f"- {label}: {value}")
+    if manifest:
+        first, last = manifest["start_date"], manifest["end_date"]
+        lines.append(f"- Target (UTC): {first}" + (f" to {last}" if first != last else ""))
+        lines.append(f"- Admitted date files: {sum(path.startswith('daily/') for path in manifest['files'])}")
+        lines.append(f"- Admitted snapshot bodies: {sum(daily.is_body_path(path) for path in manifest['files'])}")
+        names = {
+            "http_requests": "HTTP attempts by resource", "limitations": "Limitation counts",
+            "native_bytes": "Native bytes read", "native_objects": "Native objects read",
+            "elapsed_seconds": "Collection seconds", "pending_count": "Pending flow units",
+            "oldest_pending_days": "Oldest pending age in days", "oldest_pending_runs": "Oldest pending age in runs",
+        }
+        for key, value in sorted(manifest["diagnostics"].items()):
+            text = ", ".join(f"{label}={count}" for label, count in sorted(value.items())) if isinstance(value, dict) else value
+            lines.append(f"- {names[key]}: {text}")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with pathlib.Path(summary).open("a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+    return 0 if collection in ("complete", "complete_with_limits") and publication in (
+        "committed", "already_published", "unchanged",
+    ) else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -431,8 +660,11 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--collection-exit", type=int, choices=tuple(ADMITTED))
     command.add_argument("--validate-all", action="store_true")
     command.add_argument("--check-contract", action="store_true")
+    command.add_argument("--report", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.report:
+            return _report(args.state_root)
         if args.validate_all:
             validate_observations(args.data_root)
             print("Observation corpus validated.")
@@ -446,16 +678,18 @@ def main(argv: list[str] | None = None) -> int:
         _write_step_output({
             "target_start": manifest["start_date"], "target_end": manifest["end_date"],
             "base_commit": manifest["base_commit"],
-            "changed_days": sum(path != METADATA_PATH for path in manifest["files"]),
+            "changed_days": sum(path.startswith("daily/") for path in manifest["files"]),
         })
-        commit = publish(args.data_root, args.state_root, args.collection_exit, checkpoint_root=args.checkpoint_root)
-        _write_step_output({"published_commit": commit})
+        result = publish(args.data_root, args.state_root, args.collection_exit, checkpoint_root=args.checkpoint_root)
+        _write_step_output({
+            "published_commit": result.commit, "publication_result": result.outcome, "checkpoint_status": result.checkpoint,
+        })
     except (PublicationError, OSError, ValueError, csv.Error) as exc:
         code = str(exc) if isinstance(exc, PublicationError) else "publication_validation_failed"
-        _write_step_output({"error_code": code})
+        _write_step_output({"error_code": code, "publication_result": "failed"})
         print(code, file=sys.stderr)
         return 2
-    print(f"Published observations at {commit}.")
+    print(f"publication={result.outcome} commit={result.commit} checkpoint={result.checkpoint}")
     return 0
 
 

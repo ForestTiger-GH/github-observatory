@@ -1,5 +1,5 @@
-repository_id,repository,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis
-,,coverage.discovery,,,,,,,,,,,,not_observed,,,,
-1341646865,,legacy_changed_file_occurrences,,,,,,,,,,,66,partial,2026-12-01T18:18:40Z,,,run_start_proxy
-1341646865,,legacy_commits_with_unknown_changed_files,,,,,,,,,,,0,partial,2026-12-01T18:18:40Z,,,run_start_proxy
-1341646865,,legacy_observed_commits,,,,,,,,,,,14,partial,2026-12-01T18:18:40Z,,,run_start_proxy
+repository_id,repository,metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,measurement_profile,scope_start_utc,scope_end_utc,reason,expected
+,,coverage.discovery,,,,,,,,,,,,not_observed,,,,,,,,,,
+1341646865,,legacy_changed_file_occurrences,,,,,,,,,,,66,partial,2026-12-01T18:18:40Z,,,run_start_proxy,,,,,,
+1341646865,,legacy_commits_with_unknown_changed_files,,,,,,,,,,,0,partial,=,,,=,,,,,,
+1341646865,,legacy_observed_commits,,,,,,,,,,,14,partial,=,,,=,,,,,,

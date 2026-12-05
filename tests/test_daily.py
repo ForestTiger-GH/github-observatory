@@ -33,7 +33,9 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(original, target.read_bytes())
             with target.open(newline="") as file:
                 self.assertEqual(next(csv.reader(file)), list(daily.DAILY_FIELDS))
-            self.assertEqual(len(daily.DAILY_FIELDS), 19)
+            self.assertEqual(daily.DAILY_FIELDS[-6:], (
+                "basis", "measurement_profile", "scope_start_utc", "scope_end_utc", "reason", "expected",
+            ))
             self.assertEqual(target, pathlib.Path(working) / "daily" / "2026" / f"{DAY}.csv")
             self.assertEqual(daily.list_days(working), [DAY])
             self.assertEqual(daily.read_day(working, DAY), [items[1], items[0]])
@@ -83,15 +85,19 @@ class DailyTests(unittest.TestCase):
             daily.validate_day([scalar, dict(control, status="complete"), detail], DAY)
 
     def test_measured_traffic_bucket_requires_a_valid_count_pair(self):
+        control = daily.row("coverage.traffic_views", "1", status="complete", observed_at=CLOCK)
         count = daily.row("views", "1", value=2, status="complete", observed_at=CLOCK)
-        unique = daily.row("unique_views", "1", value=1, status="complete", observed_at=CLOCK)
-        daily.validate_day([count, unique], DAY)
+        unique = daily.row("unique_views", "1", value=1)
+        daily.validate_day([control, count, unique], DAY)
+        with self.assertRaisesRegex(ValueError, "complete dated source control"):
+            daily.validate_day([count, dict(unique, status="complete", observed_at=CLOCK,
+                                            time_basis="source_observation")], DAY)
         with self.assertRaisesRegex(ValueError, "paired count"):
-            daily.validate_day([count], DAY)
+            daily.validate_day([control, count], DAY)
         with self.assertRaisesRegex(ValueError, "paired count"):
-            daily.validate_day([count, dict(unique, value="3")], DAY)
+            daily.validate_day([control, count, dict(unique, value="3")], DAY)
         with self.assertRaisesRegex(ValueError, "cannot carry"):
-            daily.validate_day([dict(count, status="unavailable"), unique], DAY)
+            daily.validate_day([control, dict(count, status="unavailable"), unique], DAY)
 
     def test_rolling_path_binding_and_opaque_status_survive(self):
         control = daily.row("coverage.traffic_paths", "1", repository=REPOSITORY, status="complete", value=1,

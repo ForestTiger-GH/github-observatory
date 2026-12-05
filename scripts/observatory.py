@@ -14,7 +14,6 @@ import sys
 import time
 import uuid
 from collections import Counter, defaultdict
-from contextlib import contextmanager
 from typing import Any
 
 import daily
@@ -35,6 +34,12 @@ from sources import (
 UTC = dt.timezone.utc
 RECOVERY_DAYS = 14
 MAX_BACKFILL_DAYS = 366
+MAX_COLLECTION_SECONDS = 12_600
+PUBLICATION_RESERVE_SECONDS = 1_200
+FINALIZATION_RESERVE_SECONDS = 900
+PREPARED_ENTRY_LIMIT = 8192
+PREPARED_PATH_BYTES_LIMIT = 4 * 1024 * 1024
+OUTCOMES = {0: "complete", 1: "degraded_required", 3: "source_unavailable", 4: "complete_with_limits"}
 REPOSITORY_METRICS = ("github_repository_size_kb", "stars", "forks", "subscribers")
 AUDIENCE = {
     "views": ("views", "unique_views"),
@@ -107,9 +112,9 @@ def arguments(mode: str, argv: list[str] | None = None) -> argparse.Namespace:
     if mode == "backfill":
         parser.add_argument("--start", type=_date_arg, required=True)
         parser.add_argument("--end", type=_date_arg, required=True)
-    parser.add_argument("--max-days", type=int, default=30, help="Maximum material flow days processed per repo")
-    parser.add_argument("--max-requests", type=int, default=4500)
-    parser.add_argument("--timeout-seconds", type=int, default=1500)
+    parser.add_argument("--max-days", type=int, default=30, help="Maximum nonempty material-flow days measured per repository")
+    parser.add_argument("--max-requests", type=int, default=5000)
+    parser.add_argument("--timeout-seconds", type=int, default=MAX_COLLECTION_SECONDS)
     parser.add_argument("--git-profile", choices=("auto", "never", "always"), default="auto")
     parser.add_argument("--measure-text", action=argparse.BooleanOptionalAction, default=True,
                         help="Measure bounded UTF-8 stock and canonical file edits")
@@ -139,23 +144,6 @@ def _run_identity() -> str:
 def _signature(key: str, *parts: Any) -> str:
     encoded = json.dumps(parts, ensure_ascii=True, separators=(",", ":")).encode()
     return hmac.new(key.encode(), encoded, hashlib.sha256).hexdigest()
-
-
-@contextmanager
-def _budget_slice(client: Any, calls: int, fraction: float):
-    if not isinstance(client, GitHubClient):
-        yield
-        return
-    deadline, limit = client.deadline, client.max_requests
-    instant = time.monotonic()
-    share = fraction / max(1, calls)
-    client.deadline = instant + max(0, deadline - instant) * share
-    available = max(0, limit - client.request_count)
-    client.max_requests = min(limit, client.request_count + (max(1, int(available * share)) if available else 0))
-    try:
-        yield
-    finally:
-        client.deadline, client.max_requests = deadline, limit
 
 
 class DailyCandidate:
@@ -215,15 +203,18 @@ class DailyCandidate:
             self.changed.add(day)
 
     def failure(self, day: str, repo: dict, family: str, *, channel: str = "",
-                status: str = "unavailable", observed_at: str = "") -> None:
+                status: str = "unavailable", observed_at: str = "", reason: str = "") -> None:
         repoid = repo["id"]
         if any(self.find(day, metric, repoid, channel=channel) for metric in COVERAGE[family]):
             return
-        self.replace(day, repo, family, _controls(repoid, family, status, channel=channel, observed_at=observed_at))
+        self.replace(day, repo, family, _controls(repoid, family, status, channel=channel,
+                                                  observed_at=observed_at, reason=reason))
 
 
-def _controls(repoid: str, family: str, status: str, *, channel: str = "", observed_at: str = "") -> list[dict]:
-    return [daily.row(metric, repoid, status=status, channel=channel, observed_at=observed_at)
+def _controls(repoid: str, family: str, status: str, *, channel: str = "", observed_at: str = "",
+              reason: str = "") -> list[dict]:
+    qualifiers = {"reason": reason} if reason else {}
+    return [daily.row(metric, repoid, status=status, channel=channel, observed_at=observed_at, **qualifiers)
             for metric in COVERAGE[family]]
 
 
@@ -243,7 +234,13 @@ def _measurement_rows(repoid: str, family: str, fields: dict, details: list[dict
     statuses = fields.get("statuses", {})
     coverage = fields["coverage"]
     for metric, control in coverage.items():
-        rows.append(daily.row(metric, repoid, channel=channel, observed_at=observed_at, **control))
+        reason = fields.get("limitations", {}).get(metric)
+        qualifiers = {"reason": _boundary_reason(reason)} if reason and control["status"] != "complete" else {}
+        expected = fields.get("expected", {}).get(metric)
+        if unsigned_integer(expected) and control["status"] in {"complete", "partial", "unavailable"}:
+            if control["status"] != "complete" or control.get("value") != expected:
+                qualifiers["expected"] = expected
+        rows.append(daily.row(metric, repoid, channel=channel, observed_at=observed_at, **control, **qualifiers))
     if family == "stock":
         scalars, bucket_metrics, domains = STOCK_SNAPSHOT_METRICS, STOCK_BUCKET_METRICS, STOCK_VALUE_COVERAGE
     else:
@@ -278,13 +275,17 @@ def _record_repository_snapshot(candidate: DailyCandidate, catalog: dict, day: s
     repoid = repo["id"]
     stamp = received_at(response, clock)
     prior = candidate.find(day, "coverage.metadata", repoid)
-    if not prior or prior["status"] != "complete":
-        rows = [daily.row("coverage.metadata", repoid, status=status, observed_at=stamp)]
-        rows.extend(
-            daily.row(metric, repoid, value=fields[metric], status="complete", observed_at=stamp)
-            for metric in REPOSITORY_METRICS if fields[metric] is not None
-        )
-        if prior is None or prior["status"] not in {"complete", "partial"} or status == "complete":
+    previous_facts = {row["metric"]: row for row in candidate.family(day, repoid, "metadata")
+                      if row["metric"] in REPOSITORY_METRICS}
+    observations = {metric: daily.row(metric, repoid, value=fields[metric], status="complete", observed_at=stamp)
+                    for metric in REPOSITORY_METRICS if fields[metric] is not None}
+    compatible = all(previous["value"] == observations[metric]["value"]
+                     for metric, previous in previous_facts.items() if metric in observations)
+    if compatible and (not prior or prior["status"] != "complete"):
+        facts = {**observations, **previous_facts}
+        if not prior or len(facts) > len(previous_facts):
+            admitted = "complete" if len(facts) == len(REPOSITORY_METRICS) else "partial"
+            rows = [daily.row("coverage.metadata", repoid, status=admitted, observed_at=stamp), *facts.values()]
             candidate.replace(day, repo, "metadata", rows)
     if all(fields.get(field) is not None for field in ("created_at", "archived", "fork")):
         entry = metadata.row(
@@ -297,61 +298,142 @@ def _record_repository_snapshot(candidate: DailyCandidate, catalog: dict, day: s
         changed = previous is None or any(previous[key] != entry[key] for key in comparison)
         if changed and (previous is None or not previous["observed_at"] or stamp >= previous["observed_at"]):
             catalog[repoid] = entry
-    return status
+    admitted = candidate.find(day, "coverage.metadata", repoid)
+    return admitted["status"] if admitted else status
+
+
+def _boundary_reason(code: str) -> str:
+    return {
+        "permission_denied": "source_permission", "rate_limited": "source_rate_limited",
+        "invalid_payload": "source_invalid", "deadline_exhausted": "run_budget",
+        "native_deadline_exhausted": "run_budget", "budget_exhausted": "run_budget",
+        "history_incomplete": "graph_incomplete", "tree_incomplete": "tree_truncated",
+        "native_acquisition_failed": "blob_fetch_failed",
+        "native_unavailable": "blob_fetch_failed",
+    }.get(code, code if code in {
+        "source_permission", "graph_incomplete", "tree_truncated", "blob_fetch_failed", "blob_size_limit",
+        "unsupported_encoding", "text_diff_timeout", "text_diff_failed", "text_memory_limit",
+        "run_budget", "disk_budget", "pending_replay",
+        "source_rate_limited", "source_invalid", "source_unavailable", "bucket_omitted", "bucket_expired", "text_disabled",
+    } else "source_unavailable")
+
+
+def _verified_response(client: Any, base: str, repo: dict) -> Any:
+    response = client.get(base)
+    verify_repository_identity(response.data, repo)
+    return response
+
+
+def _record_traffic(candidate: DailyCandidate, repo: dict, family: str, buckets: dict,
+                    stamp: str, first: str, target: str) -> None:
+    repoid = repo["id"]
+    control = COVERAGE[family][0]
+    birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else first
+    for day in sorted(_recover_dates(max(first, birth), target)):
+        if day not in buckets:
+            if day == target or candidate.find(day, "repository_present", repoid):
+                candidate.failure(day, repo, family, status="not_observed", observed_at=stamp, reason="bucket_omitted")
+            continue
+        numbers = buckets[day]
+        previous = candidate.find(day, control, repoid)
+        if previous and previous["status"] == "complete":
+            facts = [candidate.find(day, metric, repoid) for metric in AUDIENCE[family]]
+            same = all(fact is not None and fact["value"] == str(number) for fact, number in zip(facts, numbers))
+            if same or previous["observed_at"] > stamp:
+                continue
+        rows = [daily.row(control, repoid, status="complete", observed_at=stamp)]
+        rows.extend(daily.row(metric, repoid, value=number, status="complete", observed_at=stamp)
+                    for metric, number in zip(AUDIENCE[family], numbers))
+        candidate.replace(day, repo, family, rows)
+
+
+def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, first: str, target: str,
+                   *, clock, note) -> tuple[Any, Any]:
+    if first > target:
+        return None, None
+    base = f"/repos/{repo['full_name']}"
+    families = ("views", "clones")
+
+    def reject(family: str, exc: Exception) -> None:
+        reason = _boundary_reason(source_limit(exc))
+        note(repo, family, reason)
+        candidate.failure(target, repo, family, reason=reason)
+
+    try:
+        initial = _verified_response(client, base, repo)
+    except (GitHubAPIError, ValueError) as exc:
+        for family in families:
+            reject(family, exc)
+        return None, None
+    observations = {}
+    for family in families:
+        try:
+            response = client.get(f"{base}/traffic/{family}", {"per": "day"})
+            observations[family] = traffic_buckets(response.data, family), received_at(response, clock())
+        except (GitHubAPIError, ValueError) as exc:
+            reject(family, exc)
+    if not observations:
+        return initial, initial
+    try:
+        verification = _verified_response(client, base, repo)
+    except (GitHubAPIError, ValueError) as exc:
+        for family in observations:
+            reject(family, exc)
+        return initial, None
+    for family, (buckets, stamp) in observations.items():
+        _record_traffic(candidate, repo, family, buckets, stamp, first, target)
+    return initial, verification
 
 
 def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, repo: dict, target: str,
-                       traffic_first: str, *, normal: bool, clock, note) -> None:
+                       admission: tuple[Any, Any], *, clock, note) -> None:
     repoid = repo["id"]
     base = f"/repos/{repo['full_name']}"
-    dated = ("views", "clones") if traffic_first <= target else ()
-    top = ("paths", "referrers") if normal else ()
-    if not normal and not dated:
-        return
-    try:
-        initial = client.get(base)
-        verify_repository_identity(initial.data, repo)
-    except (GitHubAPIError, ValueError) as exc:
-        for family in (*(("metadata", "languages") if normal else ()), *dated, *top):
-            note(repo, family, source_limit(exc))
-            candidate.failure(target, repo, family)
-        return
-    if normal:
-        try:
-            if _record_repository_snapshot(candidate, catalog, target, repo, initial, clock()) != "complete":
-                note(repo, "metadata", "incomplete_measurement")
-        except ValueError:
-            note(repo, "metadata", "invalid_payload")
-            candidate.failure(target, repo, "metadata")
+    initial, verification = admission
 
-    pending: dict[str, tuple[Any, str]] = {}
-    endpoints = []
-    for family in dated:
-        endpoints.append((family, f"{base}/traffic/{family}", {"per": "day"}))
-    if normal:
-        prior = candidate.find(target, COVERAGE["languages"][0], repoid)
-        if not prior or prior["status"] != "complete":
-            endpoints.append(("languages", f"{base}/languages", None))
-    for family in top:
-        prior = candidate.find(target, COVERAGE[family][0], repoid)
+    def reject(family: str, reason: str) -> None:
+        note(repo, family, reason)
+        candidate.failure(target, repo, family, reason=reason)
+
+    if initial is None:
+        try:
+            initial = verification = _verified_response(client, base, repo)
+        except (GitHubAPIError, ValueError) as exc:
+            for family in ("metadata", "languages", "paths", "referrers"):
+                reject(family, _boundary_reason(source_limit(exc)))
+            return
+    try:
+        if _record_repository_snapshot(candidate, catalog, target, repo, initial, clock()) != "complete":
+            note(repo, "metadata", "source_invalid")
+    except ValueError:
+        reject("metadata", "source_invalid")
+    if verification is None:
+        for family in ("languages", "paths", "referrers"):
+            reject(family, "source_invalid")
+        return
+
+    for family in ("languages", "paths", "referrers"):
+        control = COVERAGE[family][0]
+        prior = candidate.find(target, control, repoid)
         if prior and prior["status"] == "complete":
             continue
-        if initial.data.get("visibility") in {"private", "internal"}:
-            candidate.replace(target, repo, family, _controls(repoid, family, "not_applicable",
-                                                              observed_at=received_at(initial, clock())))
-        elif initial.data.get("visibility") == "public":
-            endpoints.append((family, f"{base}/traffic/popular/{family}", None))
-        else:
-            note(repo, family, "public_visibility_unverified")
-            candidate.failure(target, repo, family)
-
-    for family, url, params in endpoints:
+        if verification is None:
+            reject(family, "source_invalid")
+            continue
+        if family != "languages":
+            visibility = verification.data.get("visibility")
+            if visibility in {"private", "internal"}:
+                if not prior or prior["status"] != "not_applicable":
+                    candidate.replace(target, repo, family, _controls(
+                        repoid, family, "not_applicable", observed_at=received_at(verification, clock())))
+                continue
+            if visibility != "public":
+                reject(family, "source_invalid")
+                continue
         try:
-            response = client.get(url, params) if params else client.get(url)
-            stamp = received_at(response, clock())
-            if family in dated:
-                value = traffic_buckets(response.data, family)
-            elif family == "languages":
+            url = f"{base}/languages" if family == "languages" else f"{base}/traffic/popular/{family}"
+            response = client.get(url)
+            if family == "languages":
                 value = response.data
                 if not isinstance(value, dict) or any(
                     not daily.safe_provider_language(language) or not unsigned_integer(size) for language, size in value.items()
@@ -359,113 +441,93 @@ def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, re
                     raise ValueError("Malformed languages response")
             else:
                 value = top_items(response.data, family, repo["full_name"])
-            pending[family] = value, stamp
+            stamp = received_at(response, clock())
         except (GitHubAPIError, ValueError) as exc:
-            note(repo, family, source_limit(exc))
-            if family in top:
-                candidate.replace(target, repo, family, _controls(repoid, family, "unavailable"))
-            else:
-                candidate.failure(target, repo, family)
-    if not pending:
-        return
-    try:
-        verification = client.get(base)
-        verify_repository_identity(verification.data, repo)
-    except (GitHubAPIError, ValueError) as exc:
-        for family in pending:
-            note(repo, family, source_limit(exc))
-            candidate.failure(target, repo, family)
-        return
-    for family, (value, stamp) in pending.items():
-        control = COVERAGE[family][0]
-        if family in dated:
-            for day, numbers in sorted(value.items()):
-                if not traffic_first <= day <= target:
-                    continue
-                prior = candidate.find(day, control, repoid)
-                if prior and prior["status"] == "complete" and prior["observed_at"] >= stamp:
-                    continue
-                rows = [daily.row(control, repoid, status="complete", observed_at=stamp)]
-                rows.extend(daily.row(metric, repoid, value=number, status="complete", observed_at=stamp)
-                            for metric, number in zip(AUDIENCE[family], numbers))
-                candidate.replace(day, repo, family, rows)
-            if target not in value:
-                candidate.failure(target, repo, family, status="not_observed", observed_at=stamp)
-        elif family == "languages":
+            reject(family, _boundary_reason(source_limit(exc)))
+            continue
+        try:
+            verification = _verified_response(client, base, repo)
+        except (GitHubAPIError, ValueError) as exc:
+            reject(family, _boundary_reason(source_limit(exc)))
+            verification = None
+            continue
+        if family == "languages":
             rows = [daily.row(control, repoid, value=len(value), status="complete", observed_at=stamp)]
             rows.extend(daily.row("github_language_bytes", repoid, language=language, value=size)
                         for language, size in value.items())
-            candidate.replace(target, repo, family, rows)
-        elif verification.data.get("visibility") != "public":
-            note(repo, family, "public_visibility_unverified")
-            candidate.replace(target, repo, family, _controls(repoid, family, "not_applicable", observed_at=stamp))
-        elif family == "paths" and candidate.label(target, repo).casefold() != repo["full_name"].casefold():
-            note(repo, family, "source_label_changed")
-            candidate.failure(target, repo, family, observed_at=stamp)
         else:
+            if verification.data.get("visibility") != "public":
+                if verification.data.get("visibility") in {"private", "internal"}:
+                    candidate.replace(target, repo, family, _controls(repoid, family, "not_applicable", observed_at=stamp))
+                else:
+                    reject(family, "source_invalid")
+                continue
+            if family == "paths" and candidate.label(target, repo).casefold() != repo["full_name"].casefold():
+                reject(family, "source_invalid")
+                continue
             rows = [daily.row(control, repoid, value=len(value), status="complete", observed_at=stamp)]
             for rank, (item, count, uniques) in enumerate(value, 1):
                 rows.extend(daily.row(metric, repoid, item=item, value=number)
                             for metric, number in zip(AUDIENCE[family], (count, uniques, rank)))
-            candidate.replace(target, repo, family, rows)
+        candidate.replace(target, repo, family, rows)
 
 
-def _older_history(root: pathlib.Path, before: str, *, optional: tuple[str, ...]) -> dict[str, dict[str, dict]]:
-    """Read only census and control rows when planning older corrections."""
+def _older_history(root: pathlib.Path, before: str, *, optional: tuple[str, ...],
+                   start: str = history.ARCHIVE_START) -> dict[str, dict[str, dict]]:
+    """Read only census and enclosing controls for the authorized date range."""
     index: dict[str, dict[str, dict]] = defaultdict(dict)
     for day in daily.list_days(root):
+        if day < start:
+            continue
         if day >= before:
             break
         for row in daily.read_planning_rows(root, day):
             repoid = row["repository_id"]
+            metric, channel = row["metric"], row["channel"]
+            if metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
+                continue
+            source = index[repoid].setdefault(day, {"counts": {}, "basis": {}, "flow": {}, "pending": False})
             if row["metric"] == "commits" and row["value"] and row["status"] == "complete":
-                index[repoid].setdefault(day, {"counts": {}, "pending": False})["counts"][row["channel"]] = int(row["value"])
-            if (row["metric"] in COVERAGE["flow"] and row["metric"] not in optional
-                    and row["status"] in CHANGES_OUTSIDE_RECOVERY):
-                index[repoid].setdefault(day, {"counts": {}, "pending": False})["pending"] = True
+                source["counts"][channel] = int(row["value"])
+            if metric == "coverage.history_channel":
+                source["basis"][channel] = row.get("basis", "")
+            if metric in COVERAGE["flow"]:
+                source["flow"].setdefault(channel, {})[metric] = row
+                if metric not in optional and row["status"] in CHANGES_OUTSIDE_RECOVERY:
+                    source["pending"] = True
     return index
 
 
-def _flow_key(day: str, channel: str) -> str:
-    return f"{day}/{channel}"
-
-
-def _node_channels(nodes: list[dict]) -> dict[str, list[dict]]:
-    groups = {channel: [] for channel in CHANNELS}
-    for node in nodes:
-        groups[CHANNELS[int(node["parent_count"] > 1)]].append(node)
-    return groups
-
-
-def _authoritative_dates(grouped: dict, prior: dict, memo: dict, normal_dates: set[str], owner_key: str) -> set[str]:
-    """Promote corrections outside automatic recovery only when proof or debt exists."""
-    dates = set(normal_dates)
-    for day, source in prior.items():
-        nodes = _node_channels(grouped.get(day, []))
-        if source["pending"] or any(
-            len(nodes[channel]) != count for channel, count in source["counts"].items()
-        ):
-            dates.add(day)
-            continue
-        for channel, channel_nodes in nodes.items():
-            previous = memo.get(_flow_key(day, channel))
-            if previous is not None and _membership(owner_key, channel_nodes) != previous:
-                dates.add(day)
-                break
-    return dates
-
-
-def _membership(owner_key: str, nodes: list[dict]) -> str:
-    return _signature(owner_key, sorted(node["oid"] for node in nodes))
-
-
-def _history_rows(repoid: str, channels: dict[str, list[dict]], stamp: str) -> list[dict]:
+def _history_rows(repoid: str, counts: dict[str, int], stamp: str) -> list[dict]:
     return [
-        daily.row("coverage.history", repoid, value=sum(map(len, channels.values())),
+        daily.row("coverage.history", repoid, value=sum(counts.values()),
                   status="complete", observed_at=stamp),
-        *(daily.row("commits", repoid, channel=channel, value=len(nodes), status="complete", observed_at=stamp)
-          for channel, nodes in channels.items()),
+        *(daily.row("commits", repoid, channel=channel, value=count, status="complete", observed_at=stamp)
+          for channel, count in counts.items()),
     ]
+
+
+def _linked_flow(controls: dict, basis: str, profiles: dict, optional: tuple[str, ...]) -> bool:
+    return bool(basis) and all(
+        (old := controls.get(metric, {})).get("status") in {"complete", "not_applicable"}
+        and old.get("basis") == basis and old.get("measurement_profile") == profile
+        for metric, profile in profiles.items() if metric not in optional
+    )
+
+
+def _retry_days(prior: dict, membership: dict, profiles: dict) -> set[str]:
+    optional = tuple(metric for metric, profile in profiles.items() if profile.startswith("text-disabled-"))
+    retry = set()
+    for key, member in membership.items():
+        day, channel = key.split("/", 1)
+        controls = prior.get(day, {}).get("flow", {}).get(channel, {})
+        if member["count"] and not _linked_flow(controls, member["basis"], profiles, optional):
+            retry.add(day)
+    return retry
+
+
+def _fresh_basis() -> str:
+    return uuid.uuid4().hex + uuid.uuid4().hex
 
 
 def _measurement_options(args: Any, classifier: Any) -> dict:
@@ -477,50 +539,67 @@ def _measurement_options(args: Any, classifier: Any) -> dict:
 
 
 def _stock_phase(client: Any, candidate: DailyCandidate, repo: dict, head: Any, target: str,
-                 context: dict, *, clock, note) -> None:
+                 context: dict, checkpoint: dict, *, clock) -> None:
     repoid = repo["id"]
     prior = candidate.family(target, repoid, "stock")
-    optional = ("coverage.stock_lfs",) if context["measure_text"] else ("coverage.stock_lfs", "coverage.stock_text")
-    if context["inspect_lfs"]:
-        optional = tuple(metric for metric in optional if metric != "coverage.stock_lfs")
-    old_status = _coverage_status(prior, optional=optional)
-    if _complete(old_status, "stock", optional=optional):
-        return
+    profile = context["stock_profile"]
+    optional = tuple(metric for metric, requested in (
+        ("coverage.stock_text", context["wants_text"]), ("coverage.stock_lfs", context["wants_lfs"]),
+    ) if not requested)
+    old_status = _coverage_status(prior)
     if head is None:
-        candidate.failure(target, repo, "stock")
+        candidate.failure(target, repo, "stock", reason="source_unavailable")
         return
     pin_clock = canonical_clock(head.observed_to or head.observed_from or clock())
+    tree = head.tree_oid or ""
+    previous_snapshot = checkpoint.get("stock_snapshot", {})
+    same_snapshot = previous_snapshot.get("tree_oid") == tree and previous_snapshot.get("measurement_profile") == profile
+    if _complete(old_status, "stock", optional=optional):
+        return
+    if not same_snapshot and old_status.get("coverage.stock_tree") in {"complete", "partial"}:
+        return
     context.update(head_oid=head.head_oid, head_tree_oid=head.tree_oid,
                    head_observed_at=pin_clock, head_observed_from=pin_clock)
-    try:
-        fields, details = materials.collect_stock(client, repo, head.head_oid, context)
-    except (GitHubAPIError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        note(repo, "stock", source_limit(exc) if isinstance(exc, GitHubAPIError) else "native_unavailable")
-        candidate.failure(target, repo, "stock")
-        rows = candidate.family(target, repoid, "stock")
-        tree = candidate.find(target, "coverage.stock_tree", repoid)
-        if not candidate.find(target, "reachable_commits", repoid) and (
-            tree is None or tree["status"] in {"unavailable", "not_observed"}
-        ):
-            rows = [row for row in rows if row["metric"] != "coverage.stock_reachable"]
-            rows.append(daily.row("coverage.stock_reachable", repoid, status="complete", observed_at=pin_clock))
-            rows.append(daily.row("reachable_commits", repoid, value=head.total_commits,
-                                  status="complete", observed_at=pin_clock))
-            candidate.replace(target, repo, "stock", rows)
-        return
-    fields["reachable_commits"] = head.total_commits
-    fields["coverage"]["coverage.stock_reachable"] = {"status": "complete"}
-    rows = _measurement_rows(repoid, "stock", fields, details, observed_at=pin_clock)
-    statuses = _coverage_status(rows, optional=optional)
-    if not _complete(statuses, "stock", optional=optional):
-        note(repo, "stock", "incomplete_measurement")
-        strength = {"complete": 3, "not_applicable": 3, "partial": 2, "unavailable": 1, "not_observed": 0}
-        if any(strength[statuses.get(name, "not_observed")] < strength[status] for name, status in old_status.items()):
-            return
-        if old_status and not any(strength[status] > strength[old_status.get(name, "not_observed")]
-                                  for name, status in statuses.items()):
-            return
-    candidate.replace(target, repo, "stock", rows)
+    reused = False
+    if not prior and same_snapshot and previous_snapshot.get("day") and previous_snapshot["day"] < target:
+        previous = candidate.family(previous_snapshot["day"], repoid, "stock")
+        if _complete(_coverage_status(previous), "stock", optional=optional):
+            rows = [{**row, "observed_at": pin_clock, "time_basis": "source_observation"}
+                    if row["observed_at"] else row for row in previous]
+            for row in rows:
+                if row["metric"] == "reachable_commits":
+                    row["value"] = str(head.total_commits)
+            reused = True
+    if not reused:
+        try:
+            fields, details = materials.collect_stock(client, repo, head.head_oid, context)
+        except (GitHubAPIError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            reason = _boundary_reason(str(exc) if isinstance(exc, RuntimeError) else source_limit(exc))
+            fields = {"coverage": {metric: {"status": "unavailable"} for metric in COVERAGE["stock"]},
+                      "limitations": {metric: reason for metric in COVERAGE["stock"]}}
+            details = []
+        fields["reachable_commits"] = head.total_commits
+        fields["coverage"]["coverage.stock_reachable"] = {"status": "complete"}
+        limits = fields.setdefault("limitations", {})
+        for metric, enables in (("coverage.stock_text", context["wants_text"]), ("coverage.stock_lfs", context["wants_lfs"])):
+            active = context["measure_text" if metric.endswith("text") else "inspect_lfs"]
+            if not active and (not enables or fields["coverage"][metric]["status"] != "complete"):
+                if metric in optional and metric.endswith("lfs"):
+                    continue
+                fields["coverage"][metric] = {"status": "not_observed"}
+                limits[metric] = "pending_replay" if enables else "text_disabled"
+        fields["coverage"]["coverage.stock_tree"]["measurement_profile"] = profile
+        rows = _measurement_rows(repoid, "stock", fields, details, observed_at=pin_clock)
+    statuses = _coverage_status(rows)
+    strength = {"complete": 4, "not_applicable": 3, "partial": 2, "unavailable": 1, "not_observed": 0}
+    regress = any(strength[statuses.get(name, "not_observed")] < strength[status]
+                  for name, status in old_status.items() if name not in optional)
+    improve = any(strength[status] > strength[old_status.get(name, "not_observed")]
+                  for name, status in statuses.items() if name not in optional)
+    # Within one report day admit the first complete source snapshot or a proven refinement.
+    if not regress and (not prior or improve):
+        candidate.replace(target, repo, "stock", rows)
+        checkpoint["stock_snapshot"] = {"day": target, "tree_oid": tree, "measurement_profile": profile}
 
 
 def _protected_root(value: Any, root: pathlib.Path, catalog: pathlib.Path) -> pathlib.Path | None:
@@ -530,160 +609,562 @@ def _protected_root(value: Any, root: pathlib.Path, catalog: pathlib.Path) -> pa
     for path in (root.resolve(), catalog.parent.resolve()):
         if directory.is_relative_to(path) or path.is_relative_to(directory):
             raise ValueError("Protected state must be separate from public data")
+    for ancestor in root.resolve().parents:
+        if (ancestor / ".git").exists() and directory.is_relative_to(ancestor):
+            raise ValueError("Protected state must be outside the checkout")
     return directory
 
 
-@contextmanager
-def _phase_limit(client: Any, *, start: float, deadline: float, max_requests: int, cumulative: float):
-    if not isinstance(client, GitHubClient):
-        yield
-        return
-    original_deadline, original_limit = client.deadline, client.max_requests
-    client.deadline = min(original_deadline, start + (deadline - start) * cumulative)
-    client.max_requests = min(original_limit, max(1, int(max_requests * cumulative)))
+def _native_history(native: NativeWork, repo: dict, head: Any, memo: dict, target: str,
+                    retry: set[str]) -> history.GraphObservation:
+    context = {"deadline": native.deadline, "native_env": native.env}
     try:
-        yield
+        if memo.get("accepted_head"):
+            try:
+                path = native.acquire_pair(repo, head.head_oid, memo["accepted_head"])
+                return history.native_groups(materials.GitObjects(path, context), head, memo, target, retry)
+            except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                pass  # Keep the new pin if the earlier pin cannot be verified.
+        path = native(repo, head.head_oid)
+        return history.native_groups(materials.GitObjects(path, context), head, {}, target, set())
     finally:
-        client.deadline, client.max_requests = original_deadline, original_limit
+        native.release(repo)
 
 
-def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], target: str, *, clock, note):
+def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], target: str, *, clock, note,
+                 memos: dict, prior: dict, scope_dates: set[str], native: NativeWork | None, profiles: dict,
+                 normal: bool = True):
     heads, graphs = {}, {}
-    for index, repo in enumerate(repos):
+    for repo in repos:
         try:
-            with _budget_slice(client, len(repos) - index, 0.6):
-                heads[repo["id"]] = history.resolve_head(client, repo)
+            heads[repo["id"]] = history.resolve_head(client, repo)
         except (GitHubAPIError, ValueError) as exc:
-            note(repo, "history", source_limit(exc))
-            candidate.failure(target, repo, "history")
-    deferred = []
-    for index, repo in enumerate(repos):
+            reason = _boundary_reason(source_limit(exc))
+            note(repo, "history", reason)
+            candidate.failure(target, repo, "history", observed_at=clock(), reason=reason)
+    first_day = min(history.ARCHIVE_START, min(scope_dates)) if normal else min(scope_dates)
+    for repo in repos:
         repoid = repo["id"]
         if repoid not in heads:
             continue
         head = heads[repoid]
+        memo = memos[repoid]
+        checkpoint = memo.get("census_membership", {})
+        eligible = memo.get("next_eligible_date", "")
+        scoped_checkpoint = (memo.get("census_start", target) <= first_day
+                             and memo.get("census_end", target) <= target
+                             and (not eligible or eligible > target))
+        retry = _retry_days(prior.get(repoid, {}), checkpoint, profiles) if scoped_checkpoint else set()
+        stamp = canonical_clock(head.observed_to or head.observed_from or clock())
+        same_pin = (head.head_oid == memo.get("accepted_head") and head.tree_oid == memo.get("accepted_tree")
+                    and head.total_commits == memo.get("reachable_commits"))
+        if same_pin and scoped_checkpoint and not retry:
+            graphs[repoid] = head, history.GraphObservation({}, checkpoint, stamp, eligible)
+            continue
+        compatible_pin = memo if scoped_checkpoint else {}
+        # A long GraphQL pagination can consume the whole shared request budget.
+        prefer_native = bool(compatible_pin.get("accepted_head")) or head.total_commits > 1000
+        if native is not None and head.head_oid and prefer_native:
+            try:
+                graph = _native_history(native, repo, head, compatible_pin, target, retry)
+                graphs[repoid] = head, history.GraphObservation(graph.groups, graph.retained, clock(), graph.next_eligible_date)
+                continue
+            except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                pass  # The pinned API can still prove a complete replacement graph.
         try:
-            with _budget_slice(client, len(repos) - index, 1.0):
-                nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
+            nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
         except (GitHubAPIError, ValueError) as exc:
-            if source_limit(exc) in {"budget_exhausted", "deadline_exhausted"}:
-                deferred.append(repo)
-            else:
-                note(repo, "history", source_limit(exc))
-                candidate.failure(target, repo, "history")
+            if native is not None and head.head_oid and not prefer_native and time.monotonic() < native.deadline:
+                try:
+                    graph = _native_history(native, repo, head, {}, target, set())
+                    graphs[repoid] = head, history.GraphObservation(
+                        graph.groups, graph.retained, clock(), graph.next_eligible_date,
+                    )
+                    continue
+                except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                    pass
+            reason = _boundary_reason(source_limit(exc))
+            note(repo, "history", reason)
+            candidate.failure(target, repo, "history", observed_at=clock(), reason=reason)
         else:
-            observed = received_at(getattr(client, "last_response", None), clock()) if nodes else (
-                canonical_clock(head.observed_to or head.observed_from or clock())
-            )
-            graphs[repoid] = history.group_commits(nodes, target), observed
-    for index, repo in enumerate(deferred):
-        repoid, head = repo["id"], heads[repo["id"]]
-        try:
-            with _budget_slice(client, len(deferred) - index, 1.0):
-                nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
-        except (GitHubAPIError, ValueError) as exc:
-            note(repo, "history", source_limit(exc))
-            candidate.failure(target, repo, "history")
-        else:
-            observed = received_at(getattr(client, "last_response", None), clock())
-            graphs[repoid] = history.group_commits(nodes, target), observed
+            observed = received_at(getattr(client, "last_response", None), clock()) if nodes else stamp
+            graphs[repoid] = head, history.graph_observation(nodes, target, observed)
     return heads, graphs
 
 
+def _observed_flow(controls: dict) -> bool:
+    return any(control["status"] in {"complete", "partial"} for control in controls.values())
+
+
+def _flow_controls(rows: list[dict]) -> dict:
+    return {row["metric"]: row for row in rows
+            if row["metric"] in COVERAGE["flow"] and not any(row[axis] for axis in MATERIAL_AXES)}
+
+
+def _flow_scope(rows: list[dict], control: str) -> list[dict]:
+    return [row for row in rows if row["metric"] == control or METRICS[row["metric"]].coverage == control]
+
+
+def _pending_control(repoid: str, channel: str, metric: str, basis: str, profile: str, stamp: str) -> dict:
+    reason = "text_disabled" if profile.startswith("text-disabled-") else "pending_replay"
+    return daily.row(metric, repoid, channel=channel, status="not_observed", observed_at=stamp, basis=basis,
+                     measurement_profile=profile, reason=reason)
+
+
 def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict, prior: dict,
-               scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...]):
+               scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...],
+               profiles: dict):
     jobs = []
+    first = min(history.ARCHIVE_START, min(scope_dates)) if normal else min(scope_dates)
     for repo in repos:
         repoid = repo["id"]
         if repoid not in graphs:
             continue
-        grouped, stamp = graphs[repoid]
+        head, graph = graphs[repoid]
+        stamp = graph.observed_at
         memo = memos[repoid]
-        dates = _authoritative_dates(grouped, prior.get(repoid, {}), memo, scope_dates, scope_key)
+        existing = prior.get(repoid, {})
+        old_membership = memo.get("census_membership", {})
+        dated = set(scope_dates) | set(existing) | set(graph.groups) | {
+            key.split("/", 1)[0] for key in old_membership
+        }
+        accepted = {}
         birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else ""
-        for day in sorted(dates):
-            nodes = grouped.get(day, [])
-            if not nodes and birth and day < birth and day not in prior.get(repoid, {}):
+        for day in sorted(dated):
+            if not first <= day <= target:
+                continue
+            members = history.channel_members(graph.groups.get(day, []))
+            old = existing.get(day, {})
+            old_counts, old_basis = old.get("counts", {}), old.get("basis", {})
+            old_controls = old.get("flow", {})
+            measured, counts, preserve = {}, {}, {}
+            for channel, nodes in members.items():
+                key = history.membership_key(day, channel)
+                former = old_membership.get(key, {})
+                retained = graph.retained.get(key)
+                digest = (retained["fingerprint"] if retained else
+                          history.member_fingerprint(scope_key, repoid, day, channel, nodes))
+                amount = retained["count"] if retained else len(nodes)
+                counts[channel] = amount
+                same_membership = bool(former) and former["fingerprint"] == digest
+                basis = (former["basis"] if same_membership else None) or (
+                    old_basis.get(channel) if amount == old_counts.get(channel) == 0 else None
+                ) or _fresh_basis()
+                measured[channel] = {"fingerprint": digest, "basis": basis, "count": amount}
+                settled = old_controls.get(channel, {})
+                preserve[channel] = (
+                    amount > 0 and not former and amount == old_counts.get(channel)
+                    and _observed_flow(settled)
+                ) or (same_membership and amount > 0 and amount == old_counts.get(channel)
+                      and old_basis.get(channel) != basis and _observed_flow(settled))
+            if not any(counts.values()) and birth and day < birth and day not in existing:
                 if day == target:
                     candidate.failure(day, repo, "history", status="not_applicable", observed_at=stamp)
                 continue
-            channels = _node_channels(nodes)
-            candidate.replace(day, repo, "history", _history_rows(repoid, channels, stamp))
-            for channel, members in channels.items():
-                key = _flow_key(day, channel)
-                digest = _membership(scope_key, members)
-                rows = candidate.family(day, repoid, "flow", channel=channel)
-                if memo.get(key) == digest and _complete(_coverage_status(rows, optional=optional), "flow", optional=optional):
-                    refreshed = [
-                        {**row, "observed_at": stamp, "time_basis": "source_observation"}
-                        if row["observed_at"] or row["metric"].startswith("coverage.") else row
-                        for row in rows
-                    ]
-                    candidate.replace(day, repo, "flow", refreshed, channel=channel)
+            for channel, entry in measured.items():
+                accepted[history.membership_key(day, channel)] = entry
+
+            if (old_counts == counts and all(
+                    old_basis.get(channel) == entry["basis"]
+                    and _linked_flow(old_controls.get(channel, {}), entry["basis"], profiles, optional)
+                    for channel, entry in measured.items())):
+                continue
+
+            previous_history = candidate.family(day, repoid, "history")
+            previous_history_by_key = {daily.row_key(row): row for row in previous_history}
+            census = _history_rows(repoid, counts, stamp)
+            if counts == old_counts:
+                census[0] = previous_history_by_key.get(daily.row_key(census[0]), census[0])
+            for index, (channel, count) in enumerate(counts.items(), 1):
+                basis = measured[channel]["basis"]
+                proof = candidate.find(day, "coverage.history_channel", repoid, channel=channel)
+                if old_counts.get(channel) == count and (old_basis.get(channel) == basis or preserve[channel]):
+                    census[index] = previous_history_by_key.get(daily.row_key(census[index]), census[index])
+                    if proof:
+                        census.append(proof)
+                    elif census[index]["observed_at"] and census[index]["observed_at"] != census[0]["observed_at"]:
+                        census.append(daily.row("coverage.history_channel", repoid, channel=channel, status="complete",
+                                                observed_at=census[index]["observed_at"],
+                                                time_basis=census[index]["time_basis"]))
+                else:
+                    census.append(daily.row("coverage.history_channel", repoid, channel=channel, basis=basis,
+                                            status="complete", observed_at=stamp))
+            candidate.replace(day, repo, "history", census)
+
+            for channel, nodes in members.items():
+                entry = measured[channel]
+                basis = entry["basis"]
+                controls = old_controls.get(channel, {})
+                if _linked_flow(controls, basis, profiles, optional):
                     continue
-                memo.pop(key, None)
-                previous = next((row["observed_at"] for row in rows if row["metric"] == "coverage.flow_operations"), "")
-                candidate.replace(day, repo, "flow", _controls(repoid, "flow", "not_observed",
-                                                               channel=channel, observed_at=stamp), channel=channel)
-                priority = 0 if not members else 1 if day == target and normal else 2 if day in scope_dates else 3
-                jobs.append((priority, previous, day, int(repoid), channel, repo, members, stamp, digest))
+                rows = candidate.family(day, repoid, "flow", channel=channel)
+                if not preserve[channel]:
+                    pending = []
+                    for metric, profile in profiles.items():
+                        control = controls.get(metric, {})
+                        if control.get("basis") == basis and control.get("measurement_profile") == profile:
+                            pending.extend(_flow_scope(rows, metric))
+                        else:
+                            pending.append(_pending_control(repoid, channel, metric, basis, profile, stamp))
+                    candidate.replace(day, repo, "flow", pending, channel=channel)
+                # Retained nonempty populations needing replay are enumerated by the graph phase.
+                if entry["count"] and not nodes:
+                    continue
+                previous = controls.get("coverage.flow_operations", {}).get("observed_at", "")
+                priority = 0 if not nodes else 1 if day == target and normal else 2 if day in scope_dates else 3
+                jobs.append((priority, previous, day, int(repoid), channel, repo, nodes, stamp,
+                             entry["fingerprint"], basis, preserve[channel]))
+        memo.update(census_method=history.CENSUS_METHOD, accepted_head=head.head_oid, accepted_tree=head.tree_oid,
+                    reachable_commits=head.total_commits, census_start=first, census_end=target,
+                    next_eligible_date=graph.next_eligible_date, census_membership=accepted)
     return sorted(jobs, key=lambda job: job[:5])
 
 
-def _measure_flows(client: Any, candidate: DailyCandidate, flow_jobs: list, contexts: dict, heads: dict,
-                   memos: dict, max_days: int, deadline: float, native: NativeWork,
-                   *, note, optional: tuple[str, ...]) -> None:
-    used_days: dict[str, set[str]] = defaultdict(set)
-    remaining = Counter(job[0] for job in flow_jobs if job[6])
-    priorities = sorted(remaining)
-    phase_start = time.monotonic()
-    request_count = getattr(client, "request_count", 0)
-    request_limit = getattr(client, "max_requests", 0)
-    fractions = (1.0,) if len(priorities) == 1 else (0.65, 1.0) if len(priorities) == 2 else (0.60, 0.87, 1.0)
-    fractions = dict(zip(priorities, fractions))
+def _measurement_signature(rows: list[dict]) -> dict:
+    fields = ("value", "status", "reason", "expected")
+    return {daily.row_key(row): tuple(row[field] for field in fields) for row in rows}
 
-    for priority, _, day, _, channel, repo, nodes, stamp, digest in flow_jobs:
+
+def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, rows: list[dict], basis: str,
+                profiles: dict, *, replacing_unproven: bool, stamp: str) -> bool:
+    repoid = repo["id"]
+    proposed = [{**row, "basis": basis, "measurement_profile": profiles[row["metric"]]}
+                if row["metric"] in profiles and not any(row[axis] for axis in MATERIAL_AXES) else row
+                for row in rows]
+    old = candidate.family(day, repoid, "flow", channel=channel)
+    previous = _flow_controls(old)
+    current = _flow_controls(proposed)
+    strength = {"complete": 3, "not_applicable": 3, "partial": 2, "unavailable": 1, "not_observed": 0}
+    if replacing_unproven and previous.get("coverage.flow_operations", {}).get("basis") != basis:
+        if not all(current.get(metric, {}).get("status") == "complete" for metric in COVERAGE["flow"][:4]):
+            return False
+        if any(strength[control["status"]] > strength[current.get(metric, {}).get("status", "not_observed")]
+               for metric, control in previous.items()):
+            return False
+        if (_measurement_signature(old) == _measurement_signature(proposed)
+                and any(control.get("basis") for control in previous.values())
+                and all(previous.get(metric, {}).get("measurement_profile") == control["measurement_profile"]
+                        for metric, control in current.items())):
+            return False
+        census_rows = candidate.family(day, repoid, "history")
+        replace_metrics = {"coverage.history_channel", "commits"}
+        census_rows = [row for row in census_rows if row["channel"] != channel or row["metric"] not in replace_metrics]
+        count_row = candidate.find(day, "commits", repoid, channel=channel)
+        census_rows.extend([
+            {**count_row, "observed_at": stamp, "time_basis": "source_observation"},
+            daily.row("coverage.history_channel", repoid, channel=channel, status="complete",
+                      observed_at=stamp, basis=basis),
+        ])
+        candidate.replace(day, repo, "history", census_rows)
+
+    replacement = []
+    for metric, profile in profiles.items():
+        before, after = previous.get(metric, {}), current.get(metric, {})
+        old_scope, new_scope = _flow_scope(old, metric), _flow_scope(proposed, metric)
+        if not after and before and before["basis"] == basis:
+            replacement.extend(old_scope)
+        elif before and after and before["basis"] == basis and before["measurement_profile"] == profile and (
+                strength[before["status"]] > strength[after["status"]]
+                or _measurement_signature(old_scope) == _measurement_signature(new_scope)):
+            replacement.extend(old_scope)
+        else:
+            replacement.extend(new_scope or [_pending_control(repoid, channel, metric, basis, profile, stamp)])
+    candidate.replace(day, repo, "flow", replacement, channel=channel)
+    return _measurement_signature(old) != _measurement_signature(replacement) or any(
+        (before := previous.get(metric, {})).get("basis") != control.get("basis")
+        or before.get("measurement_profile") != control.get("measurement_profile")
+        for metric, control in _flow_controls(replacement).items()
+    )
+
+
+def _record_history_refresh(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict,
+                            prior: dict, scope_dates: set[str], target: str, *, normal: bool,
+                            optional: tuple[str, ...]) -> None:
+    if not normal:
+        return
+    for repo in repos:
         repoid = repo["id"]
-        if nodes:
-            allotment = remaining[priority]
-            remaining[priority] -= 1
-            date_limit = day not in used_days[repoid] and len(used_days[repoid]) >= max_days
-            if date_limit or time.monotonic() >= deadline:
-                note(repo, "flow", "pending_replay")
-                continue
-            used_days[repoid].add(day)
-        else:
-            allotment = 1
-        head = heads[repoid]
-        context = {**contexts[repoid], "date_utc": day, "head_oid": head.head_oid,
-                   "head_tree_oid": head.tree_oid, "history_kind": channel, "history_complete": True}
-        fraction = fractions.get(priority, 1.0)
-        group_deadline = phase_start + (deadline - phase_start) * fraction
-        group_requests = request_count + int((request_limit - request_count) * fraction)
-        try:
-            with (_phase_limit(client, start=phase_start, deadline=group_deadline,
-                               max_requests=group_requests, cumulative=1.0),
-                  _budget_slice(client, max(1, allotment), 1.0)):
-                bound = min(group_deadline, getattr(client, "deadline", group_deadline))
-                context["deadline"] = bound
-                context["max_native_seconds"] = max(0.1, min(120, bound - time.monotonic()))
-                native.deadline = bound
-                fields, details = materials.collect_flow(client, repo, nodes, context)
-        except (GitHubAPIError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            note(repo, "flow", source_limit(exc) if isinstance(exc, GitHubAPIError) else "native_unavailable")
+        if repoid not in graphs:
             continue
-        rows = _measurement_rows(repoid, "flow", fields, details, observed_at=stamp, channel=channel)
-        candidate.replace(day, repo, "flow", rows, channel=channel)
-        if _complete(_coverage_status(rows, optional=optional), "flow", optional=optional):
-            memos[repoid][_flow_key(day, channel)] = digest
+        _, graph = graphs[repoid]
+        memo = memos[repoid]
+        first = memo["census_start"]
+        unresolved = []
+        for key, entry in memo["census_membership"].items():
+            day, channel = key.split("/", 1)
+            if day in candidate.loaded:
+                proof = candidate.find(day, "coverage.history_channel", repoid, channel=channel)
+                admitted_basis = proof["basis"] if proof else ""
+            else:
+                admitted_basis = prior.get(repoid, {}).get(day, {}).get("basis", {}).get(channel)
+            if admitted_basis != entry["basis"]:
+                unresolved.append(day)
+        if unresolved:
+            first = (dt.date.fromisoformat(max(unresolved)) + dt.timedelta(days=1)).isoformat()
+        if first > target:
+            continue
+        old = candidate.find(target, "coverage.history_refresh", repoid)
+        if old and old["scope_start_utc"] <= first and old["scope_end_utc"] == target:
+            continue
+        result = daily.row("coverage.history_refresh", repoid, observed_at=graph.observed_at,
+                           status="complete", scope_start_utc=first, scope_end_utc=target)
+        candidate.replace(target, repo, "history_refresh", [result])
+
+
+def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: dict, heads: dict,
+                  profiles: dict, *, clock) -> None:
+    _, _, day, _, channel, repo, nodes, source_stamp, _, basis, replacing_unproven = job
+    repoid = repo["id"]
+    head = heads[repoid]
+    context = {**context, "date_utc": day, "head_oid": head.head_oid, "head_tree_oid": head.tree_oid,
+               "history_kind": channel, "history_complete": True,
+               "measure_text": context["measure_text"] if nodes else context["wants_text"]}
+    if nodes:
+        scope = history.membership_key(day, channel)
+        context.update(flow_basis=basis, prepared_flow=context["prepared_flow_by_scope"].setdefault(scope, {}))
+        if context["measure_text"]:
+            context["flow_progress"] = context["flow_progress_by_scope"].setdefault(scope, {})
+    try:
+        fields, details = materials.collect_flow(client, repo, nodes, context)
+    except (GitHubAPIError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        reason = _boundary_reason(str(exc) if isinstance(exc, RuntimeError) else source_limit(exc))
+        rows = _controls(repoid, "flow", "unavailable", channel=channel, observed_at=clock(), reason=reason)
+    else:
+        limits = fields.setdefault("limitations", {})
+        if not context["measure_text"]:
+            for metric in COVERAGE["flow"][-2:]:
+                if not context["wants_text"] or fields["coverage"][metric]["status"] != "complete":
+                    fields["coverage"][metric] = {"status": "not_observed"}
+                    limits[metric] = "pending_replay" if context["wants_text"] else "text_disabled"
+        rows = _measurement_rows(repoid, "flow", fields, details, observed_at=clock(), channel=channel)
+    _admit_flow(candidate, repo, day, channel, rows, basis, profiles,
+                replacing_unproven=replacing_unproven, stamp=source_stamp)
+
+
+def _attempt_clock(name: str) -> float | None:
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    if not value.isascii() or not value.isdecimal() or len(value) > 12:
+        raise ValueError("Invalid protected job timing")
+    seconds = int(value)
+    if seconds > 253402300799:
+        raise ValueError("Invalid protected job timing")
+    return float(seconds)
+
+
+def _source_deadline(start: float, timeout: int) -> float:
+    job_deadline = _attempt_clock("OBSERVATORY_JOB_DEADLINE_UNIX")
+    if job_deadline is None:
+        return start + timeout
+    return start + min(timeout, max(0, job_deadline - time.time() - PUBLICATION_RESERVE_SECONDS))
+
+
+def _work_context(options: dict, checkpoint: dict, budget: dict, native: NativeWork, stats: Counter,
+                  stock_profile: str, deadline: float, *, text: bool, lfs: bool) -> dict:
+    native.deadline = deadline
+    return {**options, "stock_profile": stock_profile, "measure_text": text, "inspect_lfs": lfs,
+            "wants_text": options["measure_text"], "wants_lfs": options["inspect_lfs"],
+            "tree_cache": {}, "blob_cache": {}, "blob_sizes": {}, "blob_budget": budget, "text_work": {"used": 0},
+            "native_factory": None if options["git_profile"] == "never" else native,
+            "native_env": native.env, "native_promisor": True, "native_stats": stats,
+            "stock_progress": checkpoint.setdefault("stock_progress", {}), "deadline": deadline,
+            "flow_progress_by_scope": checkpoint.setdefault("flow_progress", {}), "prepared_flow_by_scope": {},
+            "max_native_seconds": 600}
+
+
+def _prepared_scope(context: dict, entry_limit: int, path_limit: int) -> tuple[dict, int, int]:
+    trees = context["tree_cache"]
+    operations = context["prepared_flow_by_scope"]
+    sizes = context["blob_sizes"]
+    entries = len(sizes) + sum(len(tree.entries) for tree in trees.values()) + sum(
+        len(result.get("changes", ())) for result in operations.values())
+    if entries > entry_limit:
+        return {}, 0, 0
+    path_bytes = sum(len(item["path"].encode("utf-8", "surrogatepass"))
+                     for tree in trees.values() for item in tree.entries) + sum(
+        result.get("byte_size", 0) for result in operations.values())
+    if path_bytes > path_limit:
+        return {}, 0, 0
+    return {"tree_cache": trees, "blob_sizes": sizes, "prepared_flow_by_scope": operations}, entries, path_bytes
+
+
+def _pending_order(job: tuple, memos: dict, target: str) -> tuple:
+    _, previous, day, repoid, channel, *_ = job
+    pending = memos[str(repoid)].get("pending_flow", {}).get(history.membership_key(day, channel), {})
+    return (pending.get("last_attempted", ""), pending.get("since", previous[:10] or target),
+            (_date(target) - _date(day)).days, repoid, channel)
+
+
+def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], heads: dict,
+                   jobs: list, memos: dict, options: dict, profiles: dict, stock_profile: str,
+                   target: str, run_day: str, max_days: int, deadline: float, native: NativeWork, stats: Counter,
+                   *, normal: bool, clock, note) -> tuple[int, int, int]:
+    current, recovered = defaultdict(list), []
+    for job in jobs:
+        if not job[6] or normal and job[2] == target:
+            current[job[5]["id"]].append(job)
         else:
-            note(repo, "flow", "incomplete_measurement")
+            recovered.append(job)
+    used_days = defaultdict(set)
+    budgets = defaultdict(lambda: {"used": 0, "objects": 0})
+    attempted = set()
+    wants_text, wants_lfs = options["measure_text"], options["inspect_lfs"]
+    prepared = {}
+    entry_capacity, path_capacity = PREPARED_ENTRY_LIMIT, PREPARED_PATH_BYTES_LIMIT
+
+    def context_for(repo: dict, bound: float, *, text: bool, lfs: bool) -> dict:
+        repoid = repo["id"]
+        return _work_context(options, memos[repoid], budgets[repoid], native, stats, stock_profile,
+                             bound, text=text, lfs=lfs)
+
+    def available(job: tuple, bound: float) -> bool:
+        if not job[6]:
+            return True
+        repoid, day = job[5]["id"], job[2]
+        if time.monotonic() >= bound or (day not in used_days[repoid] and len(used_days[repoid]) >= max_days):
+            return False
+        used_days[repoid].add(day)
+        attempted.add((repoid, day, job[4]))
+        return True
+
+    for repo in repos:
+        repoid = repo["id"]
+        context = context_for(repo, deadline, text=False, lfs=False)
+        try:
+            if normal:
+                _stock_phase(client, candidate, repo, heads.get(repoid), target, context, memos[repoid],
+                             clock=clock)
+            for job in current[repoid]:
+                if job[-1] and _complete(_coverage_status(candidate.family(job[2], repoid, "flow", channel=job[4])),
+                                         "flow", optional=COVERAGE["flow"][-2:]):
+                    continue
+                if available(job, deadline):
+                    _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+            if normal and (wants_text or wants_lfs):
+                prepared[repoid], entries, path_bytes = _prepared_scope(context, entry_capacity, path_capacity)
+                entry_capacity -= entries
+                path_capacity -= path_bytes
+        finally:
+            native.release(repo)
+
+    if normal and (wants_text or wants_lfs):
+        remaining = max(0, deadline - time.monotonic())
+        text_deadline = deadline - remaining * 0.15 if recovered else deadline
+        original_deadline = getattr(client, "deadline", None)
+        if original_deadline is not None:
+            client.deadline = min(original_deadline, text_deadline)
+        try:
+            for repo in repos:
+                if time.monotonic() >= text_deadline:
+                    break
+                repoid = repo["id"]
+                context = context_for(repo, text_deadline, text=wants_text, lfs=wants_lfs)
+                context.update(prepared.pop(repoid, {}))
+                try:
+                    _stock_phase(client, candidate, repo, heads.get(repoid), target, context, memos[repoid],
+                                 clock=clock)
+                    for job in current[repoid]:
+                        if job[6] and wants_text and available(job, text_deadline):
+                            _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+                finally:
+                    native.release(repo)
+        finally:
+            prepared.clear()
+            if original_deadline is not None:
+                client.deadline = original_deadline
+
+    active_repo, context = None, None
+    try:
+        for job in sorted(recovered, key=lambda item: _pending_order(item, memos, target)):
+            if not available(job, deadline):
+                continue
+            repo = job[5]
+            if active_repo != repo:
+                if active_repo is not None:
+                    native.release(active_repo)
+                active_repo = repo
+                context = context_for(repo, deadline, text=wants_text, lfs=wants_lfs)
+            _measure_flow(client, candidate, job, context, heads, profiles, clock=clock)
+    finally:
+        if active_repo is not None:
+            native.release(active_repo)
+
+    if normal:
+        for repo in repos:
+            for row in candidate.family(target, repo["id"], "stock"):
+                metric, status = row["metric"], row["status"]
+                if not metric.startswith("coverage.") or status in {"complete", "not_applicable"}:
+                    continue
+                if metric in {"coverage.stock_text", "coverage.stock_lfs"}:
+                    if (metric.endswith("text") and wants_text) or (metric.endswith("lfs") and wants_lfs):
+                        note(repo, "stock_text", row.get("reason") or "pending_replay")
+                else:
+                    note(repo, "stock", row.get("reason") or "source_unavailable")
+
+    optional = () if wants_text else COVERAGE["flow"][-2:]
+    processed, largest_age, largest_runs = 0, 0, 0
+    requested_units = defaultdict(set)
+    for job in jobs:
+        day, channel, repo = job[2], job[4], job[5]
+        repoid = repo["id"]
+        pending = memos[repoid].setdefault("pending_flow", {})
+        unit = history.membership_key(day, channel)
+        requested_units[repoid].add(unit)
+        rows = candidate.family(day, repoid, "flow", channel=channel)
+        controls = _flow_controls(rows)
+        if _linked_flow(controls, job[9], profiles, optional):
+            pending.pop(unit, None)
+            continue
+        core_complete = _linked_flow(controls, job[9], profiles, COVERAGE["flow"][-2:])
+        family = "flow" if day == target and not core_complete else "replay"
+        if family == "flow" or not normal and not core_complete:
+            note(repo, "flow", next((row["reason"] for row in rows if row.get("reason") and row["metric"] in COVERAGE["flow"][:-2]), "pending_replay"))
+        else:
+            note(repo, family, "pending_replay")
+        item = pending.setdefault(unit, {"since": run_day, "runs": 0, "last_attempted": "", "counted_on": ""})
+        if (repoid, day, channel) in attempted:
+            item["last_attempted"] = run_day
+    for repo in repos:
+        repoid = repo["id"]
+        pending = memos[repoid].get("pending_flow", {})
+        membership = memos[repoid].get("census_membership", {})
+        for unit, item in list(pending.items()):
+            pending_day, channel = unit.split("/")
+            if not normal and unit not in requested_units[repoid]:
+                continue
+            rows = candidate.family(pending_day, repoid, "flow", channel=channel)
+            controls = _flow_controls(rows)
+            basis = membership.get(unit, {}).get("basis", "")
+            if _linked_flow(controls, basis, profiles, optional):
+                pending.pop(unit)
+                continue
+            required = not _linked_flow(controls, basis, profiles, COVERAGE["flow"][-2:])
+            if normal and item.get("counted_on", "") < run_day and item["since"] < run_day and heads.get(repoid) is not None:
+                item["runs"] += 1
+                item["counted_on"] = run_day
+            processed += 1
+            age = max(0, (_date(run_day) - _date(item["since"])).days)
+            largest_age, largest_runs = max(largest_age, age), max(largest_runs, item["runs"])
+            if normal and required and item["runs"] >= 7:
+                note(repo, "flow", "pending_replay")
+        if not memos[repoid].get("stock_progress"):
+            memos[repoid].pop("stock_progress", None)
+        progress = memos[repoid].get("flow_progress", {})
+        for unit in list(progress):
+            if not progress[unit] or unit not in pending:
+                progress.pop(unit)
+        if not progress:
+            memos[repoid].pop("flow_progress", None)
+    return processed, largest_age, largest_runs
 
 
 def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetime | None = None) -> int:
     if mode not in ("collect", "backfill"):
         raise ValueError("Invalid collection mode")
-    instant = instant or utc_now()
+    if instant is None:
+        job_start = _attempt_clock("OBSERVATORY_JOB_START_UNIX")
+        instant = dt.datetime.fromtimestamp(job_start, UTC) if job_start is not None else utc_now()
     if instant.tzinfo is None:
         raise ValueError("Run time requires timezone")
     latest = latest_closed_utc_date(instant)
@@ -703,10 +1184,10 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     scope_dates = _recover_dates(recent if normal else first, target)
 
     max_days = getattr(args, "max_days", 30)
-    max_requests = getattr(args, "max_requests", 4500)
-    timeout = getattr(args, "timeout_seconds", 1500)
+    max_requests = getattr(args, "max_requests", 5000)
+    timeout = getattr(args, "timeout_seconds", MAX_COLLECTION_SECONDS)
     if not (_bounded_int(max_days, MAX_BACKFILL_DAYS) and _bounded_int(max_requests, 5000)
-            and _bounded_int(timeout, 6300) and getattr(args, "git_profile", "auto") in {"auto", "always", "never"}):
+            and _bounded_int(timeout, MAX_COLLECTION_SECONDS) and getattr(args, "git_profile", "auto") in {"auto", "always", "never"}):
         raise ValueError("Invalid collection budget")
     owner = getattr(args, "owner", "ForestTiger-GH")
     if not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner):
@@ -717,6 +1198,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     checkpoint_root = _protected_root(getattr(args, "checkpoint_root", None), root, catalog_path)
     if checkpoint_root and not state_root:
         raise ValueError("Checkpoint reuse requires publication state")
+    if checkpoint_root and (checkpoint_root.is_relative_to(state_root) or state_root.is_relative_to(checkpoint_root)):
+        raise ValueError("Pending and accepted state require separate directories")
     runid = _run_identity()
     base_commit = capture_base() if state_root is not None else ""
     if state_root is not None:
@@ -725,9 +1208,13 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
                                    start_date=first, end_date=target)
         if resumed is not None:
             return resumed
+        state.journal_attempt(state_root, runid, {"mode": mode, "status": "running", "started_at": iso_z(instant),
+                                                  "data_date_utc": target})
 
     start = time.monotonic()
-    deadline = start + timeout
+    deadline = _source_deadline(start, timeout)
+    duration = max(0, deadline - start)
+    heavy_deadline = deadline - min(FINALIZATION_RESERVE_SECONDS, duration / 10)
     auth = os.environ.get("OBSERVATORY_TOKEN", "")
     client = client or GitHubClient(auth, max_requests=max_requests, deadline=deadline)
     credential = str(getattr(client, "token", "") or auth)
@@ -738,25 +1225,31 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         overrides = checkpoint_root / "classification-overrides.json"
     classifier = load_rules(overrides_path=overrides if overrides and overrides.exists() else None)
     options = _measurement_options(args, classifier)
-    scope_key = _signature(credential, owner.casefold(), "authenticated-owner-all-visible")
-    measurement_policy = _signature(
-        scope_key, classifier.fingerprint, options["measure_text"], options["git_profile"],
-        *(hashlib.sha256(pathlib.Path(__file__).with_name(filename).read_bytes()).hexdigest()
-          for filename in ("history.py", "materials.py", "classification.py", "metrics.py")),
-    )
+    owner_key = os.environ.get("OBSERVATORY_MEMBERSHIP_KEY", "")
+    membership_key = owner_key or uuid.uuid4().hex + uuid.uuid4().hex
+    membership_key_id = _signature(owner_key, "membership-key-identity-v1") if owner_key else ""
+    stock_profile = "stock-v2-" + hashlib.sha256(json.dumps(
+        [classifier.fingerprint, materials.STOCK_TEXT_PROFILE, options["measure_text"], options["inspect_lfs"]],
+        separators=(",", ":"),
+    ).encode()).hexdigest()[:16]
+    profiles = history.flow_profiles(classifier.fingerprint, measure_text=options["measure_text"])
+    measurement_policy = hashlib.sha256(json.dumps(
+        [history.CENSUS_METHOD, sorted(profiles.items()), stock_profile, options["git_profile"]],
+        separators=(",", ":"), ensure_ascii=True,
+    ).encode()).hexdigest()
     candidate = DailyCandidate(root)
     global_scope = {"id": "", "full_name": ""}
     catalog = {row["repository_id"]: row for row in metadata.read(catalog_path)} if normal else {}
     previous_catalog = dict(catalog)
     issues = Counter()
     memos: dict[str, dict] = {}
-    failed_repos = set()
+    native_stats = Counter()
+    pending_count = oldest_pending_days = oldest_pending_runs = 0
 
     def clock() -> str:
         return iso_z(max(instant, utc_now()))
 
     def note(repo: dict, family: str, code: str) -> None:
-        failed_repos.add(repo["id"])
         issues[family, code] += 1
 
     def finish(outcome: int) -> int:
@@ -776,25 +1269,41 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
             metadata.write(catalog_path, catalog.values())
         if state_root is not None:
             for repoid, memo in memos.items():
-                checkpoint = {"measurement_policy": measurement_policy, "authorization_scope": scope_key,
-                              "flow_membership": memo}
+                checkpoint = {**memo, "measurement_policy": measurement_policy, "authorization_scope": scope_key}
+                if membership_key_id:
+                    checkpoint["membership_key_id"] = membership_key_id
+                for field in ("repository_id", "published_commit", "publication_id"):
+                    checkpoint.pop(field, None)
                 state.stage_checkpoint(state_root, repoid, checkpoint, runid)
             write_manifest(root, state_root, publication_id=runid, run_id=runid, mode=mode, outcome=outcome,
                            changed_days=changed, base_commit=base_commit, start_date=first, end_date=target,
-                           metadata_path=catalog_path if catalog_changed else None)
-        outcome_name = {0: "complete", 1: "degraded", 3: "source_unavailable"}[outcome]
-        print(f"collection outcome={outcome_name} target={target} changed_days={len(changed)} "
-              f"requests={getattr(client, 'request_count', 0)}")
+                           metadata_path=catalog_path if catalog_changed else None,
+                           diagnostics={
+                               "http_requests": dict(getattr(client, "requests_by_resource", {})),
+                               "native_bytes": native_stats["native_blob_bytes"],
+                               "native_objects": native_stats["native_blob_objects"],
+                               "elapsed_seconds": int(time.monotonic() - start),
+                               "pending_count": pending_count, "oldest_pending_days": oldest_pending_days,
+                               "oldest_pending_runs": oldest_pending_runs,
+                               "limitations": {f"{family}.{code}": count for (family, code), count in issues.items()},
+                           })
+            state.journal_attempt(state_root, runid, {"started_at": iso_z(instant), "status": OUTCOMES[outcome],
+                                                      "finished_at": clock(), "publication_id": runid})
+        print(f"collection outcome={OUTCOMES[outcome]} target={target} changed_days={len(changed)} "
+              f"requests={getattr(client, 'request_count', 0)} pending={pending_count} age_days={oldest_pending_days} "
+              f"age_runs={oldest_pending_runs}")
         for (family, code), count in sorted(issues.items()):
             print(f"collection_scope={family} code={code} count={count}")
         return outcome
 
     try:
-        repos = list_owned_repositories(client, owner)
+        actor_id, repos = list_owned_repositories(client, owner)
     except (GitHubAPIError, ValueError) as exc:
-        note(global_scope, "discovery", source_limit(exc))
-        candidate.failure(target, global_scope, "discovery", observed_at=clock())
+        reason = _boundary_reason(source_limit(exc))
+        note(global_scope, "discovery", reason)
+        candidate.failure(target, global_scope, "discovery", observed_at=clock(), reason=reason)
         return finish(3)
+    scope_key = hashlib.sha256(f"github-owner-all-visible-v1:{actor_id}:{owner.casefold()}".encode()).hexdigest()
 
     if normal:
         prior_scan = candidate.find(target, "coverage.discovery")
@@ -813,57 +1322,71 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
                 rows = [daily.row("repository_present", repo["id"], status="complete", value=1, observed_at=stamp)]
                 candidate.replace(target, repo, "discovery", rows)
 
+    if normal:
+        for day in sorted(scope_dates - {target}):
+            previous = candidate.find(day, "coverage.discovery")
+            if previous is None or previous["status"] != "complete":
+                note(global_scope, "calendar", "discovery_gap")
+    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, traffic_first, target, clock=clock, note=note)
+                  for repo in repos}
+    if normal:
+        for repo in repos:
+            _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)
+
     optional_flow = () if options["measure_text"] else COVERAGE["flow"][-2:]
-    prior = _older_history(root, recent, optional=optional_flow) if normal else {}
+    start_history = history.ARCHIVE_START if normal else first
+    prior = _older_history(root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow,
+                           start=start_history)
     for repo in repos:
         repoid = repo["id"]
         accepted = state.load_checkpoint(checkpoint_root or state_root, repoid) or {}
-        memos[repoid] = dict(accepted.get("flow_membership", {})) if (
-            accepted.get("published_commit") == base_commit
-            and accepted.get("measurement_policy") == measurement_policy
-            and accepted.get("authorization_scope") == scope_key
-        ) else {}
+        usable = accepted.get("published_commit") == base_commit and accepted.get("authorization_scope") == scope_key
+        if (usable and membership_key_id and accepted.get("membership_key_id") == membership_key_id
+                and accepted.get("census_method") == history.CENSUS_METHOD):
+            memos[repoid] = accepted
+        elif usable:
+            memos[repoid] = {field: accepted[field] for field in ("stock_snapshot", "stock_progress", "pending_flow")
+                             if field in accepted}
+        else:
+            memos[repoid] = {}
 
-    with _phase_limit(client, start=start, deadline=deadline, max_requests=max_requests, cumulative=0.30):
-        for index, repo in enumerate(repos):
-            with _budget_slice(client, len(repos) - index, 1.0):
-                _provider_snapshot(client, candidate, catalog, repo, target, traffic_first,
-                                   normal=normal, clock=clock, note=note)
-    with _phase_limit(client, start=start, deadline=deadline, max_requests=max_requests,
-                      cumulative=0.62 if normal else 0.45):
-        heads, graphs = _graph_phase(client, candidate, repos, target, clock=clock, note=note)
-
-    flow_jobs = _plan_flow(candidate, repos, graphs, memos, prior, scope_dates, target, scope_key,
-                           normal=normal, optional=optional_flow)
-    native = NativeWork(credential, deadline)
+    native = NativeWork(credential, heavy_deadline)
+    transport_deadline = getattr(client, "deadline", None)
+    if transport_deadline is not None:
+        client.deadline = min(transport_deadline, heavy_deadline)
     try:
-        native_factory = None if options["git_profile"] == "never" else native
-        contexts = {
-            repo["id"]: {**options, "tree_cache": {}, "blob_cache": {}, "blob_sizes": {},
-                         "blob_budget": {"used": 0, "objects": 0}, "text_work": {"used": 0},
-                         "native_factory": native_factory, "native_env": native.env, "native_promisor": True}
-            for repo in repos
-        }
-        if normal:
-            with _phase_limit(client, start=start, deadline=deadline, max_requests=max_requests, cumulative=0.78):
-                for index, repo in enumerate(repos):
-                    with _budget_slice(client, len(repos) - index, 1.0):
-                        bound = min(deadline, getattr(client, "deadline", deadline))
-                        native.deadline = bound
-                        context = {**contexts[repo["id"]], "date_utc": target, "deadline": bound,
-                                   "blob_budget": {"used": 0, "objects": 0}, "max_native_seconds": max(0.1, min(120, bound - time.monotonic()))}
-                        _stock_phase(client, candidate, repo, heads.get(repo["id"]), target, context,
-                                     clock=clock, note=note)
-        _measure_flows(client, candidate, flow_jobs, contexts, heads, memos, max_days, deadline, native, note=note,
-                       optional=optional_flow)
+        heads, graphs = _graph_phase(client, candidate, repos, target, clock=clock, note=note, memos=memos,
+                                     prior=prior, scope_dates=scope_dates, profiles=profiles,
+                                     normal=normal,
+                                     native=None if options["git_profile"] == "never" else native)
+        flow_jobs = _plan_flow(candidate, repos, graphs, memos, prior, scope_dates, target, membership_key,
+                               normal=normal, optional=optional_flow, profiles=profiles)
+        pending_count, oldest_pending_days, oldest_pending_runs = _material_work(
+            client, candidate, repos, heads, flow_jobs, memos, options, profiles, stock_profile, target,
+            latest.isoformat(), max_days, heavy_deadline, native, native_stats, normal=normal, clock=clock, note=note)
+        _record_history_refresh(candidate, repos, graphs, memos, prior, scope_dates, target,
+                                normal=normal, optional=optional_flow)
     finally:
+        if transport_deadline is not None:
+            client.deadline = transport_deadline
         native.close()
-    return finish(1 if failed_repos else 0)
+
+    if not normal and first < traffic_first:
+        expired_through = min(target_date, _date(traffic_first) - dt.timedelta(days=1)).isoformat()
+        for day in sorted(_recover_dates(first, expired_through)):
+            for repo in repos:
+                if candidate.find(day, "coverage.history", repo["id"]) or candidate.find(day, "repository_present", repo["id"]):
+                    for family in ("views", "clones"):
+                        candidate.failure(day, repo, family, reason="bucket_expired")
+    required = {"discovery", "history", "stock", "flow", "views", "clones"}
+    if any(family in required for family, _ in issues):
+        return finish(1)
+    return finish(4 if any(family != "calendar" for family, _ in issues) else 0)
 
 
 def collect(mode: str) -> int:
     try:
         return run_collection(mode, arguments(mode))
     except (ValueError, OSError, GitHubAPIError, RuntimeError):
-        print("collection_configuration_or_validation_failed", file=sys.stderr)
+        print("collection outcome=fatal code=configuration_or_validation_failed", file=sys.stderr)
         return 2
