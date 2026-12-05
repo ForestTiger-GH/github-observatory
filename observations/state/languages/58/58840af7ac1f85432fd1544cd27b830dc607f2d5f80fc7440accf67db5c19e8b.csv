@@ -1,5 +1,0 @@
-metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,value,status,reason,expected
-coverage.github_languages,,,,,,,,,3,complete,,
-github_language_bytes,Go Template,,,,,,,,1499,,,
-github_language_bytes,JavaScript,,,,,,,,3097,,,
-github_language_bytes,Python,,,,,,,,541517,,,

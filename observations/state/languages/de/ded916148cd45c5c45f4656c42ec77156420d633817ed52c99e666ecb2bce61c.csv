@@ -1,4 +1,0 @@
-metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,value,status,reason,expected
-coverage.github_languages,,,,,,,,,2,complete,,
-github_language_bytes,PowerShell,,,,,,,,8359,,,
-github_language_bytes,Python,,,,,,,,184783,,,

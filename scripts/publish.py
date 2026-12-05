@@ -21,6 +21,7 @@ from functools import partial
 
 import daily
 import metadata
+from metrics import METRICS
 from state import _atomic_json, _unique, acknowledge_publication
 
 ADMITTED = {0: "complete", 1: "degraded_required", 3: "source_unavailable", 4: "complete_with_limits"}
@@ -154,7 +155,7 @@ def _partition_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     return path
 
 
-def _body_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
+def _state_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     if not daily.is_body_path(relative):
         raise PublicationError("invalid_body_path")
     path = data_root / relative
@@ -166,29 +167,33 @@ def _body_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     return path
 
 
-def validate_observations(data_root: pathlib.Path) -> None:
-    """Validate the entire corpus and its physical layout explicitly."""
+def validate_observations(data_root: pathlib.Path) -> int:
+    """Validate the corpus and return the number of unreferenced blocks."""
     if data_root.is_symlink() or not (data_root / "daily").is_dir():
         raise PublicationError("daily_root_missing")
     found = False
+    blocks, referenced = set(), set()
     for path in sorted(data_root.rglob("*")):
         relative = path.relative_to(data_root).as_posix()
         if path.is_symlink():
             raise PublicationError("invalid_observation_path")
         if path.is_dir() and (re.fullmatch(r"daily(?:/[0-9]{4})?", relative)
-                              or re.fullmatch(r"state(?:/(?:stock_tree|languages)(?:/[0-9a-f]{2})?)?", relative)):
+                              or re.fullmatch(r"state(?:/[1-9][0-9]*)?", relative)):
             continue
         if not path.is_file():
             raise PublicationError("unexpected_observation_path")
         if daily.is_body_path(relative):
+            blocks.update((relative, family, digest) for family, digest in daily.decode_state(relative, path.read_bytes()))
             continue
         day = _day_from_relative(relative)
         if not daily.read_day(data_root, day):
             raise PublicationError("empty_observation_partition")
+        referenced.update(daily.body_references(data_root, day))
         found = True
     if not found:
         raise PublicationError("daily_partitions_missing")
     validate_metadata(data_root)
+    return len(blocks - referenced)
 
 
 def validate_metadata(data_root: pathlib.Path) -> None:
@@ -251,7 +256,12 @@ def _validate_manifest(value: object) -> dict:
         if relative == METADATA_PATH:
             if mode != "collect":
                 raise PublicationError("backfill_metadata_change")
-        elif not daily.is_body_path(relative):
+        elif daily.is_body_path(relative):
+            if mode != "collect":
+                raise PublicationError("backfill_state_change")
+            if pathlib.PurePosixPath(relative).stem != end:
+                raise PublicationError("candidate_state_outside_scope")
+        else:
             day = _day_from_relative(relative)
             if day > end or (mode == "backfill" and day < start):
                 raise PublicationError("candidate_partition_outside_scope")
@@ -279,13 +289,13 @@ def write_manifest(
         relative = f"daily/{_date(day)[:4]}/{day}.csv"
         content = _partition_path(data_root, relative).read_bytes()
         files[relative] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
-        referenced.update(daily.body_references(data_root, day))
+        referenced.update(path for path, _, _ in daily.body_references(data_root, day))
     if referenced:
         checkout = data_root.resolve().parent
         pending = _pending_changes(_git, checkout, base_commit)
         for relative in sorted(referenced):
             if f"observations/{relative}" in pending:
-                content = _body_path(data_root, relative).read_bytes()
+                content = _state_path(data_root, relative).read_bytes()
                 files[relative] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
     if metadata_path is not None:
         if metadata_path.absolute() != metadata.path_for(data_root).absolute():
@@ -365,14 +375,14 @@ def _metadata_path(data_root: pathlib.Path) -> pathlib.Path:
 
 def _verify_files(data_root: pathlib.Path, manifest: dict) -> CandidateFiles:
     expected, required = {}, {}
-    referenced, changed_bodies = set(), set()
+    referenced, state_files = set(), set()
     for relative, entry in manifest["files"].items():
         is_metadata = relative == METADATA_PATH
         if is_metadata:
             path = _metadata_path(data_root)
         elif daily.is_body_path(relative):
-            path = _body_path(data_root, relative)
-            changed_bodies.add(relative)
+            path = _state_path(data_root, relative)
+            state_files.add(relative)
         else:
             path = _partition_path(data_root, relative)
         content = path.read_bytes()
@@ -380,16 +390,20 @@ def _verify_files(data_root: pathlib.Path, manifest: dict) -> CandidateFiles:
             raise PublicationError("candidate_digest_mismatch")
         if is_metadata:
             metadata.read(path)
-        elif relative not in changed_bodies:
+        elif relative not in state_files:
             if not daily.read_day(data_root, path.stem):
                 raise PublicationError("empty_candidate_file")
-            referenced.update(daily.body_references(data_root, path.stem))
+            referenced.update(target for target, _, _ in daily.body_references(data_root, path.stem))
         expected[relative if is_metadata else f"observations/{relative}"] = entry["sha256"]
-    if not changed_bodies <= referenced:
+    if not state_files <= referenced:
         raise PublicationError("unreferenced_candidate_body")
     for relative in referenced:
-        path = _body_path(data_root, relative)
-        required[f"observations/{relative}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        path = _state_path(data_root, relative)
+        git_path = f"observations/{relative}"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if expected.get(git_path, digest) != digest:
+            raise PublicationError("candidate_digest_mismatch")
+        required[git_path] = digest
     return CandidateFiles(expected, {**expected, **required})
 
 
@@ -401,12 +415,23 @@ def _verify_git_files(git, checkout: pathlib.Path, staged: set[str], files: Cand
     algorithm = git(["rev-parse", "--show-object-format"], checkout).decode("ascii").strip()
     if algorithm not in {"sha1", "sha256"}:
         raise PublicationError("unexpected_git_object_format")
-    paths = sorted(files.required)
+    entries = _git_blobs(git, checkout, files.required, revision)
+    if not files.required.keys() <= entries.keys():
+        raise PublicationError("unexpected_staged_file_mode")
+    for path, digest in sorted(files.required.items()):
+        content = (checkout / path).read_bytes()
+        object_id = hashlib.new(algorithm, f"blob {len(content)}\0".encode("ascii") + content).hexdigest()
+        if hashlib.sha256(content).hexdigest() != digest or object_id != entries[path]:
+            raise PublicationError("staged_digest_mismatch")
+
+
+def _git_blobs(git, checkout: pathlib.Path, paths: Iterable[str], revision: str | None) -> dict[str, str]:
+    """Locate regular blobs in the pinned tree or in the stage-zero index."""
+    entries = {}
+    paths = sorted(set(paths))
     for offset in range(0, len(paths), 128):
-        batch = paths[offset:offset + 128]
         command = ["ls-tree", "-z", revision] if revision else ["ls-files", "--stage", "-z"]
-        entries = {}
-        for item in git([*command, "--", *batch], checkout).split(b"\0"):
+        for item in git([*command, "--", *paths[offset:offset + 128]], checkout).split(b"\0"):
             if not item:
                 continue
             info, raw_path = item.split(b"\t", 1)
@@ -414,29 +439,81 @@ def _verify_git_files(git, checkout: pathlib.Path, staged: set[str], files: Cand
                 mode, kind, oid = info.split()
             else:
                 mode, oid, stage = info.split()
-                kind = b"blob"
-                if stage != b"0":
-                    raise PublicationError("unexpected_staged_file_mode")
-            entries[os.fsdecode(raw_path)] = (mode, kind, oid)
-        for path in batch:
-            entry = entries.get(path)
-            if not entry or entry[:2] != (b"100644", b"blob"):
+                kind = b"blob" if stage == b"0" else b"unmerged"
+            if mode != b"100644" or kind != b"blob":
                 raise PublicationError("unexpected_staged_file_mode")
-            content = (checkout / path).read_bytes()
-            digest = hashlib.sha256(content).hexdigest()
-            object_id = hashlib.new(algorithm, f"blob {len(content)}\0".encode("ascii") + content).hexdigest().encode("ascii")
-            if digest != files.required[path] or object_id != entry[2]:
-                raise PublicationError("staged_digest_mismatch")
+            entries[os.fsdecode(raw_path)] = oid.decode("ascii")
+    return entries
 
 
-def _verify_body_immutability(git, checkout: pathlib.Path, changes: set[str], base: str, *, candidate: str | None = None) -> None:
-    bodies = sorted(path for path in changes if daily.is_body_path(path.removeprefix("observations/")))
-    for offset in range(0, len(bodies), 128):
-        revision = [base, candidate] if candidate else ["--cached", base]
-        altered = git(["diff", "--diff-filter=CDMRTUXB", "--no-renames", "--name-only", "-z", *revision,
-                       "--", *bodies[offset:offset + 128]], checkout)
-        if altered:
+def verify_state_transition(
+    repository: pathlib.Path, base: str, changes: set[str], *,
+    candidate: str | None = None, git=None,
+) -> None:
+    """Verify immutable blocks and their admission links in a staged or committed transition."""
+    git = git or _git
+    state_paths = {path for path in changes if path.startswith("observations/state/")}
+    if not state_paths:
+        return
+    anchors = {}
+    for path in sorted(state_paths):
+        if not daily.is_body_path(path.removeprefix("observations/")):
+            raise PublicationError("invalid_body_path")
+        day = pathlib.PurePosixPath(path).stem
+        anchors[path] = f"observations/daily/{day[:4]}/{day}.csv"
+    base_blobs = _git_blobs(git, repository, state_paths, base)
+    candidate_blobs = _git_blobs(git, repository, state_paths | (set(anchors.values()) & changes), candidate)
+    anchor_references = {}
+    for path, anchor in anchors.items():
+        if path not in candidate_blobs:
             raise PublicationError("immutable_body_changed")
+        relative = path.removeprefix("observations/")
+        previous = daily.decode_state(relative, git(["cat-file", "blob", base_blobs[path]], repository)) if path in base_blobs else {}
+        blocks = daily.decode_state(relative, git(["cat-file", "blob", candidate_blobs[path]], repository))
+        if any(blocks.get(key) != value for key, value in previous.items()):
+            raise PublicationError("immutable_body_changed")
+        added = blocks.keys() - previous.keys()
+        if not added:
+            continue
+        if anchor not in candidate_blobs:
+            raise PublicationError("unreferenced_candidate_block")
+        if anchor not in anchor_references:
+            physical = daily.decode_day(git(["cat-file", "blob", candidate_blobs[anchor]], repository))
+            anchor_references[anchor] = {
+                (item["repository_id"], item["metric"], item["item"]) for item in physical
+                if item["metric"].startswith("snapshot.")
+            }
+        rid, day = pathlib.PurePosixPath(path).parent.name, pathlib.PurePosixPath(path).stem
+        if any((rid, f"snapshot.{family}", f"{day}@{digest}") not in anchor_references[anchor]
+               for family, digest in added):
+            raise PublicationError("unreferenced_candidate_block")
+
+
+def _verify_snapshot_scope(
+    git, checkout: pathlib.Path, changes: set[str], base: str, manifest: dict, candidate: str | None,
+) -> None:
+    def day_evidence(blobs: dict[str, str], path: str) -> list[dict[str, str]]:
+        if path not in blobs:
+            return []
+        rows = daily.decode_day(git(["cat-file", "blob", blobs[path]], checkout))
+        return sorted(
+            (item for item in rows if METRICS[item["metric"]].temporal in ("snapshot", "rolling")),
+            key=daily.row_key,
+        )
+
+    daily_paths = set()
+    for path in changes:
+        if path.startswith("observations/daily/"):
+            day = _day_from_relative(path.removeprefix("observations/"))
+            if manifest["mode"] == "backfill" or day < manifest["end_date"]:
+                daily_paths.add(path)
+    if not daily_paths:
+        return
+    previous = _git_blobs(git, checkout, daily_paths, base)
+    current = _git_blobs(git, checkout, daily_paths, candidate)
+    for path in sorted(daily_paths):
+        if day_evidence(previous, path) != day_evidence(current, path):
+            raise PublicationError("historical_snapshot_changed")
 
 
 def _fetch(git, repository: pathlib.Path) -> str:
@@ -480,7 +557,8 @@ def _candidate_commit(git, checkout: pathlib.Path, state_root: pathlib.Path, bas
     git(["add", "--", *sorted(files.changes)], checkout)
     staged = _git_paths(git(["diff", "--cached", "--no-renames", "--name-only", "-z"], checkout))
     _verify_git_files(git, checkout, staged, files)
-    _verify_body_immutability(git, checkout, staged, base)
+    verify_state_transition(checkout, base, staged, git=git)
+    _verify_snapshot_scope(git, checkout, staged, base, manifest, None)
     if not staged:
         return base
     first, last = manifest["start_date"], manifest["end_date"]
@@ -493,19 +571,20 @@ def _candidate_commit(git, checkout: pathlib.Path, state_root: pathlib.Path, bas
     return head
 
 
-def _verify_candidate_commit(git, checkout: pathlib.Path, head: str, base: str, files: CandidateFiles) -> None:
+def _verify_candidate_commit(git, checkout: pathlib.Path, head: str, base: str, files: CandidateFiles, manifest: dict) -> None:
     parents = git(["rev-list", "--parents", "--max-count=1", head], checkout).decode("ascii").split()
     if parents != [head, base]:
         raise PublicationError("publication_candidate_commit_invalid")
     changes = _git_paths(git(["diff", "--no-renames", "--name-only", "-z", base, head], checkout))
     _verify_git_files(git, checkout, changes, files, revision=head)
-    _verify_body_immutability(git, checkout, changes, base, candidate=head)
+    verify_state_transition(checkout, base, changes, candidate=head, git=git)
+    _verify_snapshot_scope(git, checkout, changes, base, manifest, head)
 
 
 def _rebase_candidate(git, checkout: pathlib.Path, state_root: pathlib.Path, remote: str, files: CandidateFiles, manifest: dict) -> str:
     git(["rebase", "--no-autostash", "--onto", remote, manifest["base_commit"]], checkout)
     head = _checked_ref(git(["rev-parse", "--verify", "HEAD"], checkout))
-    _verify_candidate_commit(git, checkout, head, remote, files)
+    _verify_candidate_commit(git, checkout, head, remote, files, manifest)
     manifest.update(base_commit=remote, candidate_commit=head)
     _atomic_json(state_root / MANIFEST_NAME, manifest)
     return head
@@ -562,7 +641,7 @@ def publish(
     remote = _fetch(git, repository)
 
     if manifest["candidate_commit"]:
-        _verify_candidate_commit(git, repository, head, base, files)
+        _verify_candidate_commit(git, repository, head, base, files, manifest)
         if _reachable(git, repository, head, remote):
             return _confirmed(state_root, checkpoint_root, manifest, "already_published", head, checkpoint_current=remote == head)
     if remote != base and not _can_rebase(git, repository, base, remote):
@@ -572,7 +651,7 @@ def publish(
         head = _candidate_commit(git, repository, state_root, base, files, manifest)
         if head == base:
             return _confirmed(state_root, checkpoint_root, manifest, "unchanged", remote)
-        _verify_candidate_commit(git, repository, head, base, files)
+        _verify_candidate_commit(git, repository, head, base, files, manifest)
     rebased = remote != base
     if rebased:
         head = _rebase_candidate(git, repository, state_root, remote, files, manifest)
@@ -633,7 +712,7 @@ def _report(state_root: pathlib.Path | None) -> int:
         first, last = manifest["start_date"], manifest["end_date"]
         lines.append(f"- Target (UTC): {first}" + (f" to {last}" if first != last else ""))
         lines.append(f"- Admitted date files: {sum(path.startswith('daily/') for path in manifest['files'])}")
-        lines.append(f"- Admitted snapshot bodies: {sum(daily.is_body_path(path) for path in manifest['files'])}")
+        lines.append(f"- Admitted dated state files: {sum(daily.is_body_path(path) for path in manifest['files'])}")
         names = {
             "http_requests": "HTTP attempts by resource", "limitations": "Limitation counts",
             "native_bytes": "Native bytes read", "native_objects": "Native objects read",
@@ -666,8 +745,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.report:
             return _report(args.state_root)
         if args.validate_all:
-            validate_observations(args.data_root)
-            print("Observation corpus validated.")
+            unreferenced = validate_observations(args.data_root)
+            print(f"Observation corpus validated. Unreferenced state blocks: {unreferenced}.")
             return 0
         if args.check_contract:
             check_contract(args.data_root)

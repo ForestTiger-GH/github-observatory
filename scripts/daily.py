@@ -37,10 +37,13 @@ _TIME_BASES = ("source_observation", "run_start_proxy")
 _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_STATE_PATH = re.compile(r"state/([1-9][0-9]*)/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
 _PROFILE = re.compile(r"(?P<method>[a-z-]+)-v2-(?P<classifier>[0-9a-f]{16})\Z")
 TRANSFERRED_PROFILE = "transferred-v1"
 LINGUIST_PROFILE = "linguist-api-v1"
 _BODY_FIELDS = ("metric", *MATERIAL_AXES, "value", "status", "reason", "expected")
+_BLOCK_FIELDS = ("family", "measurement_profile", "payload_sha256")
+_STATE_FIELDS = (*_BLOCK_FIELDS, *_BODY_FIELDS)
 _REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
 _REPEAT = "="
 _BODY_SPEC = {
@@ -251,8 +254,9 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         if not valid:
             raise ValueError("Unsafe Traffic item")
     elif metric.unit == "reference":
-        if not _DIGEST.fullmatch(item):
-            raise ValueError("Snapshot reference requires a content digest")
+        anchor, _ = _snapshot_address(item)
+        if anchor > day:
+            raise ValueError("Snapshot reference cannot use a future anchor date")
     elif item:
         raise ValueError("Item coordinate is inapplicable to this metric")
     _validate_time(observation, day, metric.temporal)
@@ -521,14 +525,20 @@ def _csv_rows(stream, fields: tuple[str, ...]):
         raise ValueError("Invalid observation CSV encoding") from exc
 
 
-def _read_rows(path: Path):
+def decode_day(content: bytes) -> list[dict[str, str]]:
+    """Decode the physical rows of a partition, including its compact forms."""
+    stream = io.StringIO(content.decode("utf-8"), newline="")
+    return list(_daily_cells(_csv_rows(stream, DAILY_FIELDS), encode=False))
+
+
+def read_physical(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
+    path = day_path(root, day)
     _check_regular_path(path)
     try:
-        file = path.open("r", encoding="utf-8", newline="")
+        content = path.read_bytes()
     except FileNotFoundError:
-        return
-    with file:
-        yield from _daily_cells(_csv_rows(file, DAILY_FIELDS), encode=False)
+        return []
+    return decode_day(content)
 
 
 def _daily_cells(rows: Iterable[dict[str, str]], *, encode: bool):
@@ -562,25 +572,36 @@ def _csv_bytes(fields: tuple[str, ...], rows: Iterable[Mapping[str, str]]) -> by
 def _check_regular_path(path: Path) -> None:
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise ValueError("Observation paths must not use symbolic links")
+    if path.exists() and not path.is_file():
+        raise ValueError("Observation paths must point to regular files")
 
 
-def body_path(root: str | Path, family: str, digest: str) -> Path:
-    if family not in _BODY_SPEC or not _DIGEST.fullmatch(digest):
-        raise ValueError("Invalid snapshot body address")
-    return Path(root) / "state" / family / digest[:2] / f"{digest}.csv"
+def body_path(root: str | Path, repository_id: str | int, anchor_day: str | dt.date) -> Path:
+    repository_id = str(repository_id)
+    if not _REPOSITORY_ID.fullmatch(repository_id):
+        raise ValueError("Invalid snapshot repository identity")
+    return Path(root) / "state" / repository_id / f"{_day(anchor_day).isoformat()}.csv"
 
 
 def is_body_path(path: str | Path) -> bool:
-    parts = Path(path).parts
-    if len(parts) != 4 or parts[0] != "state" or not parts[3].endswith(".csv"):
+    match = _STATE_PATH.fullmatch(path.as_posix() if isinstance(path, Path) else path)
+    if not match:
         return False
     try:
-        return body_path("", parts[1], parts[3][:-4]).parts == parts
+        _day(match[2])
     except ValueError:
         return False
+    return True
 
 
-def _body_digest(reference: Mapping[str, str], payload: bytes) -> str:
+def _snapshot_address(item: str) -> tuple[dt.date, str]:
+    anchor, separator, digest = item.partition("@")
+    if not separator or not _DIGEST.fullmatch(digest):
+        raise ValueError("Snapshot reference requires a date and a content digest")
+    return _day(anchor), digest
+
+
+def snapshot_digest(reference: Mapping[str, str], payload: bytes) -> str:
     identity = "\0".join(("observatory-state-v1", reference["metric"], reference["repository_id"],
                            reference["measurement_profile"], ""))
     return hashlib.sha256(identity.encode("ascii") + payload).hexdigest()
@@ -594,6 +615,19 @@ def _tree_family(candidate: Mapping[str, str], family: str) -> bool:
     return (METRICS[candidate["metric"]].family == _BODY_SPEC[family][0]
             and candidate["metric"] not in _STOCK_REACHABILITY
             and METRICS[candidate["metric"]].reduction != "form")
+
+
+def snapshot_evidence(physical_rows: Iterable[dict[str, str]]) -> dict[tuple[str, str], list[dict[str, str]]]:
+    """Group the stored reference or inline evidence for each snapshot scope."""
+    scopes: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
+    for observation in physical_rows:
+        metric = observation["metric"]
+        descriptor = METRICS.get(metric)
+        if not descriptor or descriptor.family not in ("stock", "languages") or metric in _STOCK_REACHABILITY:
+            continue
+        family = "stock_tree" if descriptor.family == "stock" else "languages"
+        scopes[observation["repository_id"], family].append(observation)
+    return {key: sorted(scope, key=row_key) for key, scope in scopes.items()}
 
 
 def _snapshot_rows(reference: Mapping[str, str], entries: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -619,20 +653,91 @@ def _snapshot_rows(reference: Mapping[str, str], entries: list[dict[str, str]]) 
     return result
 
 
-def _body_rows(root: str | Path, reference: Mapping[str, str]) -> list[dict[str, str]]:
-    path = body_path(root, _snapshot_family(reference), reference["item"])
+def _body_entries(payload: bytes) -> list[dict[str, str]]:
+    return list(_csv_rows(io.StringIO(payload.decode("utf-8"), newline=""), _BODY_FIELDS))
+
+
+def state_bytes(blocks: Mapping[tuple[str, str], tuple[str, bytes]]) -> bytes:
+    """Serialize complete blocks in canonical family and digest order."""
+    rows = []
+    for (family, digest), (profile, payload) in sorted(blocks.items()):
+        entries = _body_entries(payload)
+        if not entries:
+            raise ValueError("Empty snapshot block")
+        entries[0].update(zip(_BLOCK_FIELDS, (family, profile, digest)))
+        rows.extend(entries)
+    if not rows:
+        raise ValueError("Empty dated state file")
+    return _csv_bytes(_STATE_FIELDS, rows)
+
+
+def decode_state(relative_path: str | Path, content: bytes) -> dict[tuple[str, str], tuple[str, bytes]]:
+    """Validate every block using the repository identity and date from its path."""
+    path = relative_path.as_posix() if isinstance(relative_path, Path) else relative_path
+    match = _STATE_PATH.fullmatch(path)
+    if not match:
+        raise ValueError("Invalid dated state path")
+    rid, date = match[1], _day(match[2])
+    stream = io.StringIO(content.decode("utf-8"), newline="")
+    blocks = {}
+    entries = None
+    for item in _csv_rows(stream, _STATE_FIELDS):
+        family, profile, digest = (item[field] for field in _BLOCK_FIELDS)
+        if family or profile or digest:
+            if family not in _BODY_SPEC or not profile or not _DIGEST.fullmatch(digest):
+                raise ValueError("Invalid dated state block header")
+            key = family, digest
+            if key in blocks:
+                raise ValueError("Duplicate dated state block")
+            entries = []
+            blocks[key] = profile, entries
+        if entries is None:
+            raise ValueError("Dated state continuation requires a block header")
+        entries.append({field: item[field] for field in _BODY_FIELDS})
+
+    admitted = {}
+    for (family, digest), (profile, entries) in blocks.items():
+        reference = row(f"snapshot.{family}", rid, measurement_profile=profile)
+        _validate_evidence(reference, date)
+        body = _csv_bytes(_BODY_FIELDS, entries)
+        if snapshot_digest(reference, body) != digest:
+            raise ValueError("Snapshot block digest does not match its body and scope")
+        validated = validate_day(_snapshot_rows(reference, entries), date)
+        if _csv_bytes(_BODY_FIELDS, validated) != body:
+            raise ValueError("Snapshot body is outside canonical encoding")
+        admitted[family, digest] = profile, body
+    if state_bytes(admitted) != content:
+        raise ValueError("Dated state file is outside canonical encoding")
+    return admitted
+
+
+def _read_state(root: str | Path, relative: Path) -> dict[tuple[str, str], tuple[str, bytes]]:
+    path = Path(root) / relative
     _check_regular_path(path)
     try:
-        payload = path.read_bytes()
+        content = path.read_bytes()
     except FileNotFoundError as exc:
-        raise ValueError("Referenced snapshot body is missing") from exc
-    if _body_digest(reference, payload) != reference["item"]:
-        raise ValueError("Snapshot body digest does not match its daily reference")
-    entries = list(_csv_rows(io.StringIO(payload.decode("utf-8"), newline=""), _BODY_FIELDS))
-    rows = _snapshot_rows(reference, entries)
-    if _csv_bytes(_BODY_FIELDS, sorted(rows, key=row_key)) != payload:
-        raise ValueError("Snapshot body is outside canonical encoding")
-    return rows
+        raise ValueError("Referenced dated state file is missing") from exc
+    return decode_state(relative.as_posix(), content)
+
+
+def _reference_key(reference: Mapping[str, str]) -> tuple[str, str, str]:
+    anchor, digest = _snapshot_address(reference["item"])
+    path = body_path("", reference["repository_id"], anchor)
+    return path.as_posix(), _snapshot_family(reference), digest
+
+
+def _referenced_body(root: str | Path, reference: Mapping[str, str], states: dict) -> bytes:
+    path, family, digest = _reference_key(reference)
+    if path not in states:
+        states[path] = _read_state(root, Path(path))
+    block = states[path].get((family, digest))
+    if block is None:
+        raise ValueError("Referenced dated state block is missing")
+    profile, payload = block
+    if profile != reference["measurement_profile"]:
+        raise ValueError("Snapshot block profile does not match its daily reference")
+    return payload
 
 
 def _empty_rows(marker: Mapping[str, str]) -> list[dict[str, str]]:
@@ -663,7 +768,8 @@ def _check_empty_census(marker: Mapping[str, str], index: Mapping[tuple[str, ...
         raise ValueError("Empty flow marker requires matching zero census evidence")
 
 
-def _snapshot_candidate(scope: list[dict[str, str]], family: str):
+def snapshot_candidate(scope: list[dict[str, str]], family: str) -> tuple[dict[str, str], bytes] | None:
+    """Project a canonically ordered scope only when its logical rows round-trip exactly."""
     control = next((item for item in scope if item["metric"] == _BODY_SPEC[family][1]), None)
     if not control or not control["observed_at"] or control["status"] != "complete":
         return None
@@ -680,9 +786,7 @@ def _snapshot_candidate(scope: list[dict[str, str]], family: str):
         return None
     if expanded != scope:
         return None
-    payload = _csv_bytes(_BODY_FIELDS, scope)
-    reference["item"] = _body_digest(reference, payload)
-    return reference, payload
+    return reference, _csv_bytes(_BODY_FIELDS, scope)
 
 
 def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...], dict[str, str]]):
@@ -705,7 +809,19 @@ def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...]
     return marker if sorted(_empty_rows(marker), key=row_key) == scope else None
 
 
-def _compact(rows: list[dict[str, str]]):
+def same_snapshot_evidence(current: list[dict[str, str]], prior: list[dict[str, str]]) -> bool:
+    """Compare ordered logical rows independently from their labels and clocks."""
+    fields = tuple(field for field in DAILY_FIELDS if field not in _REPEAT_FIELDS)
+    return len(current) == len(prior) and all(
+        all(new[field] == old[field] for field in fields) for new, old in zip(current, prior)
+    )
+
+
+def _compact(
+    root: str | Path, day: dt.date, rows: list[dict[str, str]],
+    previous: Mapping[tuple[str, str], str], anchors: Mapping[tuple[str, str], str | dt.date],
+    allow_new_snapshots: bool,
+) -> tuple[list[dict[str, str]], list[tuple[dict[str, str], bytes]]]:
     candidates: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
     inline = []
     for item in rows:
@@ -718,19 +834,58 @@ def _compact(rows: list[dict[str, str]]):
         else:
             inline.append(item)
     index = {row_key(item): item for item in rows}
+    prior = snapshot_evidence(read_physical(root, day))
     bodies = []
-    for (_, family, _), scope in candidates.items():
+    states: dict = {}
+    for (rid, family, _), scope in candidates.items():
         if family == "flow":
             marker = _empty_candidate(scope, index)
             inline.extend([marker] if marker else scope)
-        else:
-            snapshot = _snapshot_candidate(scope, family)
+            continue
+
+        snapshot = snapshot_candidate(scope, family)
+        scope_key = rid, family
+        old_scope = prior.get(scope_key, [])
+        old_reference = next((item for item in old_scope if item["metric"] == f"snapshot.{family}"), None)
+        if old_reference:
+            if len(old_scope) != 1:
+                raise ValueError("Conflicting prior snapshot scope")
+            _validate_row(old_reference, day)
+            old_payload = _referenced_body(root, old_reference, states)
             if snapshot:
                 reference, payload = snapshot
+                _, old_digest = _snapshot_address(old_reference["item"])
+                if snapshot_digest(reference, payload) == old_digest:
+                    if reference["measurement_profile"] != old_reference["measurement_profile"] or payload != old_payload:
+                        raise ValueError("An immutable snapshot block cannot be replaced")
+                    inline.append({**reference, "item": old_reference["item"]})
+                    continue
+
+        if not snapshot or not allow_new_snapshots or same_snapshot_evidence(scope, old_scope):
+            inline.extend(scope)
+            continue
+        reference, payload = snapshot
+        digest = snapshot_digest(reference, payload)
+        explicit_anchor = anchors.get(scope_key)
+        anchor = _day(explicit_anchor) if explicit_anchor is not None else day
+        if anchor > day:
+            raise ValueError("Snapshot reference cannot use a future anchor date")
+        old_complete = any(item["metric"] == _BODY_SPEC[family][1] and item["status"] == "complete"
+                           for item in old_scope)
+        earlier = previous.get(scope_key)
+        if earlier and not old_reference and not old_complete and explicit_anchor is None:
+            earlier_anchor, earlier_digest = _snapshot_address(earlier)
+            if earlier_anchor >= day:
+                raise ValueError("Prior snapshot reference requires an earlier anchor date")
+            if earlier_digest == digest:
+                reference["item"] = earlier
+                if _referenced_body(root, reference, states) != payload:
+                    raise ValueError("An immutable snapshot block cannot be replaced")
                 inline.append(reference)
-                bodies.append((reference, payload))
-            else:
-                inline.extend(scope)
+                continue
+        reference["item"] = f"{anchor.isoformat()}@{digest}"
+        inline.append(reference)
+        bodies.append((reference, payload))
     return sorted(inline, key=row_key), bodies
 
 
@@ -770,29 +925,34 @@ def _expand(root: str | Path, rows: list[dict[str, str]], day: dt.date) -> list[
     for marker in markers.values():
         _check_empty_census(marker, index)
         inline.extend(_empty_rows(marker))
+    states: dict = {}
     for reference in references.values():
-        inline.extend(_body_rows(root, reference))
+        payload = _referenced_body(root, reference, states)
+        inline.extend(_snapshot_rows(reference, _body_entries(payload)))
     return inline
 
 
 def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     date = _day(day)
-    path = day_path(root, date)
-    _check_regular_path(path)
-    if not path.exists():
+    rows = read_physical(root, date)
+    if not rows and not day_path(root, date).exists():
         return []
-    return validate_day(_expand(root, list(_read_rows(path)), date), date)
+    return validate_day(_expand(root, rows, date), date)
 
 
-def body_references(root: str | Path, day: str | dt.date) -> set[str]:
-    """List physical snapshot targets. Full semantic admission uses read_day."""
+def body_references(root: str | Path, day: str | dt.date) -> set[tuple[str, str, str]]:
+    """List exact dated state path, family and digest keys used by a partition."""
     date = _day(day)
-    paths = set()
-    for item in _read_rows(day_path(root, date)):
-        if item["metric"].startswith("snapshot."):
+    keys = set()
+    for scope in snapshot_evidence(read_physical(root, date)).values():
+        for item in scope:
+            if not item["metric"].startswith("snapshot."):
+                continue
             _validate_row(item, date)
-            paths.add(body_path("", _snapshot_family(item), item["item"]).as_posix())
-    return paths
+            if len(scope) != 1:
+                raise ValueError("Conflicting snapshot reference scope")
+            keys.add(_reference_key(item))
+    return keys
 
 
 def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
@@ -800,7 +960,7 @@ def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, s
     date = _day(day)
     observed = {}
     markers = []
-    for item in _read_rows(day_path(root, date)):
+    for item in read_physical(root, date):
         metric = item["metric"]
         if metric not in (
             "coverage.history", "coverage.history_channel", "coverage.history_refresh", "commits",
@@ -820,16 +980,7 @@ def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, s
     return [observed[key] for key in sorted(observed)]
 
 
-def _write_snapshot(path: Path, payload: bytes) -> None:
-    _check_regular_path(path)
-    if path.exists():
-        if path.read_bytes() != payload:
-            raise ValueError("An immutable snapshot body cannot be replaced")
-        return
-    _write_bytes(path, payload, immutable=True)
-
-
-def _write_bytes(path: Path, payload: bytes, *, immutable: bool = False) -> None:
+def _write_bytes(path: Path, payload: bytes) -> None:
     _check_regular_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as file:
@@ -837,27 +988,39 @@ def _write_bytes(path: Path, payload: bytes, *, immutable: bool = False) -> None
         try:
             file.write(payload)
             file.close()
-            if immutable:
-                try:
-                    os.link(temporary, path)
-                except FileExistsError:
-                    _check_regular_path(path)
-                    if path.read_bytes() != payload:
-                        raise ValueError("An immutable snapshot body cannot be replaced") from None
-            else:
-                os.replace(temporary, path)
+            os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
 
 
-def write_day(root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]]) -> Path:
-    validated = validate_day(rows, day)
-    physical, bodies = _compact(validated)
+def write_day(
+    root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]], *,
+    previous: Mapping[tuple[str, str], str] | None = None,
+    anchors: Mapping[tuple[str, str], str | dt.date] | None = None,
+    allow_new_snapshots: bool = True,
+) -> Path:
+    """Write verified state blocks before publishing their physical daily addresses."""
+    date = _day(day)
+    validated = validate_day(rows, date)
+    physical, bodies = _compact(root, date, validated, previous or {}, anchors or {}, allow_new_snapshots)
     path = day_path(root, day)
     payload = _csv_bytes(DAILY_FIELDS, _daily_cells(physical, encode=True))
+    staged = {}
     for reference, body in bodies:
-        _write_snapshot(body_path(root, _snapshot_family(reference), reference["item"]), body)
-    _check_regular_path(path)
+        relative, family, digest = _reference_key(reference)
+        if relative not in staged:
+            state_path = Path(root) / relative
+            _check_regular_path(state_path)
+            base = state_path.read_bytes() if state_path.exists() else None
+            staged[relative] = base, decode_state(relative, base) if base is not None else {}
+        _, blocks = staged[relative]
+        block = reference["measurement_profile"], body
+        if blocks.setdefault((family, digest), block) != block:
+            raise ValueError("An immutable snapshot block cannot be replaced")
+    for relative, (base, blocks) in staged.items():
+        state_payload = state_bytes(blocks)
+        if state_payload != base:
+            _write_bytes(Path(root) / relative, state_payload)
     if not path.exists() or path.read_bytes() != payload:
         _write_bytes(path, payload)
     return path

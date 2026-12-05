@@ -472,19 +472,24 @@ def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, re
         candidate.replace(target, repo, family, rows)
 
 
-def _older_history(root: pathlib.Path, before: str, *, optional: tuple[str, ...],
-                   start: str = history.ARCHIVE_START) -> dict[str, dict[str, dict]]:
-    """Read only census and enclosing controls for the authorized date range."""
+def _older_history(
+    root: pathlib.Path, before: str, *, optional: tuple[str, ...],
+    start: str = history.ARCHIVE_START, snapshot_target: str = "",
+) -> tuple[dict[str, dict[str, dict]], dict[tuple[str, str], str]]:
+    """Read planning evidence, with snapshot history independent of the census start."""
     index: dict[str, dict[str, dict]] = defaultdict(dict)
+    previous_snapshots: dict[tuple[str, str], str] = {}
     for day in daily.list_days(root):
-        if day < start:
-            continue
         if day >= before:
             break
+        if day < start and day >= snapshot_target:
+            continue
         for row in daily.read_planning_rows(root, day):
             repoid = row["repository_id"]
             metric, channel = row["metric"], row["channel"]
-            if metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
+            if day < snapshot_target and metric in ("snapshot.stock_tree", "snapshot.languages"):
+                previous_snapshots[repoid, metric.removeprefix("snapshot.")] = row["item"]
+            if day < start or metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
                 continue
             source = index[repoid].setdefault(day, {"counts": {}, "basis": {}, "flow": {}, "pending": False})
             if row["metric"] == "commits" and row["value"] and row["status"] == "complete":
@@ -495,7 +500,7 @@ def _older_history(root: pathlib.Path, before: str, *, optional: tuple[str, ...]
                 source["flow"].setdefault(channel, {})[metric] = row
                 if metric not in optional and row["status"] in CHANGES_OUTSIDE_RECOVERY:
                     source["pending"] = True
-    return index
+    return index, previous_snapshots
 
 
 def _history_rows(repoid: str, counts: dict[str, int], stamp: str) -> list[dict]:
@@ -1245,6 +1250,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     memos: dict[str, dict] = {}
     native_stats = Counter()
     pending_count = oldest_pending_days = oldest_pending_runs = 0
+    previous_snapshots: dict[tuple[str, str], str] = {}
 
     def clock() -> str:
         return iso_z(max(instant, utc_now()))
@@ -1263,8 +1269,11 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         catalog_changed = catalog != previous_catalog
         if catalog_changed:
             metadata.validate(catalog.values())
-        for day in changed:
-            daily.write_day(root, day, candidate.rows(day).values())
+        for day in sorted(changed, key=lambda day: not normal or day != target):
+            current_collect = normal and day == target
+            daily.write_day(root, day, candidate.rows(day).values(),
+                            previous=previous_snapshots if current_collect else None,
+                            allow_new_snapshots=current_collect)
         if catalog_changed:
             metadata.write(catalog_path, catalog.values())
         if state_root is not None:
@@ -1335,8 +1344,10 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
 
     optional_flow = () if options["measure_text"] else COVERAGE["flow"][-2:]
     start_history = history.ARCHIVE_START if normal else first
-    prior = _older_history(root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow,
-                           start=start_history)
+    prior, previous_snapshots = _older_history(
+        root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow,
+        start=start_history, snapshot_target=target if normal else "",
+    )
     for repo in repos:
         repoid = repo["id"]
         accepted = state.load_checkpoint(checkpoint_root or state_root, repoid) or {}

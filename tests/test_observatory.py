@@ -1,5 +1,6 @@
 import argparse
 import datetime as dt
+import json
 import os
 import subprocess
 import tempfile
@@ -343,6 +344,46 @@ class CollectionContracts(unittest.TestCase):
             self.assertEqual(find(rows, "text_bytes_added")["value"], "6")
             self.assertNotIn("src/hello.py", daily.day_path(args.data_root, TARGET).read_text())
 
+    def test_collection_uses_the_previous_dated_state_even_before_the_census_floor(self):
+        class Languages(FakeClient):
+            def __init__(self, value, stamp):
+                super().__init__()
+                self.value = value
+                self.stamp = stamp
+
+            def _response(self, value):
+                self.last_response = GitHubResponse(value, {}, 200, self.stamp, self.stamp)
+                return self.last_response
+
+            def get(self, request_path, params=None):
+                if request_path.endswith("/languages"):
+                    self._seen("languages")
+                    return self._response({"Python": self.value})
+                return super().get(request_path, params)
+
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory)
+            root = args.data_root
+            oldest = "2021-03-04"
+            daily.write_day(root, oldest, [
+                daily.row("coverage.discovery", status="not_observed"),
+                daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=STAMP),
+                daily.row("github_language_bytes", "1", language="Python", value=12),
+            ])
+            cases = (
+                ("2026-12-01", "2026-12-02", 12, oldest),
+                ("2026-12-02", "2026-12-03", 15, "2026-12-02"),
+                ("2026-12-03", "2026-12-04", 12, "2026-12-03"),
+            )
+            for day, after, amount, anchor in cases:
+                stamp = after + "T03:00:00Z"
+                instant = dt.datetime.fromisoformat(stamp)
+                self.run_fixed("collect", args, Languages(amount, stamp), instant)
+                reference = find(daily.read_planning_rows(root, day), "snapshot.languages")
+                self.assertEqual(reference["item"].split("@")[0], anchor)
+                self.assertEqual(reference["observed_at"], stamp)
+                self.assertEqual(find(daily.read_day(root, day), "github_language_bytes")["value"], str(amount))
+
     def test_older_text_debt_remains_eligible_independently_of_operations(self):
         from observatory import _older_history
 
@@ -356,8 +397,8 @@ class CollectionContracts(unittest.TestCase):
                 daily.row("coverage.flow_operations", "1", status="complete", observed_at=STAMP, channel="non_merge"),
                 daily.row("coverage.flow_text_inserted", "1", status="partial", observed_at=STAMP, channel="non_merge"),
             ])
-            self.assertTrue(_older_history(root, TARGET, optional=())["1"][older]["pending"])
-            self.assertFalse(_older_history(root, TARGET, optional=("coverage.flow_text_inserted",))["1"][older]["pending"])
+            self.assertTrue(_older_history(root, TARGET, optional=())[0]["1"][older]["pending"])
+            self.assertFalse(_older_history(root, TARGET, optional=("coverage.flow_text_inserted",))[0]["1"][older]["pending"])
 
     def test_existing_candidate_is_resumed_before_authorization_and_source_reads(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -379,6 +420,69 @@ class CollectionContracts(unittest.TestCase):
                 with self.subTest(mode=mode, overrides=overrides), self.assertRaises(ValueError):
                     self.run_fixed(mode, self.args(directory, **overrides), client)
             self.assertEqual(client.calls, [])
+
+
+class HistoricalCorrectionContracts(unittest.TestCase):
+    def test_repairs_selected_days_and_keeps_shared_prior_evidence(self):
+        from correct_state import correct
+
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory) / "repository"
+            repository.mkdir()
+            root = repository / "observations"
+            plan_path = repository.parent / "correction.json"
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(repository), *args], text=True).strip()
+
+            git("init", "--quiet")
+            git("config", "user.name", "Fixture")
+            git("config", "user.email", "fixture@example.test")
+            first, untouched, last = "2026-11-29", "2026-11-30", TARGET
+            seen = {}
+            for day in (first, untouched, last):
+                daily.write_day(root, day, [
+                    daily.row("coverage.discovery", status="not_observed"),
+                    daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
+                    daily.row("github_language_bytes", "1", language="Python", value=12),
+                ], previous=seen)
+                seen["1", "languages"] = find(daily.read_physical(root, day), "snapshot.languages")["item"]
+            original = seen["1", "languages"]
+            untouched_bytes = daily.day_path(root, untouched).read_bytes()
+            git("add", "observations")
+            git("commit", "--quiet", "-m", "Dated archive fixture")
+            base = git("rev-parse", "HEAD")
+            plan = {
+                "base_commit": base, "repository_id": "1", "family": "languages",
+                "evidence": "Rechecked the archived provider totals",
+                "days": {
+                    day: {
+                        "expected": original,
+                        "rows": [daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
+                                 daily.row("github_language_bytes", "1", language="Python", value=17)],
+                    } for day in (first, last)
+                },
+            }
+            plan_path.write_text(json.dumps(plan))
+            self.assertEqual(correct(repository, plan_path), base)
+            self.assertEqual(git("status", "--porcelain"), "")
+            self.assertEqual(git("rev-parse", "HEAD"), base)
+            head = correct(repository, plan_path, apply=True)
+            self.assertEqual(git("rev-parse", "HEAD"), head)
+            self.assertEqual(git("rev-parse", "HEAD^"), base)
+            new = find(daily.read_physical(root, first), "snapshot.languages")["item"]
+            self.assertNotEqual(new, original)
+            self.assertTrue(new.startswith(first + "@"))
+            self.assertEqual(find(daily.read_physical(root, last), "snapshot.languages")["item"], new)
+            self.assertEqual(daily.day_path(root, untouched).read_bytes(), untouched_bytes)
+            for day, expected in ((first, "17"), (untouched, "12"), (last, "17")):
+                self.assertEqual(find(daily.read_day(root, day), "github_language_bytes")["value"], expected)
+            with self.assertRaisesRegex(ValueError, "declared base"):
+                correct(repository, plan_path, apply=True)
+            plan["base_commit"] = head
+            plan_path.write_text(json.dumps(plan))
+            with self.assertRaisesRegex(ValueError, "expected state"):
+                correct(repository, plan_path, apply=True)
 
 
 if __name__ == "__main__":

@@ -5,8 +5,9 @@ A compact evidence collector for the quantitative evolution of software, documen
 ## Read the evidence
 
 - [Repository profiles](profiles/) guides exploration of the observed portfolio.
-- `observations/daily/YYYY/YYYY-MM-DD.csv` is the entry point per observed closed UTC day and can reference immutable snapshot bodies under `observations/state/`.
-- `metadata/repositories.csv` holds the latest admitted descriptive states.
+- `metadata/repositories.csv` maps current repository names to stable IDs and holds the latest admitted descriptions.
+- `observations/daily/YYYY/YYYY-MM-DD.csv` records the evidence admitted for one closed UTC day, including references to snapshot blocks.
+- `observations/state/<repository_id>/YYYY-MM-DD.csv` shows the dated history of stored tree and Linguist blocks for one repository.
 - [SCHEMA.md](SCHEMA.md) defines metric scope, coverage, time and valid aggregation.
 
 ## Operate collection
@@ -20,3 +21,5 @@ Collection returns 0 for complete, 1 for degraded required coverage, 2 for fatal
 The optional protected checkpoint takes a private HTTPS object endpoint and its dedicated bearer credential in `OBSERVATORY_CHECKPOINT_URL` and `OBSERVATORY_CHECKPOINT_TOKEN`. Use a separate `OBSERVATORY_MEMBERSHIP_KEY` for fingerprints. Use one private object encrypted at rest with a credential scoped to that object. The endpoint must support conditional writes with an ETag. A cold run remains available when the protected object is unconfigured.
 
 Run `python scripts/publish.py --validate-all` to validate the full local corpus. Run `python -m unittest discover -s tests` for local verification.
+
+Save the snapshot correction request outside the checkout. Preview it with `python scripts/correct_state.py /path/to/correction.json` from a clean checkout of the exact declared base. Add `--apply` to create one local correction commit. [SCHEMA.md](SCHEMA.md#reading-and-publication) defines the request.

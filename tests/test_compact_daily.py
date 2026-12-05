@@ -1,4 +1,6 @@
 import csv
+import datetime as dt
+import hashlib
 import pathlib
 import sys
 import tempfile
@@ -29,6 +31,24 @@ def stock(clock):
         daily.row("coverage.stock_reachable", "1", status="complete", **fields),
         daily.row("reachable_commits", "1", value=1, status="complete", **fields),
     ]
+
+
+def linguist(clock, byte_count=None, *, status="complete", expected=None):
+    rows = [daily.row("coverage.github_languages", "1", repository=LABEL, observed_at=clock,
+                      status=status, value=None if status == "unavailable" else int(byte_count is not None),
+                      expected=expected)]
+    if byte_count is not None:
+        rows.append(daily.row("github_language_bytes", "1", language="Python", value=byte_count))
+    return rows
+
+
+def source_clock(day):
+    return f"{dt.date.fromisoformat(day) + dt.timedelta(days=1)}T04:30:20Z"
+
+
+def snapshot_addresses(root, day):
+    return {(row["repository_id"], row["metric"].removeprefix("snapshot.")): row["item"]
+            for row in daily.read_planning_rows(root, day) if row["metric"].startswith("snapshot.")}
 
 
 def census(rows_count=0):
@@ -75,53 +95,168 @@ def save_physical(path, rows):
 
 class CompactDailyTests(unittest.TestCase):
     def test_equal_bodies_share_storage_across_years_and_keep_clocks(self):
-        first = stock(CLOCK)
-        second = stock(LATER)
-        for rows, clock in ((first, CLOCK), (second, LATER)):
-            rows.append(daily.row("coverage.github_languages", "1", value=0, status="complete",
-                                  observed_at=clock, repository=LABEL))
+        first = stock(CLOCK) + linguist(CLOCK)
+        second = stock(LATER) + linguist(LATER)
         with tempfile.TemporaryDirectory() as working:
             root = pathlib.Path(working)
             first_file = daily.write_day(root, DAY, first)
-            daily.write_day(root, NEXT, second)
+            daily.write_day(root, NEXT, second, previous=snapshot_addresses(root, DAY))
             references = daily.body_references(root, DAY)
             self.assertEqual(len(references), 2)
             self.assertEqual(references, daily.body_references(root, NEXT))
-            self.assertTrue(all(daily.is_body_path(path) for path in references))
+            self.assertEqual({path for path, _, _ in references}, {f"state/1/{DAY}.csv"})
+            self.assertEqual({family for _, family, _ in references}, {"stock_tree", "languages"})
+            self.assertTrue(all(daily.is_body_path(path) for path, _, _ in references))
             self.assertEqual({row["metric"] for row in physical(first_file)}, {
                 "snapshot.stock_tree", "snapshot.languages", "reachable_commits", "coverage.stock_reachable",
             })
             self.assertEqual(daily.read_day(root, DAY), sorted(first, key=daily.row_key))
             self.assertEqual(daily.read_day(root, NEXT), sorted(second, key=daily.row_key))
 
+    def test_independent_family_episodes_reuse_only_the_preceding_address(self):
+        days = (DAY, NEXT, "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05")
+        profiles = (CLASSIFIER, CLASSIFIER, "c" * 16, CLASSIFIER, CLASSIFIER, CLASSIFIER)
+        language_bytes = (2048, 2048, 2048, 4096, 4096, 2048)
+        with tempfile.TemporaryDirectory() as working:
+            root = pathlib.Path(working)
+            previous = {}
+            for day, profile, byte_count in zip(days, profiles, language_bytes):
+                clock = source_clock(day)
+                rows = stock(clock) + linguist(clock, byte_count)
+                rows[0]["measurement_profile"] = f"stock-v2-{profile}"
+                daily.write_day(root, day, reversed(rows), previous=previous)
+                previous = snapshot_addresses(root, day)
+                self.assertEqual(daily.read_day(root, day), sorted(rows, key=daily.row_key))
+
+            first, repeated, tree_only, both, no_change, language_only = (
+                snapshot_addresses(root, day) for day in days
+            )
+            tree, language = ("1", "stock_tree"), ("1", "languages")
+            self.assertEqual(first, repeated)
+            self.assertEqual(tree_only[language], first[language])
+            self.assertEqual(tree_only[tree].split("@")[0], days[2])
+            self.assertEqual(both[tree], f"{days[3]}@{first[tree].split('@')[1]}")
+            self.assertEqual(no_change, both)
+            self.assertEqual(language_only[tree], both[tree])
+            self.assertEqual(language_only[language], f"{days[5]}@{first[language].split('@')[1]}")
+            expected_families = ({"stock_tree", "languages"}, set(), {"stock_tree"},
+                                 {"stock_tree", "languages"}, set(), {"languages"})
+            for day, families in zip(days, expected_families):
+                path = daily.body_path(root, "1", day)
+                if families:
+                    blocks = daily.decode_state(path.relative_to(root).as_posix(), path.read_bytes())
+                    self.assertEqual({family for family, _ in blocks}, families)
+                else:
+                    self.assertFalse(path.exists())
+
+    def test_gap_unavailability_and_partial_linguist_keep_distinct_evidence(self):
+        days = (DAY, NEXT, "2027-01-02", "2027-01-03", "2027-01-04")
+        with tempfile.TemporaryDirectory() as root:
+            empty_day, gap, unavailable, partial, repeated = days
+            daily.write_day(root, empty_day, linguist(source_clock(empty_day)))
+            original = snapshot_addresses(root, empty_day)
+            daily.write_day(root, gap, [daily.row("coverage.discovery", status="not_observed")],
+                            previous=original)
+            missing = linguist(source_clock(unavailable), status="unavailable")
+            known = linguist(source_clock(partial), 64, status="partial", expected=2)
+            daily.write_day(root, unavailable, missing, previous=original)
+            daily.write_day(root, partial, known, previous=original)
+            daily.write_day(root, repeated, linguist(source_clock(repeated)), previous=original)
+            self.assertEqual(daily.read_day(root, empty_day)[0]["value"], "0")
+            self.assertFalse(daily.family_rows(daily.read_day(root, gap), "1", "languages"))
+            self.assertEqual(daily.read_day(root, unavailable), missing)
+            self.assertEqual(daily.read_day(root, partial), known)
+            self.assertEqual(snapshot_addresses(root, repeated), original)
+            for day in (gap, unavailable, partial):
+                self.assertEqual(daily.body_references(root, day), set())
+
+    def test_same_day_rewrite_keeps_digests_and_inline_snapshot_form(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            inline = linguist(CLOCK, 2048)
+            daily.write_day(root, DAY, inline, allow_new_snapshots=False)
+            base = stock(CLOCK) + inline
+            day_file = daily.write_day(root, DAY, base)
+            state_file = daily.body_path(root, "1", DAY)
+            original_refs = daily.body_references(root, DAY)
+            self.assertEqual([family for _, family, _ in original_refs], ["stock_tree"])
+            original_day, original_state = day_file.read_bytes(), state_file.read_bytes()
+            daily.write_day(root, DAY, reversed(base))
+            self.assertEqual(day_file.read_bytes(), original_day)
+            self.assertEqual(state_file.read_bytes(), original_state)
+
+            renamed = [dict(row, repository="owner/Renamed", observed_at=LATER)
+                       if row["repository"] else row for row in base]
+            daily.write_day(root, DAY, renamed)
+            self.assertEqual(daily.body_references(root, DAY), original_refs)
+            self.assertEqual(state_file.read_bytes(), original_state)
+            self.assertEqual(daily.read_day(root, DAY), sorted(renamed, key=daily.row_key))
+            physical_metrics = {row["metric"] for row in physical(day_file)}
+            self.assertIn("github_language_bytes", physical_metrics)
+            self.assertNotIn("snapshot.languages", physical_metrics)
+
     def test_digest_binds_scope_and_rejects_mutation_and_inline_conflict(self):
         with tempfile.TemporaryDirectory() as working:
             root = pathlib.Path(working)
             rows = stock(CLOCK)
             day_file = daily.write_day(root, DAY, rows)
-            body, = (root / path for path in daily.body_references(root, DAY))
+            body, = (root / path for path, _, _ in daily.body_references(root, DAY))
             payload = body.read_bytes()
             on_disk = physical(day_file)
             expanded = daily.read_day(root, DAY)
             reference = next(item for item in on_disk if item["metric"] == "snapshot.stock_tree")
-            # Put a standalone complete reference in another repository's scope.
             source = next(item for item in expanded if item["metric"] == "coverage.stock_tree")
-            save_physical(day_file, [dict(reference, repository_id="2", repository=LABEL,
-                                         observed_at=source["observed_at"], time_basis=source["time_basis"])])
-            with self.assertRaisesRegex(ValueError, "digest"):
+            reference = dict(reference, repository=LABEL, observed_at=source["observed_at"],
+                             time_basis=source["time_basis"])
+            other = daily.body_path(root, "2", DAY)
+            other.parent.mkdir(parents=True)
+            other.write_bytes(payload)
+            future_item = f"{NEXT}@{reference['item'].split('@')[1]}"
+            for change in ({"repository_id": "2"}, {"item": future_item},
+                           {"measurement_profile": f"stock-v2-{'c' * 16}"}, {"item": f"{DAY}@{'f' * 64}"}):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    save_physical(day_file, [{**reference, **change}])
+                    daily.read_day(root, DAY)
+            save_physical(day_file, [reference, dict(reference, item=f"{DAY}@{'f' * 64}")])
+            with self.assertRaisesRegex(ValueError, "Duplicate compact observation scope"):
                 daily.read_day(root, DAY)
             save_physical(day_file, [*on_disk, source])
             with self.assertRaisesRegex(ValueError, "Inline scope"):
                 daily.read_day(root, DAY)
             save_physical(day_file, on_disk)
             body.write_bytes(payload + b"\n")
-            with self.assertRaisesRegex(ValueError, "digest"):
+            with self.assertRaises(ValueError):
                 daily.read_day(root, DAY)
-            with self.assertRaisesRegex(ValueError, "immutable"):
+            with self.assertRaises(ValueError):
                 daily.write_day(root, DAY, rows)
             body.unlink()
             with self.assertRaisesRegex(ValueError, "missing"):
                 daily.read_day(root, DAY)
+
+    def test_state_csv_rejects_malformed_blocks_even_without_daily_references(self):
+        with tempfile.TemporaryDirectory() as working:
+            root = pathlib.Path(working)
+            daily.write_day(root, DAY, linguist(CLOCK, 2048))
+            path = daily.body_path(root, "1", DAY)
+            relative = path.relative_to(root).as_posix()
+            payload = path.read_bytes()
+            header, opening, continuation = payload.splitlines(keepends=True)
+            ((_, digest), (_, body)), = daily.decode_state(relative, payload).items()
+            profile = "invalid"
+            identity = "\0".join(("observatory-state-v1", "snapshot.languages", "1", profile, ""))
+            forged_digest = hashlib.sha256(identity.encode() + body).hexdigest()
+            malformed = {
+                "header only": header,
+                "duplicate key": payload + opening + continuation,
+                "leading continuation": header + continuation + opening,
+                "partial opening": payload.replace(b",,,github_language_bytes", b"languages,,,github_language_bytes"),
+                "invalid profile": payload.replace(b"linguist-api-v1", profile.encode()).replace(
+                    digest.encode(), forged_digest.encode()),
+                "noncanonical line endings": payload.replace(b"\n", b"\r\n"),
+            }
+            for issue, content in malformed.items():
+                with self.subTest(issue=issue), self.assertRaises(ValueError):
+                    daily.decode_state(relative, content)
 
     def test_empty_marker_preserves_disabled_text_and_requires_zero_census(self):
         with tempfile.TemporaryDirectory() as root:
@@ -179,6 +314,15 @@ class CompactDailyTests(unittest.TestCase):
         rows[3] = dict(rows[3], status="partial", reason="blob_size_limit", value="1", expected="3")
         with tempfile.TemporaryDirectory() as root:
             daily.write_day(root, DAY, rows)
+            self.assertEqual(daily.read_day(root, DAY), sorted(rows, key=daily.row_key))
+            (path, family, original), = daily.body_references(root, DAY)
+            rows[3]["expected"] = "4"
+            daily.write_day(root, DAY, rows)
+            (new_path, new_family, refined), = daily.body_references(root, DAY)
+            self.assertEqual((new_path, new_family), (path, family))
+            self.assertNotEqual(refined, original)
+            blocks = daily.decode_state(path, (pathlib.Path(root) / path).read_bytes())
+            self.assertEqual(set(blocks), {(family, original), (family, refined)})
             self.assertEqual(daily.read_day(root, DAY), sorted(rows, key=daily.row_key))
         rows[3]["expected"] = "0"
         with self.assertRaisesRegex(ValueError, "coverage denominator"):

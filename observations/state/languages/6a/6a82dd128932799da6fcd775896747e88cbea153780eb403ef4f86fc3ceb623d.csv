@@ -1,8 +1,0 @@
-metric,language,extension,format,material_type,origin,generation,git_kind,content_kind,value,status,reason,expected
-coverage.github_languages,,,,,,,,,6,complete,,
-github_language_bytes,Batchfile,,,,,,,,2491,,,
-github_language_bytes,Go Template,,,,,,,,2777,,,
-github_language_bytes,Inno Setup,,,,,,,,1728,,,
-github_language_bytes,PowerShell,,,,,,,,6166,,,
-github_language_bytes,Python,,,,,,,,7281992,,,
-github_language_bytes,Shell,,,,,,,,630,,,
