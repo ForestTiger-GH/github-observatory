@@ -28,6 +28,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,=,unique_changed_paths,,,,merge_first_parent,,0,complete,2026-12-06T15:34:51Z,,,source_observation,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,1,complete,2026-12-06T15:34:52Z,,,=,,,,,
 1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:06:31Z,,,git_reconstruction,,2026-05-29,2026-06-27,,
+1169024420,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:06:42Z,,,=,,2026-05-29,2026-06-27,,
+1169024420,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,35d17b10ef7f72fa16de6babac9a13e625efd8eb040544e1d9ecca0ccf82b7a2,2026-05-29,2026-06-27,,
 1252551768,ForestTiger-GH/AppDock,commits,,,,merge_first_parent,,2,complete,2026-12-06T10:21:09Z,,,source_observation,,,,,
 1252551768,=,commits,,,,non_merge,,16,complete,=,,,=,,,,,
 1252551768,=,coverage.flow_after,,,,merge_first_parent,,,not_observed,=,,,=,a5dc6516359e42f6ac2ab6235995b77ea1a38ad24d6e4e378a2a93e32f689690,,,pending_replay,
