@@ -2,3 +2,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1124795931,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:22:49Z,,,git_reconstruction,,2026-02-26,2026-02-26,,
 1124795931,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:25:00Z,,,=,,2026-02-25,2026-02-26,,
 1124795931,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,390cbcf87be6eb81e3a60f3b4a1cf7e8f6013e753b5ef2dc3078e0de8126b573,2026-02-25,2026-02-26,,
+1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:30:22Z,,,git_reconstruction,13164d968a2beb55907b46429880e7877a0ffcb4d954b3cbd2f4ca66520ab9fc,2026-02-18,2026-02-26,,

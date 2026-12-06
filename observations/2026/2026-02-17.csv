@@ -44,4 +44,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1124795931,=,unique_changed_paths,,,,non_merge,,11,complete,2026-12-06T15:23:33Z,,,source_observation,,,,,
 1144531837,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:09:30Z,,,git_reconstruction,,2026-02-17,2026-02-17,,
 1144531837,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-02-16,2026-02-17,,
-1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-02-16,2026-02-17,,
+1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:30:22Z,,,=,13164d968a2beb552ce6b9c4206fea6c68ea1edcbcbcabec49b0a35a2a42ea19,2026-02-16,2026-02-17,,
