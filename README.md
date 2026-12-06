@@ -31,4 +31,4 @@ python scripts/reconstruct.py --all --start 2021-01-01 --end 2026-12-05 --output
 python scripts/metadata_archive.py --start 2021-01-01 --end 2026-12-05 --data-root /path/to/git-candidate/observations --output /path/to/combined-candidate
 ```
 
-Git reconstruction uses `OBSERVATORY_TOKEN` and supports repeated `--repository` and `--family` selectors. Status 1 delivers a candidate with documented coverage limits. Status 2 indicates a failed run. Archive recovery reads the full Observatory Git checkout and accepts repeated `--repository-id` selectors. Both commands preserve the existing Traffic observations and write local candidates for review.
+Git reconstruction uses `OBSERVATORY_TOKEN` and supports repeated `--repository` and `--family` selectors. Keep `OBSERVATORY_MEMBERSHIP_KEY` stable across reruns so their tree proofs are comparable across source token rotations. Status 1 delivers a candidate with documented coverage limits. Status 2 indicates a failed run. Archive recovery reads the full Observatory Git checkout and accepts repeated `--repository-id` selectors. Both commands preserve the existing Traffic observations and write local candidates for review.

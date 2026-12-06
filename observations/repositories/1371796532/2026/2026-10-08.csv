@@ -1,5 +1,5 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/analytics,github_pushed_at,,,,,2026-10-08T09:58:13Z,complete,2026-10-09T08:09:18Z,run_start_proxy,,
-observed,ForestTiger-GH/analytics,coverage.metadata,,,,,,complete,2026-10-09T08:09:18Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,3626,complete,=,=,,
-observed,ForestTiger-GH/analytics,reachable_commits,,,,,452,complete,2026-10-09T08:09:18Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-10-08T09:58:13Z,complete,2026-10-09T08:09:18Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-10-09T08:09:18Z,run_start_proxy,
+,github_repository_size_kb,,,,,3626,complete,=,=,
+observed,reachable_commits,,,,,452,complete,2026-10-09T08:09:18Z,run_start_proxy,

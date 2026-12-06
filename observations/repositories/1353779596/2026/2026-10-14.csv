@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/MADARAII,github_pushed_at,,,,,2026-10-14T23:53:49Z,complete,2026-10-15T06:42:32Z,run_start_proxy,,
-observed,ForestTiger-GH/MADARAII,coverage.metadata,,,,,,complete,2026-10-15T06:42:32Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,4529,complete,=,=,,
-observed,ForestTiger-GH/MADARAII,reachable_commits,,,,,716,complete,2026-10-15T06:42:32Z,run_start_proxy,,
-observed,ForestTiger-GH/MADARAII,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,752,complete,2026-10-15T06:42:32Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-10-14T23:53:49Z,complete,2026-10-15T06:42:32Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-10-15T06:42:32Z,run_start_proxy,
+,github_repository_size_kb,,,,,4529,complete,=,=,
+observed,reachable_commits,,,,,716,complete,2026-10-15T06:42:32Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,752,complete,2026-10-15T06:42:32Z,run_start_proxy,

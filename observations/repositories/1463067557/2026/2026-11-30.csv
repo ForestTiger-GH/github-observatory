@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/Tablinum,github_pushed_at,,,,,2026-12-01T17:16:54Z,complete,2026-12-01T18:18:40Z,run_start_proxy,,
-observed,ForestTiger-GH/Tablinum,coverage.metadata,,,,,,complete,2026-12-01T18:18:40Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,1522,complete,=,=,,
-observed,ForestTiger-GH/Tablinum,reachable_commits,,,,,83,complete,2026-12-01T18:18:40Z,run_start_proxy,,
-observed,ForestTiger-GH/Tablinum,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,292,complete,2026-12-01T18:18:40Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-12-01T17:16:54Z,complete,2026-12-01T18:18:40Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-12-01T18:18:40Z,run_start_proxy,
+,github_repository_size_kb,,,,,1522,complete,=,=,
+observed,reachable_commits,,,,,83,complete,2026-12-01T18:18:40Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,292,complete,2026-12-01T18:18:40Z,run_start_proxy,

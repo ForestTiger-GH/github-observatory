@@ -20,7 +20,7 @@ Files use UTF-8, standard CSV quoting, LF record termination and stable order. C
 | `value`, `status` | Admitted observation value and evidence status. Eligible detail may inherit status from its declared control. |
 | `observed_at`, `time_basis` | UTC instant, with `source_observation` for a source clock `run_start_proxy` for a collection start used as an acquisition proxy, or `git_reconstruction` for the time of reconstructing Git evidence. Eligible detail may inherit the control clock. |
 | `window_start_utc`, `window_end_utc` | Optional ascertained source bounds for a rolling observation. Both are blank when unknown. |
-| `basis` | Opaque membership identity of one repository, UTC day and Git activity channel. Its meaning is scoped to the census and flow controls for that channel. For `coverage.state_cohort`, this field instead lists the excluded repository IDs in ascending numeric order, separated by commas. |
+| `basis` | Opaque membership identity on a Git activity channel, or opaque tree identity on a `stock_tree` reconstruction range. On `coverage.state_cohort`, it lists the excluded repository IDs in ascending numeric order, separated by commas. |
 | `scope_start_utc`, `scope_end_utc` | Inclusive closed UTC date range of a history refresh or reconstruction control. |
 | `reason` | Admitted limitation code, such as a deferred replay, an incomplete source or an exhausted measurement budget. On a compact empty-channel marker, `text_disabled` applies only to its two text controls. |
 | `expected` | Known denominator for a counted coverage scope. A measured subtotal can be smaller than its denominator under partial coverage. |
@@ -34,7 +34,7 @@ A complete `coverage.discovery` owner scan defines the credential-visible cohort
 State files contain complete submitted vectors by family and evidence source. A vector records absolute values and their coverage, which can include partial, unobserved, or unavailable measurements. The repository ID and date come from the file path. Family is determined by the metric.
 
 ```csv
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
 ```
 
 | Family | Scope |
@@ -46,7 +46,11 @@ source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_
 | `languages` | Official GitHub Linguist snapshot. |
 | `legacy_reachable` | Retained reachability with its original population, when available. |
 
-The `observed` source contains actual acquisitions. The `reconstructed` source contains Git-derived stock. The two sources coexist independently on the same date. Within a source and family the writer stores a changed vector as a new dated block. A `coverage.state` row confirms a preceding observed vector on one date, including its limitations. `coverage.state_cohort` confirms one family for the positive members of complete same-day discovery, minus the IDs in `basis`. It shares a time basis and uses the earliest acquisition clock among its members as a conservative bound. Standalone confirmations identify the repositories that have individual evidence outside that group. The state file supplies the evidence for its own date. `=` repeats a nonblank field within its block.
+The `observed` source contains actual acquisitions. The `reconstructed` source contains Git-derived stock. The two sources coexist independently on the same date. Each contiguous source and family block starts with an explicit `source`. Blank source cells continue that block. `=` in `observed_at` or `time_basis` repeats the preceding nonblank value in the same block. A blank clock field remains blank. Use the repository ID to join the latest or dated descriptive metadata when a name is needed.
+
+State coverage keeps the measurement status and any admitted `expected` denominator. A denominator counts the population covered by the corresponding control. For example, text coverage counts eligible files and does not establish coverage by lines or bytes. The collector reports operational reasons through its run output and protected diagnostics.
+
+Within a source and family the writer stores a changed vector as a new dated block. A `coverage.state` row confirms a preceding observed vector on one date, including its coverage. `coverage.state_cohort` confirms one family for the positive members of complete same-day discovery, minus the IDs in `basis`. It shares a time basis and uses the earliest acquisition clock among its members as a conservative bound. Standalone confirmations identify the repositories that have individual evidence outside that group. The state file supplies the evidence for its own date.
 
 As-of selection resolves each family and source on its own timeline. A date without a direct block, confirmation or applicable reconstruction range leaves the preceding vector as last known. A historical correction that would affect a later confirmation materializes that confirmation's original vector at the later date, preserving its acquisition clock and evidence.
 
@@ -114,6 +118,8 @@ The collector admits the first valid views and clones observation for the select
 Each complete Git census reports both channels. A matching `basis` between the channel census and flow establishes membership equivalence. Equal counts and equal clocks are insufficient to establish equivalence. Equivalent measurements retain their acquisition clock. A verified membership change replaces the census and withdraws superseded flow quantities. A deferred replacement carries explicit pending coverage. Archived flow without a basis retains its measured amounts, clocks and coverage. It can contribute to ordinary queries and has no verification time for a query with a reconciliation watermark.
 
 In normal collection, `coverage.history_refresh` records a subsequent verification in its `observed_at` field. The inclusive range attests to already admitted census areas and newly identified events reconciled in the same candidate, including pending replacements. It cannot supply observations for missing days. Set `history_after` to require sufficient acquisition or verification evidence. A failed graph acquisition leaves prior evidence and verification time intact. Manual Git reconstruction records new event evidence inside its declared dates. A `coverage.reconstructed_range` control belongs to the range end and covers inclusive dates. Its `history` scope confirms an empty census. Its `flow` scope confirms an empty census and file flow. Explicit daily evidence takes precedence. The stock scopes `stock_tree` and `stock_reachable` confirm the applicable reconstructed state across dates with the same vector and retain its measurement limitations. These ranges establish Git evidence independently of portfolio discovery. Select explicit repository IDs for historical aggregate queries whose discovery coverage is absent.
+
+A reconstructed `stock_tree` range can carry a keyed proof scoped to the repository. The first 16 hexadecimal characters identify its key namespace, and the remaining 48 identify the selected tree within that namespace. Within a namespace, a different proof establishes a different tree. A missing proof or a different namespace leaves tree identity unresolved. A weaker repeat measurement retains the stronger vector when the tree is the same. A verified change of tree admits the new vector with its own coverage. When identity is unresolved and coverage regresses, the prior acquisition and its clock remain in the archive and the rerun supplies no new confirmation. Ranges outside the requested replacement keep their original evidence.
 
 ## Reading and publication
 

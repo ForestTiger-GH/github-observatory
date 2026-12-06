@@ -1,4 +1,4 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/Compass,github_pushed_at,,,,,2026-11-05T06:14:26Z,complete,2026-11-05T08:42:53Z,run_start_proxy,,
-observed,ForestTiger-GH/Compass,coverage.metadata,,,,,,complete,2026-11-05T08:42:53Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,83803,complete,=,=,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-11-05T06:14:26Z,complete,2026-11-05T08:42:53Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-11-05T08:42:53Z,run_start_proxy,
+,github_repository_size_kb,,,,,83803,complete,=,=,

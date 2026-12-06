@@ -5,7 +5,6 @@ import subprocess
 import tempfile
 import time
 import unittest
-from types import SimpleNamespace
 from unittest import mock
 
 from test_materials import REPO
@@ -50,6 +49,30 @@ class ReconstructionTests(unittest.TestCase):
 
     def index(self, root, day):
         return {daily.row_key(row): row for row in daily.read_day(root, day)}
+
+    def reconstruct(self, source, output, first, last, clock, *, key="fixture-key", budget=GIB, families=None):
+        repo = {**REPO, "created_at": "2021-01-02T09:00:00Z"}
+        head = history.HeadResolution(
+            self.git("rev-parse", "HEAD"), int(self.git("rev-list", "--count", "HEAD")), False,
+            tree_oid=self.git("rev-parse", "HEAD^{tree}"),
+        )
+        native = mock.Mock(return_value=self.repository, env={}, deadline=time.monotonic() + 30)
+        with (mock.patch.object(history, "resolve_head", return_value=head),
+              mock.patch.object(materials, "now", return_value=clock),
+              reconstruct.staged_archive(source, output) as candidate):
+            self.assertTrue(reconstruct._reconstruct_repository(
+                candidate, repo, dt.date.fromisoformat(first), dt.date.fromisoformat(last),
+                families or set(reconstruct.FAMILIES), key, load_rules(), budget, None, native,
+                reconstruct.Counter(), daily.state_confirmations(candidate, source="reconstructed"),
+            ))
+        return output / "observations"
+
+    def stock_text(self, root, day):
+        block = daily.read_state_at(root, day, REPO["id"], source="reconstructed", confirmed=True)
+        return next(row for row in block["stock_tree"][1] if row["metric"] == "coverage.stock_text")
+
+    def stock_proof(self, root, day):
+        return daily.reconstruction_range(daily.reconstruction_ranges(root), REPO["id"], "stock_tree", day)
 
     def test_distinguishes_merged_activity_from_first_parent_states(self):
         root_commit = self.commit("main.txt", "a\n", "2021-01-02")
@@ -141,31 +164,13 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(next(node for node in nodes if node["oid"] == last)["parents"], [first])
 
     def test_intervals_cover_empty_days_and_preserve_unedited_state_after_a_repair(self):
-        repo = {**REPO, "created_at": "2021-01-02T09:00:00Z"}
-        repoid = repo["id"]
+        repoid = REPO["id"]
         self.archive.mkdir(parents=True)
         metadata.write(metadata.path_for(self.archive), [])
         self.commit("initial.txt", "first\n", "2021-01-02")
 
-        def reconstruct_candidate(source, output, first, last, clock):
-            native = SimpleNamespace(env={}, deadline=time.monotonic() + 30)
-            head = history.HeadResolution(
-                self.git("rev-parse", "HEAD"), int(self.git("rev-list", "--count", "HEAD")), False,
-                tree_oid=self.git("rev-parse", "HEAD^{tree}"),
-            )
-            with (mock.patch.object(history, "resolve_head", return_value=head),
-                  mock.patch.object(materials, "now", return_value=clock),
-                  reconstruct.staged_archive(source, output) as candidate):
-                self.assertTrue(reconstruct._reconstruct_repository(
-                    candidate, repo, dt.date.fromisoformat(first), dt.date.fromisoformat(last),
-                    set(reconstruct.FAMILIES), "fixture-key", load_rules(), GIB, None,
-                    mock.Mock(return_value=self.repository, env=native.env, deadline=native.deadline),
-                    reconstruct.Counter(), {},
-                ))
-            return output / "observations"
-
         first, last = "2021-01-02", "2021-04-04"
-        original = reconstruct_candidate(self.archive, self.output, first, last, "2021-04-05T05:00:00Z")
+        original = self.reconstruct(self.archive, self.output, first, last, "2021-04-05T05:00:00Z")
         self.assertEqual(daily.list_days(original), [first, last])
         self.assertEqual(daily.state_dates(original, repoid), [first])
         self.assertFalse(daily.read_day(original, "2021-02-01"))
@@ -177,14 +182,83 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(analytics.query(original, "commits", "2021-02-01").status, "not_observed")
 
         changed = "2021-02-01"
+        later = "2021-02-02"
+        confirmation = daily.row("coverage.state_reconstructed", repoid, item="stock_tree", status="complete",
+                                 observed_at="2021-04-04T05:00:00Z", time_basis="git_reconstruction")
+        daily.write_day(original, later, [confirmation])
         self.commit("new.txt", "new\n", changed)
-        repaired = reconstruct_candidate(original, self.workspace / "repaired", changed, changed, "2021-04-06T05:00:00Z")
+        repaired = self.reconstruct(original, self.workspace / "repaired", changed, changed, "2021-04-06T05:00:00Z")
         self.assertEqual(analytics.query(repaired, "commits", changed, repository_ids=[repoid]).exact, 1)
-        for day, expected in (("2021-01-31", 1), (changed, 2), ("2021-02-02", 1), (last, 1)):
+        for day, expected in (("2021-01-31", 1), (changed, 2), (later, 1), (last, 1)):
             result = analytics.query(repaired, "files_present", day, repository_ids=[repoid],
                                      snapshot_source="reconstructed")
             self.assertEqual((result.status, result.exact), ("complete", expected))
-        self.assertEqual(analytics.query(repaired, "commits", "2021-02-02", repository_ids=[repoid]).exact, 0)
+        self.assertEqual(analytics.query(repaired, "commits", later, repository_ids=[repoid]).exact, 0)
+        self.assertIn(confirmation, daily.read_day(repaired, later))
+        self.assertEqual(self.stock_text(repaired, later), self.stock_text(original, later))
+        old_proof = self.stock_proof(original, changed)
+        for day in ("2021-01-31", later):
+            proof = self.stock_proof(repaired, day)
+            self.assertEqual((proof["basis"], proof["observed_at"]), (old_proof["basis"], old_proof["observed_at"]))
+        proof = self.stock_proof(repaired, changed)
+        self.assertNotEqual(proof["basis"], old_proof["basis"])
+        self.assertEqual(proof["observed_at"], "2021-04-06T05:00:00Z")
+
+    def test_quality_is_compared_only_within_the_same_identified_tree(self):
+        first, last = "2021-01-02", "2021-01-04"
+        self.archive.mkdir(parents=True)
+        metadata.write(metadata.path_for(self.archive), [])
+        for path, content in (("a.txt", "abc\n"), ("b.txt", "xyz\n"), ("c.txt", "123\n")):
+            self.commit(path, content, first)
+        old_clock = "2021-01-05T01:00:00Z"
+        original = self.reconstruct(self.archive, self.output, first, last, old_clock, budget=8, families={"stock"})
+        old = self.stock_text(original, last)
+        self.assertEqual((old["status"], old["value"], old["expected"]), ("partial", "2", "3"))
+        proof = self.stock_proof(original, last)
+        self.assertTrue(proof["basis"])
+
+        weaker = self.reconstruct(original, self.workspace / "weaker", first, last,
+                                  "2021-01-06T01:00:00Z", budget=4, families={"stock"})
+        self.assertEqual(self.stock_text(weaker, last), old)
+        self.assertEqual(self.stock_proof(weaker, last), proof)
+        stronger = self.reconstruct(original, self.workspace / "stronger", first, last,
+                                    "2021-01-06T01:00:00Z", budget=12, families={"stock"})
+        self.assertEqual(self.stock_text(stronger, last)["status"], "complete")
+        self.assertEqual(self.stock_proof(stronger, last)["observed_at"], "2021-01-06T01:00:00Z")
+
+        self.commit("d.txt", "456\n", first)
+        other = self.reconstruct(original, self.workspace / "other", first, last,
+                                 "2021-01-07T01:00:00Z", budget=4, families={"stock"})
+        control = self.stock_text(other, last)
+        self.assertEqual((control["status"], control["value"], control["expected"]), ("partial", "1", "4"))
+        self.assertNotEqual(self.stock_proof(other, last)["basis"], proof["basis"])
+
+        rotated = self.reconstruct(original, self.workspace / "rotated", first, last,
+                                   "2021-01-07T01:00:00Z", key="rotated", budget=4, families={"stock"})
+        self.assertEqual(self.stock_text(rotated, last), old)
+        self.assertEqual(self.stock_proof(rotated, last), proof)
+
+        calendar = daily.read_day(original, last)
+        daily.write_day(original, last, [{**row, "basis": ""} if row == proof else row for row in calendar])
+        undated = self.reconstruct(original, self.workspace / "unknown", first, last,
+                                   "2021-01-07T01:00:00Z", budget=4, families={"stock"})
+        self.assertEqual(self.stock_text(undated, last), old)
+        self.assertEqual(self.stock_proof(undated, last), {**proof, "basis": ""})
+
+    def test_changed_tree_with_equal_measurements_updates_proof_without_new_body(self):
+        first, changed, last = "2021-01-02", "2021-01-03", "2021-01-04"
+        self.archive.mkdir(parents=True)
+        metadata.write(metadata.path_for(self.archive), [])
+        self.commit("file.txt", "one\n", first)
+        original = self.reconstruct(self.archive, self.output, first, last, "2021-01-05T01:00:00Z", families={"stock"})
+        (self.repository / "file.txt").write_text("two\n", encoding="utf-8")
+        self.git("commit", "-am", "Rewrite fixture tree", "--amend", day=first)
+        repaired = self.reconstruct(original, self.workspace / "repaired", changed, changed,
+                                    "2021-01-06T01:00:00Z", families={"stock"})
+        self.assertEqual(daily.state_dates(repaired, REPO["id"]), [first])
+        self.assertNotEqual(self.stock_proof(repaired, changed)["basis"], self.stock_proof(original, changed)["basis"])
+        self.assertEqual(self.stock_text(repaired, changed)["observed_at"], "2021-01-06T01:00:00Z")
+        self.assertEqual(self.stock_text(repaired, last), self.stock_text(original, last))
 
     def test_staged_candidate_is_removed_after_error(self):
         self.archive.mkdir(parents=True)

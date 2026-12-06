@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/LIN-Core,github_pushed_at,,,,,2026-10-18T16:49:42Z,complete,2026-10-19T07:06:09Z,run_start_proxy,,
-observed,ForestTiger-GH/LIN-Core,coverage.metadata,,,,,,complete,2026-10-19T07:06:09Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,1563,complete,=,=,,
-observed,ForestTiger-GH/LIN-Core,reachable_commits,,,,,427,complete,2026-10-19T07:06:09Z,run_start_proxy,,
-observed,ForestTiger-GH/LIN-Core,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,403,complete,2026-10-19T07:06:09Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-10-18T16:49:42Z,complete,2026-10-19T07:06:09Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-10-19T07:06:09Z,run_start_proxy,
+,github_repository_size_kb,,,,,1563,complete,=,=,
+observed,reachable_commits,,,,,427,complete,2026-10-19T07:06:09Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,403,complete,2026-10-19T07:06:09Z,run_start_proxy,

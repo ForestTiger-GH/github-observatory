@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/mandat-analytics,github_pushed_at,,,,,2026-09-26T18:17:18Z,complete,2026-09-27T07:19:11Z,run_start_proxy,,
-observed,ForestTiger-GH/mandat-analytics,coverage.metadata,,,,,,complete,2026-09-27T07:19:11Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,1699,complete,=,=,,
-observed,ForestTiger-GH/mandat-analytics,reachable_commits,,,,,197,complete,2026-09-27T07:19:11Z,run_start_proxy,,
-observed,ForestTiger-GH/mandat-analytics,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,298,complete,2026-09-27T07:19:11Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-09-26T18:17:18Z,complete,2026-09-27T07:19:11Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-09-27T07:19:11Z,run_start_proxy,
+,github_repository_size_kb,,,,,1699,complete,=,=,
+observed,reachable_commits,,,,,197,complete,2026-09-27T07:19:11Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,298,complete,2026-09-27T07:19:11Z,run_start_proxy,

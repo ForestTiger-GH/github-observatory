@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/cyberseclex,github_pushed_at,,,,,2026-11-28T06:40:09Z,complete,2026-11-28T09:36:02Z,run_start_proxy,,
-observed,ForestTiger-GH/cyberseclex,coverage.metadata,,,,,,complete,2026-11-28T09:36:02Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,59176,complete,=,=,,
-observed,ForestTiger-GH/cyberseclex,reachable_commits,,,,,4153,complete,2026-11-28T09:36:02Z,run_start_proxy,,
-observed,ForestTiger-GH/cyberseclex,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,7984,complete,2026-11-28T09:36:02Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-11-28T06:40:09Z,complete,2026-11-28T09:36:02Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-11-28T09:36:02Z,run_start_proxy,
+,github_repository_size_kb,,,,,59176,complete,=,=,
+observed,reachable_commits,,,,,4153,complete,2026-11-28T09:36:02Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,7984,complete,2026-11-28T09:36:02Z,run_start_proxy,

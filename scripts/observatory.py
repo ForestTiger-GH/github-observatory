@@ -216,8 +216,8 @@ class DailyCandidate:
                 submitted[daily.state_family(row)].append(row)
             admitted = self._state(day, repoid)
             for state_family, block in submitted.items():
-                old = {daily.row_key(row): row for row in admitted.get(state_family, ())}
-                if old != {daily.row_key(row): row for row in block}:
+                old = {daily.row_key(row): daily.state_payload(row) for row in admitted.get(state_family, ())}
+                if old != {daily.row_key(row): daily.state_payload(row) for row in block}:
                     self.pending_state[day, repoid][state_family] = block
             return
         scope = repoid, family, channel

@@ -1,8 +1,8 @@
-source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/MADAR,github_pushed_at,,,,,2026-10-20T17:15:25Z,complete,2026-10-21T06:46:30Z,run_start_proxy,,
-observed,ForestTiger-GH/MADAR,coverage.metadata,,,,,,complete,2026-10-21T06:46:30Z,run_start_proxy,,
-observed,=,github_repository_size_kb,,,,,14511,complete,=,=,,
-observed,ForestTiger-GH/MADAR,reachable_commits,,,,,531,complete,2026-10-21T06:46:30Z,run_start_proxy,,
-observed,ForestTiger-GH/MADAR,coverage.stock_bytes,,,,,,not_observed,,,,
-observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
-observed,=,files_present,,,,,508,complete,2026-10-21T06:46:30Z,run_start_proxy,,
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+observed,github_pushed_at,,,,,2026-10-20T17:15:25Z,complete,2026-10-21T06:46:30Z,run_start_proxy,
+observed,coverage.metadata,,,,,,complete,2026-10-21T06:46:30Z,run_start_proxy,
+,github_repository_size_kb,,,,,14511,complete,=,=,
+observed,reachable_commits,,,,,531,complete,2026-10-21T06:46:30Z,run_start_proxy,
+observed,coverage.stock_bytes,,,,,,not_observed,,,
+,coverage.stock_files_detail,,,,,,not_observed,,,
+,files_present,,,,,508,complete,2026-10-21T06:46:30Z,run_start_proxy,

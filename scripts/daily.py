@@ -37,9 +37,9 @@ _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _STATE_PATH = re.compile(r"repositories/([1-9][0-9]*)/([0-9]{4})/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
-_STATE_FIELDS = ("source", "repository", "metric", *MATERIAL_AXES, "item", "value", "status",
-                 "observed_at", "time_basis", "reason", "expected")
-_REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
+_STATE_CLOCK_FIELDS = ("observed_at", "time_basis")
+_STATE_FIELDS = ("source", "metric", *MATERIAL_AXES, "item", "value", "status", *_STATE_CLOCK_FIELDS, "expected")
+_REPEAT_FIELDS = ("repository", *_STATE_CLOCK_FIELDS)
 _REPEAT = "="
 STATE_FAMILIES = frozenset({"stock_tree", "stock_reachable", "languages", "metadata", "github_push", "legacy_reachable"})
 _STATE_CHECK = {"observed": "coverage.state", "reconstructed": "coverage.state_reconstructed"}
@@ -164,8 +164,9 @@ def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
         elif not _DIGEST.fullmatch(basis) or not (
             metric in _FLOW_CONTROLS and not _is_material(observation)
             or metric in ("coverage.history_channel", "flow.empty", "history.empty")
+            or metric == "coverage.reconstructed_range" and observation["item"] == "stock_tree"
         ):
-            raise ValueError("Membership basis is invalid for this observation")
+            raise ValueError("Evidence basis is invalid for this observation")
     if metric == "coverage.history_channel" and (observation["status"] != "complete"
                                                    or not observation["observed_at"]):
         raise ValueError("A census channel control requires a complete dated observation")
@@ -575,12 +576,12 @@ def read_physical(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     return decode_day(content)
 
 
-def _daily_cells(rows: Iterable[dict[str, str]], *, encode: bool):
+def _daily_cells(rows: Iterable[dict[str, str]], *, encode: bool, fields: tuple[str, ...] = _REPEAT_FIELDS):
     prior = defaultdict(dict)
     for observation in rows:
         item = dict(observation)
         previous = prior[item["repository_id"]]
-        for field in _REPEAT_FIELDS:
+        for field in fields:
             value = item[field]
             if not value:
                 continue
@@ -644,25 +645,31 @@ def state_repositories(root: str | Path, through: str | dt.date | None = None) -
 
 
 def _state_bytes(blocks: Mapping[tuple[str, str], list[dict[str, str]]]) -> bytes:
-    if not blocks:
-        raise ValueError("A stored state date must contain observation evidence")
-    rows = ({**item, "source": source} for (source, _), block in sorted(blocks.items())
-            for item in _daily_cells(block, encode=True))
+    if not blocks or any(not block for block in blocks.values()):
+        raise ValueError("A stored state date and each of its blocks must contain observation evidence")
+    rows = ({**item, "source": "" if index else source} for (source, _), block in sorted(blocks.items())
+            for index, item in enumerate(_daily_cells(sorted(block, key=row_key), encode=True, fields=_STATE_CLOCK_FIELDS)))
     return _csv_bytes(_STATE_FIELDS, rows)
+
+
+def state_payload(observation: Mapping[str, str]) -> dict[str, str]:
+    """Project a source row to its canonical state payload."""
+    return {**observation, "repository": "", "reason": ""}
 
 
 def encode_state(blocks: Mapping[tuple[str, str], list[dict[str, str]]]) -> bytes:
     """Encode state vectors with their provable scalar zeros omitted."""
-    return _state_bytes({key: _compact_scalar_zeros(block) for key, block in blocks.items()})
+    return _state_bytes({key: _compact_scalar_zeros([state_payload(item) for item in block])
+                         for key, block in blocks.items()})
 
 
 def _validate_state(rows, day: dt.date, source: str, family: str) -> list[dict[str, str]]:
     rows = list(rows)
     if family == "metadata" and {item["metric"] for item in rows} == set(SPARSE_SCALARS["coverage.metadata"]):
-        clock = {field: _check_clock(rows, field) for field in _REPEAT_FIELDS}
+        clock = {field: _check_clock(rows, field) for field in _STATE_CLOCK_FIELDS}
         if clock["observed_at"] and clock["time_basis"] and all(
             item["status"] == "complete" and item["value"]
-            and all(item[field] == clock[field] for field in _REPEAT_FIELDS) for item in rows
+            and all(item[field] == clock[field] for field in _STATE_CLOCK_FIELDS) for item in rows
         ):
             rows.append(row("coverage.metadata", rows[0]["repository_id"], status="complete", **clock))
     block = validate_day(_expand_scalar_zeros(rows), day)
@@ -677,7 +684,7 @@ def _validate_state(rows, day: dt.date, source: str, family: str) -> list[dict[s
     if any(state_family(item) != family or item["channel"] or item["window_start_utc"] or item["window_end_utc"]
            for item in block):
         raise ValueError("Dated state block includes rows outside its family")
-    return block
+    return [state_payload(item) for item in block]
 
 
 def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], list[dict[str, str]]]:
@@ -687,12 +694,22 @@ def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], 
     match = _STATE_PATH.fullmatch(Path(relative).as_posix())
     rid, date = match[1], _day(match[3])
     raw = defaultdict(list)
+    key = None
     for item in _csv_rows(io.StringIO(content.decode("utf-8"), newline=""), _STATE_FIELDS):
         source = item.pop("source")
-        if item["metric"] not in METRICS:
+        metric = item.pop("metric")
+        if metric not in METRICS:
             raise ValueError("Unknown state metric")
-        raw[source, state_family(item)].append(row(item.pop("metric"), rid, **item))
-    physical = {key: sorted(_daily_cells(items, encode=False), key=row_key) for key, items in raw.items()}
+        family = state_family(metric)
+        if source:
+            key = source, family
+            if source not in _STATE_CHECK or family not in STATE_FAMILIES or key in raw:
+                raise ValueError("Invalid or repeated state block")
+        elif key is None or family != key[1]:
+            raise ValueError("A state block requires an explicit source on its first row")
+        raw[key].append(row(metric, rid, **item))
+    physical = {key: list(_daily_cells(items, encode=False, fields=_STATE_CLOCK_FIELDS))
+                for key, items in raw.items()}
     if _state_bytes(physical) != content:
         raise ValueError("Dated state is outside canonical encoding")
     return {key: _validate_state(block, date, *key) for key, block in physical.items()}
@@ -739,11 +756,11 @@ def _check_clock(rows, field):
 
 def validate_state_confirmation(check, anchor_day: str, day: str, rows) -> list[dict[str, str]]:
     """Project a confirmed unchanged block with its own acquisition clock."""
-    if anchor_day > day or any(not _check_clock(rows, field) for field in ("observed_at", "time_basis")):
+    if anchor_day > day or any(not _check_clock(rows, field) for field in _STATE_CLOCK_FIELDS):
         raise ValueError("State confirmation requires an admissible dated block")
-    if anchor_day == day and any(_check_clock(rows, field) != check[field] for field in _REPEAT_FIELDS):
+    if anchor_day == day and any(_check_clock(rows, field) != check[field] for field in _STATE_CLOCK_FIELDS):
         raise ValueError("State confirmation disagrees with the same-day acquisition")
-    return [{**item, **{field: check[field] for field in _REPEAT_FIELDS if item[field]}} for item in rows]
+    return [{**item, **{field: check[field] for field in _STATE_CLOCK_FIELDS if item[field]}} for item in rows]
 
 
 def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool = False,
@@ -787,9 +804,7 @@ def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool =
             proof = ranges[family]
             clock = _check_clock(block, "observed_at")
             if clock and _clock(proof["observed_at"]) > _clock(clock):
-                block = validate_state_confirmation(
-                    {**proof, "repository": _check_clock(block, "repository")}, anchor, date, block,
-                )
+                block = validate_state_confirmation(proof, anchor, date, block)
         return anchor, block
 
     result = {name: select(date, name, block) for (origin, name), block in load(date).items()
@@ -811,10 +826,10 @@ def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool =
 
 
 def _matching_state(prior, new) -> bool:
-    fields = tuple(field for field in DAILY_FIELDS if field not in _REPEAT_FIELDS)
+    fields = ("repository_id", "metric", *MATERIAL_AXES, "item", "value", "status", "expected")
     return len(prior) == len(new) and all(
         all(before[field] == after[field] for field in fields)
-        and all(bool(before[field]) == bool(after[field]) for field in _REPEAT_FIELDS)
+        and all(bool(before[field]) == bool(after[field]) for field in _STATE_CLOCK_FIELDS)
         for before, after in zip(prior, new)
     )
 
@@ -860,9 +875,9 @@ def merge_state(root, day, rows, *, source: str = "observed",
         for family, block in admitted.items():
             key = source, family
             previous = prior.get(family)
-            label, clock, time_basis = (_check_clock(block, field) for field in _REPEAT_FIELDS)
-            compatible_label = len({item["repository"] for item in block if item["repository"]}) <= 1
-            if (key not in base and previous and clock and time_basis and compatible_label
+            label = _check_clock(families[family], "repository")
+            clock, time_basis = (_check_clock(block, field) for field in _STATE_CLOCK_FIELDS)
+            if (key not in base and previous and clock and time_basis
                     and _matching_state(previous[1], block)
                     and _check_clock(previous[1], "observed_at") and _check_clock(previous[1], "time_basis")):
                 checks.append(row(check_metric, rid, item=family, status="complete", repository=label,

@@ -86,6 +86,10 @@ def save_physical(path, rows):
         writer.writerows(rows)
 
 
+def canonical_state(rows):
+    return sorted((dict(row, repository="", reason="") for row in rows), key=daily.row_key)
+
+
 class CompactDailyTests(unittest.TestCase):
     def test_independent_states_and_confirmations_across_years(self):
         first = stock(CLOCK) + linguist(CLOCK)
@@ -103,7 +107,7 @@ class CompactDailyTests(unittest.TestCase):
             self.assertEqual(states["stock_tree"][0], DAY)
             self.assertEqual(states["languages"][0], NEXT)
             self.assertEqual(sorted((row for _, block in states.values() for row in block), key=daily.row_key),
-                             sorted(second, key=daily.row_key))
+                             canonical_state(second))
             self.assertFalse(daily.read_state_at(root, days[2], "1", confirmed=True))
             self.assertEqual(daily.read_state_at(root, days[2], "1")["languages"][0], NEXT)
 
@@ -119,7 +123,7 @@ class CompactDailyTests(unittest.TestCase):
             write_state(root, NEXT, linguist(LATER, 512))
             self.assertEqual(daily.day_path(root, third).read_bytes(), before)
             self.assertEqual(daily.read_state_at(root, third, "1", confirmed=True)["languages"],
-                             (third, sorted(third_state, key=daily.row_key)))
+                             (third, canonical_state(third_state)))
             self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"][0], NEXT)
 
     def test_failures_and_reconstruction_are_independent(self):
@@ -129,9 +133,16 @@ class CompactDailyTests(unittest.TestCase):
                              for row in observed]
             write_state(root, DAY, observed)
             write_state(root, DAY, reconstructed, source="reconstructed")
+            path = daily.body_path(root, "1", DAY)
+            on_disk = physical(path)
+            self.assertEqual(tuple(on_disk[0]), ("source", "metric", "file_type", "role", "kind", "item", "value",
+                                                "status", "observed_at", "time_basis", "expected"))
+            self.assertEqual([row["source"] for row in on_disk if row["source"]],
+                             ["observed", "observed", "reconstructed", "reconstructed"])
             failed = linguist(LATER, status="unavailable")
             write_state(root, NEXT, failed)
-            self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"], (NEXT, failed))
+            self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"],
+                             (NEXT, canonical_state(failed)))
             actual = daily.read_state_at(root, DAY, "1", confirmed=True)["stock_reachable"][1]
             inferred = daily.read_state_at(root, DAY, "1", source="reconstructed", confirmed=True)["stock_reachable"][1]
             self.assertEqual(actual[-1]["value"], "1")
@@ -156,10 +167,26 @@ class CompactDailyTests(unittest.TestCase):
             relative = path.relative_to(root).as_posix()
             first, _, body = payload.partition(b"\n")
             for broken in (first + b"\n", payload + body, payload.replace(b"\n", b"\r\n"),
-                           payload.replace(b"observed,", b"unknown,")):
+                           payload.replace(b"observed,", b"unknown,"), payload.replace(b"observed,", b","),
+                           payload.replace(b"\n,github_language_bytes,", b"\nobserved,github_language_bytes,")):
                 with self.subTest(broken=broken), self.assertRaises(ValueError):
                     daily.decode_state(relative, broken)
             self.assertFalse(daily.is_body_path(f"repositories/1/2027/{DAY}.csv"))
+
+    def test_state_confirmation_uses_calendar_label_and_preserves_partial_coverage(self):
+        prior = linguist(CLOCK, 256, status="partial", expected=2)
+        prior[0]["reason"] = "source_rate_limited"
+        updated = linguist(LATER, 256, status="partial", expected=2)
+        updated[0].update(repository="owner/Renamed", reason="source_unavailable")
+        with tempfile.TemporaryDirectory() as root:
+            write_state(root, DAY, prior)
+            changed, checks = daily.merge_state(root, NEXT, updated)
+            self.assertEqual(changed, [])
+            check, = checks
+            self.assertEqual(check["repository"], "owner/Renamed")
+            daily.write_day(root, NEXT, checks)
+            self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"],
+                             (DAY, canonical_state(updated)))
 
     def test_confirmations_share_discovery_cohort_and_keep_later_evidence_after_correction(self):
         late_clock = "2027-01-02T05:30:20Z"
@@ -185,7 +212,7 @@ class CompactDailyTests(unittest.TestCase):
             marker, = [item for item in on_disk if item["metric"] == "coverage.state_cohort"]
             self.assertEqual((marker["basis"], marker["observed_at"]), ("3,4", LATER))
             self.assertEqual(daily.read_state_at(root, NEXT, "2", confirmed=True)["languages"],
-                             (DAY, sorted(language("2", LATER, 256), key=daily.row_key)))
+                             (DAY, canonical_state(language("2", LATER, 256))))
             self.assertEqual(daily.read_state_at(root, NEXT, "3", confirmed=True)["languages"][0], NEXT)
             self.assertFalse(daily.read_state_at(root, NEXT, "4", confirmed=True))
             self.assertEqual(daily.state_confirmations(root, source="observed")["1", "languages"][0][0], NEXT)
@@ -194,7 +221,7 @@ class CompactDailyTests(unittest.TestCase):
             write_state(root, DAY, language("1", CLOCK, 1024))
             self.assertEqual(path.read_bytes(), before)
             self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"],
-                             (NEXT, sorted(language("1", LATER, 256), key=daily.row_key)))
+                             (NEXT, canonical_state(language("1", LATER, 256))))
             path.write_bytes(daily.encode_day(dict(item, basis="4") if item == marker else item for item in on_disk))
             with self.assertRaisesRegex(ValueError, "overlapping state confirmation cohort"):
                 daily.read_day(root, NEXT)
@@ -281,7 +308,7 @@ class CompactDailyTests(unittest.TestCase):
             write_state(root, DAY, rows)
             states = daily.read_state_at(root, DAY, "1", confirmed=True)
             self.assertEqual(sorted((row for _, block in states.values() for row in block), key=daily.row_key),
-                             sorted(rows, key=daily.row_key))
+                             canonical_state(rows))
         rows[index]["expected"] = "0"
         with self.assertRaisesRegex(ValueError, "coverage denominator"):
             daily.validate_day(rows, DAY)

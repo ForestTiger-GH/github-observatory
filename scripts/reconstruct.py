@@ -191,23 +191,60 @@ def _daily_git(candidate: observatory.DailyCandidate, day: str, repo: dict, grou
             stats["limited_flow_channels"] += 1
 
 
+def _stock_basis(key: str, repoid: str, tree_oid: str) -> str:
+    namespace = observatory._signature(key, "reconstructed-stock-namespace", repoid)[:16]
+    identity = observatory._signature(key, "reconstructed-stock-tree", repoid, tree_oid)[:48]
+    return namespace + identity
+
+
+def _weaker_stock(new: list[dict], old: list[dict], *, same_tree: bool) -> bool:
+    controls = {row["metric"]: row for row in old if row["metric"] in observatory.COVERAGE["stock"]}
+    submitted = {row["metric"]: row for row in new}
+    for metric, before in controls.items():
+        after = submitted.get(metric, {})
+        before_status = before["status"]
+        after_status = after.get("status", "not_observed")
+        if STRENGTH[before_status] > STRENGTH[after_status]:
+            return True
+        if before_status == after_status == "partial":
+            before_count, after_count = int(before["value"] or 0), int(after["value"] or 0)
+            before_expected, after_expected = int(before["expected"] or 0), int(after["expected"] or 0)
+            compatible_counts = same_tree and (
+                not before_expected or not after_expected or before_expected == after_expected)
+            if compatible_counts and before_count > after_count:
+                return True
+            if before_expected and after_expected and before_count * after_expected > after_count * before_expected:
+                return True
+    return False
+
+
 def _merge_stock(root: pathlib.Path, candidate: observatory.DailyCandidate, day: str,
-                 repo: dict, stock_rows: list[dict], confirmation_index: dict, range_index: dict) -> None:
+                 repo: dict, tree_rows: list[dict], reachable: list[dict], basis: str,
+                 confirmation_index: dict, range_index: dict, original_state: dict,
+                 original_dates: list[str]) -> bool:
+    """Reconcile vectors and return whether the tree interval needs new proof."""
     repoid = repo["id"]
+    original_state.setdefault((repoid, day), {})
+    original = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True,
+                                   family="stock_tree", range_index=range_index,
+                                   state_cache=original_state, dates=original_dates)
+    original_rows = original.get("stock_tree", ("", []))[1]
+    proof = daily.reconstruction_range(range_index, repoid, "stock_tree", day)
+    prior_basis = proof["basis"] if proof else ""
+    known_tree = prior_basis[:16] == basis[:16]
+    fresh_tree = (known_tree and prior_basis != basis
+                  or not _weaker_stock(tree_rows, original_rows, same_tree=prior_basis == basis))
+    new_proof = fresh_tree and (prior_basis != basis or not daily._matching_state(
+        original_rows, sorted(tree_rows, key=daily.row_key)))
+    stock_rows = [*(tree_rows if fresh_tree else original_rows), *reachable]
     current = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True, range_index=range_index)
-    controls = {row["metric"]: row for row in current.get("stock_tree", ("", []))[1]
-                if row["metric"] in observatory.COVERAGE["stock"]}
-    # An interrupted or smaller-budget rerun keeps stronger state evidence already admitted for this date.
-    if any(STRENGTH[controls[row["metric"]]["status"]] > STRENGTH[row["status"]]
-           for row in stock_rows if row["metric"] in controls):
-        stock_rows = [row for row in stock_rows if daily.state_family(row) != "stock_tree"]
     submitted = defaultdict(list)
     for row in stock_rows:
         submitted[daily.state_family(row)].append(row)
     differing = {family for family, rows in submitted.items()
                  if family not in current or not daily._matching_state(current[family][1], sorted(rows, key=daily.row_key))}
     if not differing:
-        return
+        return new_proof
     daily.merge_state(root, day, [row for row in stock_rows if daily.state_family(row) in differing],
                       source="reconstructed", confirmation_index=confirmation_index)
     events = candidate.rows(day)
@@ -217,32 +254,68 @@ def _merge_stock(root: pathlib.Path, candidate: observatory.DailyCandidate, day:
         del events[key]
     if previous:
         candidate.changed.add(day)
+    return new_proof
 
 
-def _range_marker(repoid: str, item: str, first: dt.date, last: dt.date, stamp: str) -> dict:
+def _range_marker(repoid: str, item: str, first: dt.date, last: dt.date, stamp: str, *, basis: str = "") -> dict:
     return daily.row("coverage.reconstructed_range", repoid, item=item, status="complete",
                      scope_start_utc=first.isoformat(), scope_end_utc=last.isoformat(),
-                     observed_at=stamp, time_basis="git_reconstruction")
+                     observed_at=stamp, time_basis="git_reconstruction", basis=basis)
+
+
+def _clip_tree_ranges(markers, previous_ranges: list[dict]) -> dict:
+    """Keep prior proof only on the portions of each interval that have not been replaced."""
+    new_ranges = [(dt.date.fromisoformat(row["scope_start_utc"]), end)
+                  for end, rows in sorted(markers.items()) for row in rows
+                  if row["item"] == "stock_tree"]
+    removed = defaultdict(list)
+    one_day = dt.timedelta(days=1)
+    for old in previous_ranges:
+        start, end = (dt.date.fromisoformat(old[field]) for field in ("scope_start_utc", "scope_end_utc"))
+        start_remaining = start
+        for first, last in new_ranges:
+            if last < start_remaining:
+                continue
+            if first > end:
+                break
+            if start_remaining < first:
+                prefix_end = first - one_day
+                markers[prefix_end].append({**old, "scope_start_utc": start_remaining.isoformat(),
+                                            "scope_end_utc": prefix_end.isoformat()})
+            start_remaining = last + one_day
+        if start_remaining != start:
+            removed[end].append(old)
+            if start_remaining <= end:
+                markers[end].append({**old, "scope_start_utc": start_remaining.isoformat()})
+    return removed
 
 
 def _write_ranges(root, repoid: str, covered: dict, stock_breaks: dict, stamp: str, range_index: dict) -> None:
     markers = defaultdict(list)
-    for item, dates in covered.items():
+    for (item, basis), dates in covered.items():
         first = previous = dates[0]
         for date in dates[1:]:
             if (date - previous).days > 1 or date in stock_breaks.get(item, ()):
-                markers[previous].append(_range_marker(repoid, item, first, previous, stamp))
+                markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis))
                 first = date
             previous = date
-        markers[previous].append(_range_marker(repoid, item, first, previous, stamp))
-    for date, rows in sorted(markers.items()):
+        markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis))
+    removed = _clip_tree_ranges(markers, range_index.get((repoid, "stock_tree"), ()))
+    for date in sorted(markers.keys() | removed.keys()):
         events = {daily.row_key(row): row for row in daily.read_day(root, date)}
+        for row in removed[date]:
+            del events[daily.row_key(row)]
+            range_index[repoid, "stock_tree"].remove(row)
+        rows = markers[date]
         for row in rows:
             key = daily.row_key(row)
             if key in events:
                 raise ValueError("Reconstruction would overwrite independent interval evidence")
             events[key] = row
-        daily.write_day(root, date, events.values())
+        if events:
+            daily.write_day(root, date, events.values())
+        else:
+            daily.day_path(root, date).unlink()
         for row in rows:
             range_index.setdefault((repoid, row["item"]), []).append(row)
 
@@ -319,10 +392,14 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
             stock_boundaries[family].add(interval["scope_start_utc"])
             next_date = dt.date.fromisoformat(interval["scope_end_utc"]) + dt.timedelta(days=1)
             stock_boundaries[family].add(next_date.isoformat())
+        for date, _ in confirmation_index.get((repoid, family), ()):
+            stock_boundaries[family].add(date)
+            stock_boundaries[family].add((dt.date.fromisoformat(date) + dt.timedelta(days=1)).isoformat())
 
-    tree_oid, tree_rows, previous_state = None, [], (None, None)
+    tree_oid, tree_rows, tree_basis, previous_state = None, [], "", (None, None)
     covered = defaultdict(list)
     stock_breaks = defaultdict(set)
+    new_proof = False
     processed = None
     try:
         for offset in range((last - first).days + 1):
@@ -343,19 +420,22 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
                                with_flow=measure_flow, client=client, context=flow_context, stats=stats)
                 elif not (daily.reconstruction_range(range_index, repoid, "flow", day) or
                           (not measure_flow and daily.reconstruction_range(range_index, repoid, "history", day))):
-                    covered["flow" if measure_flow else "history"].append(day_date)
+                    covered["flow" if measure_flow else "history", ""].append(day_date)
             while upcoming and upcoming[0] <= day:
                 state, upcoming = upcoming, next(frontier, None)
             if state and (birth is None or day_date >= birth):
                 _, node, count = state
                 if node["tree_oid"] != tree_oid:
                     tree_oid = node["tree_oid"]
+                    tree_basis = _stock_basis(key, repoid, tree_oid)
                     stock_context.update(head_tree_oid=tree_oid, head_observed_at=stamp)
                     fields, details = materials.collect_stock(client, repo, node["oid"], stock_context)
                     tree_rows = observatory._measurement_rows(repoid, "stock", fields, details, observed_at=stamp)
                     if not observatory._complete(observatory._coverage_status(tree_rows), "stock",
                                                  optional=("coverage.stock_reachable",)):
                         stats["limited_stock_trees"] += 1
+                        for reason in {row["reason"] for row in tree_rows if row["reason"]}:
+                            stats[f"stock_limit_{reason}"] += 1
                 first_tree = tree_oid != previous_state[0] or day in stock_boundaries["stock_tree"]
                 first_count = count != previous_state[1] or day in stock_boundaries["stock_reachable"]
                 if first_tree or first_count:
@@ -367,11 +447,13 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
                         daily.row("coverage.stock_reachable", repoid, status="complete", observed_at=stamp),
                         daily.row("reachable_commits", repoid, value=count, status="complete", observed_at=stamp),
                     ]
-                    _merge_stock(root, candidate, day, repo, [*tree_rows, *reachable], confirmation_index, range_index)
+                    new_proof = _merge_stock(root, candidate, day, repo, tree_rows, reachable, tree_basis,
+                                             confirmation_index, range_index, original_state, original_dates)
                     previous_state = tree_oid, count
-                for family in stock_families:
-                    if not daily.reconstruction_range(range_index, repoid, family, day):
-                        covered[family].append(day_date)
+                if new_proof:
+                    covered["stock_tree", tree_basis].append(day_date)
+                if not daily.reconstruction_range(range_index, repoid, "stock_reachable", day):
+                    covered["stock_reachable", ""].append(day_date)
             if day in candidate.changed:
                 rows = candidate.rows(day)
                 daily.write_day(root, day, rows.values() if rows else [daily.row("coverage.discovery", status="not_observed")])
