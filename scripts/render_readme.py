@@ -8,7 +8,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from readme_data import Dashboard, Point, read_dashboard
+from readme_data import Dashboard, read_dashboard
 
 
 START = '<!-- readme-dashboard:start -->'
@@ -20,9 +20,9 @@ METRICS = (
     ('volume', 'Tracked file volume', 'MiB'),
 )
 ROWS = (
-    ('monthly', 'Monthly', 'Commits cover each calendar month. Files and volume show the closing Git tree.'),
-    ('weekly', 'Weekly', 'Weeks run Monday to Sunday. The first and last weeks follow the displayed date bounds.'),
-    ('daily', 'Daily', 'Six calendar months of UTC days, with the same sector breakdown as the rows above.'),
+    ('monthly', 'Monthly', 'Calendar months from January 2026. The current month can be partial.'),
+    ('weekly', 'Weekly', 'Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial.'),
+    ('daily', 'Daily', 'Daily measurements for the last six calendar months.'),
 )
 TABULARIUM = 'tabularium-viewers'
 ROLES = 'material-roles'
@@ -31,44 +31,6 @@ LANGUAGES = 'implementation-languages'
 
 def chart_path(name: str) -> Path:
     return ASSETS / f'{name}.svg'
-
-
-def date_range(first: date, last: date) -> str:
-    start = f'{first.day} {calendar.month_abbr[first.month]}'
-    finish = f'{last.day} {calendar.month_abbr[last.month]} {last.year}'
-    if first == last:
-        return finish
-    if first.year != last.year:
-        start = f'{start} {first.year}'
-    return f'{start}–{finish}'
-
-
-def period_note(resolution: str, as_of: date) -> str:
-    if resolution == 'monthly' and as_of.day != calendar.monthrange(as_of.year, as_of.month)[1]:
-        return ' · latest month to date'
-    if resolution == 'weekly' and as_of.weekday() != calendar.SUNDAY:
-        return ' · latest week to date'
-    return ''
-
-
-def latest_summary(point: Point, unit: str) -> str:
-    if point.total is None:
-        return 'No measurement for this period'
-    if unit == 'MiB':
-        # Round a known subtotal down so the displayed amount stays a lower bound.
-        tenths = point.total * 10 // (1024 ** 2)
-        value = f'{tenths // 10:,}.{tenths % 10} MiB'
-    else:
-        value = f'{point.total:,}'
-    if point.complete:
-        return f'**{value}**'
-    coverage = f'{point.complete_scopes:,}/{point.expected_scopes:,} scopes complete'
-    return f'**≥ {value}** · {coverage}'
-
-
-def thumbnail(name: str, alt: str) -> str:
-    path = chart_path(name).as_posix()
-    return f'<a href="{path}"><img src="{path}" width="224" alt="{alt}"></a>'
 
 
 def wide_image(name: str, alt: str) -> str:
@@ -86,47 +48,31 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     report_date = f'{as_of.day} {calendar.month_name[as_of.month]} {as_of.year}'
     parts.append(
         f'**Reporting day: {report_date} UTC** · **{dashboard.repository_count:,} repositories** '
-        'in the reporting portfolio. Historical charts follow the repositories discovered on the reporting day.'
+        'in the reporting portfolio.'
+    )
+    parts.append(
+        'The historical charts follow the reporting portfolio. '
+        'File counts and volume come from the reconstructed Git tree at the close of each period. '
+        'Volume counts stored blob bytes per tracked path.'
     )
     for key, title, description in ROWS:
-        row = dashboard.rows[key]
-        label = date_range(row.periods[0].start, as_of)
-        parts.extend([
-            f'### {title}',
-            f'**{label} UTC{period_note(key, as_of)}.** {description}',
-        ])
-        headers = [label for _, label, _ in METRICS]
-        charts = [thumbnail(f'{key}-{metric}', f'{title} {label.lower()} by sector') for metric, label, _ in METRICS]
-        values = [latest_summary(getattr(row, metric)[-1], unit) for metric, _, unit in METRICS]
-        parts.append('\n'.join(
-            '| ' + ' | '.join(cells) + ' |'
-            for cells in (headers, (':---:',) * len(METRICS), charts, values)
-        ))
+        parts.extend([f'### {title}', description])
+        parts.extend(
+            wide_image(f'{key}-{metric}', f'{title} {metric_title.lower()} by sector')
+            for metric, metric_title, _ in METRICS
+        )
 
-    parts.append(
-        'The figures below each row describe its last period. Commit coverage counts repository-day '
-        'and commit-class scopes. Stock coverage counts applicable repositories at the period close. '
-        'The file and volume charts use reconstructed Git trees. Volume counts stored blob bytes per tracked path. '
-        'Open markers indicate known subtotals. Gaps indicate missing evidence.'
-    )
-
-    daily = dashboard.rows['daily']
-    daily_range = date_range(daily.periods[0].start, as_of)
     observed_viewer_days = sum(point.complete for point in dashboard.viewers)
     parts.extend([
         '## Tabularium audience',
-        f'**{daily_range} UTC.** Daily unique viewers from admitted GitHub Traffic observations. '
-        f'**{observed_viewer_days:,} days observed** in the window. '
-        f'Latest day: {latest_summary(dashboard.viewers[-1], "viewers")}.',
+        'Daily unique viewers over the last six calendar months, from archived GitHub Traffic. '
+        f'**{observed_viewer_days:,} days observed**.',
         wide_image(TABULARIUM, 'Tabularium daily unique viewers from archived GitHub Traffic'),
         '## Material work by role',
-        f'**{date_range(dashboard.rows["monthly"].periods[0].start, as_of)} UTC'
-        f'{period_note("monthly", as_of)}.** Monthly file operations in ordinary commits, grouped '
-        'by material purpose. Documentation and research, implementation, and data are shown separately.',
+        'Monthly file operations in ordinary commits, grouped by material purpose.',
         wide_image(ROLES, 'Monthly ordinary-commit file operations by material role'),
         '## Implementation languages',
-        f'**{report_date} UTC.** Tracked implementation files by classified language in the '
-        f'observed stock on that date. Implementation files: {latest_summary(dashboard.language_total, "files")}.',
+        'Tracked implementation files by classified language in the observed stock.',
         wide_image(LANGUAGES, 'Implementation file count by classified language'),
     ])
     return '\n\n'.join(parts)
@@ -152,6 +98,7 @@ def build_charts(dashboard: Dashboard, output: Path) -> None:
             render_time_series(
                 output / chart_path(f'{key}-{metric}'), row.periods, getattr(row, metric), unit=unit,
                 style='stacked-events' if metric == 'commits' else 'stacked-stock', series=dashboard.sector_labels,
+                wide=True,
             )
     render_time_series(
         output / chart_path(TABULARIUM), dashboard.rows['daily'].periods, dashboard.viewers,

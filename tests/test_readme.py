@@ -172,9 +172,19 @@ class ReadmeDashboardTests(unittest.TestCase):
               for metric in ("commits", "files", "volume")),
             "tabularium-viewers.svg", "material-roles.svg", "implementation-languages.svg",
         ])
-        self.assertEqual([width for _, width in images], ["224"] * 9 + ["100%"] * 3)
-        image_rows = [line for line in readme.splitlines() if line.startswith("|") and "<img" in line]
-        self.assertEqual([len(re.findall(linked_image, line)) for line in image_rows], [3, 3, 3])
+        self.assertEqual([width for _, width in images], ["100%"] * 12)
+        image_lines = [line for line in readme.splitlines() if "<img" in line]
+        self.assertEqual(len(image_lines), 12)
+        self.assertTrue(all(re.fullmatch(linked_image, line) for line in image_lines))
+        self.assertEqual(readme.count("6 January 2026 UTC"), 1)
+        self.assertEqual(readme.count("UTC"), 1)
+        for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Tabularium audience")):
+            body = readme.split(f"### {title}\n", 1)[1]
+            following = f"### {next_title}" if next_title != "Tabularium audience" else f"## {next_title}"
+            section = body.split(following, 1)[0]
+            content = [line for line in section.splitlines() if line.strip()]
+            self.assertEqual(len(content), 4)
+            self.assertTrue(all(re.fullmatch(linked_image, line) for line in content[1:]))
 
     def test_all_nine_top_cards_are_sector_bar_charts(self):
         from render_readme import build_charts
@@ -187,7 +197,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         for index, call in enumerate(calls[:9]):
             self.assertEqual(call.kwargs["style"], "stacked-events" if index % 3 == 0 else "stacked-stock")
             self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
-        for call in calls[9:]:
+        for call in calls:
             self.assertTrue(call.kwargs["wide"])
         renderer.render_language_bars.assert_called_once()
 
