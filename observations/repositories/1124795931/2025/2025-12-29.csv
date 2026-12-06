@@ -1,0 +1,12 @@
+source,metric,file_type,role,kind,item,value,status,observed_at,time_basis,expected
+reconstructed,coverage.stock_reachable,,,,,,complete,2026-12-06T15:22:36Z,git_reconstruction,
+,reachable_commits,,,,,1,complete,=,=,
+reconstructed,coverage.stock_bytes,,,,,1,complete,2026-12-06T15:22:36Z,git_reconstruction,
+,coverage.stock_files_detail,,,,,1,complete,=,=,
+,coverage.stock_lfs,,,,,1,complete,=,=,
+,coverage.stock_text,,,,,1,complete,=,=,
+,coverage.stock_tree,,,,,1,complete,=,=,
+,file_bytes_present,md,documentation,text,,10,complete,,,
+,files_present,md,documentation,text,,1,complete,,,
+,text_characters_present,md,documentation,text,,10,complete,,,
+,text_lines_present,md,documentation,text,,1,complete,,,

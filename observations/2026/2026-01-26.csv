@@ -33,6 +33,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1124795931,=,coverage.history,,,,,,14,complete,2026-12-06T10:20:46Z,,,=,,,,,
 1124795931,=,coverage.history_channel,,,,merge_first_parent,,,complete,2026-12-06T15:21:17Z,,,=,ce213ae4fc11765299a5f1c1fd9b2f3bc4e613c5cb5c274244aadb0c79f2d0da,,,,
 1124795931,=,coverage.history_channel,,,,non_merge,,,complete,=,,,=,862186c638a36af316522c7c486c43144e51ca51debbe43907f0e24b8caef1f1,,,,
+1124795931,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:22:36Z,,,git_reconstruction,,2026-01-26,2026-01-26,,
+1124795931,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,390cbcf87be6eb81c0b99d39f5ef87cc8a655f5d8348f40edc5b4346d9a3238e,2026-01-26,2026-01-26,,
 1124795931,,file_bytes_after,md,documentation,text,non_merge,,65799,complete,,,,,,,,,
 1124795931,,file_bytes_after,py,automation,text,non_merge,,100936,complete,,,,,,,,,
 1124795931,,file_bytes_after,py,implementation,text,non_merge,,569498,complete,,,,,,,,,
