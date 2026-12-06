@@ -17,7 +17,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,=,coverage.history_channel,,,,merge_first_parent,,,complete,=,,,=,61b01659c58f4bc4aa54c4afbbc2b45a4cb9225b436e299c3106a81a2a89b550,,,,
 1144531837,=,coverage.history_channel,,,,non_merge,,,complete,=,,,=,3f1c54f491161481b390e127bdd24edd28cb3ca124d33ab970b044a528b632ea,,,,
 1144531837,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,git_reconstruction,,2026-08-04,2026-08-04,,
-1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-08-04,2026-08-04,,
+1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:35:13Z,,,=,13164d968a2beb55d0e21c1de38a5e64b0be2aa07a145f6826dddb70213a1e9c,2026-08-04,2026-08-04,,
 1144531837,,file_bytes_after,md,documentation,text,non_merge,,15057,complete,,,,,,,,,
 1144531837,,file_bytes_after,py,implementation,text,non_merge,,63663,complete,,,,,,,,,
 1144531837,,file_bytes_after,py,tests,text,non_merge,,48869,complete,,,,,,,,,
