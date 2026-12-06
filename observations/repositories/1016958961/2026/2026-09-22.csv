@@ -1,10 +1,9 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/fin-business,github_pushed_at,,,,,2025-09-06T18:00:00Z,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/fin-business,coverage.github_languages,,,,,1,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,Python,53507,,,,,
-observed,ForestTiger-GH/fin-business,forks,,,,,0,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,ForestTiger-GH/fin-business,coverage.metadata,,,,,,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,226,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/fin-business,reachable_commits,,,,,63,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/fin-business,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

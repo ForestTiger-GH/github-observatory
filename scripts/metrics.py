@@ -65,6 +65,8 @@ def _catalog() -> dict[str, Metric]:
     add("coverage.history_channel", "history", "channel", "event", "control", "status")
     add("commits", "history", "channel", "event", "additive", "commits", "coverage.history")
     add("coverage.history_refresh", "history_refresh", "repository", "event", "control", "status")
+    add("coverage.reconstructed_range", "reconstructed_range", "reconstructed_range", "event", "control", "status")
+    add("history.empty", "history", "channel", "event", "form", "marker")
 
     for name in ("legacy_observed_commits", "legacy_commits_with_unknown_changed_files"):
         add(name, "legacy", "repository", "event", "additive", "commits")
@@ -106,6 +108,7 @@ def _catalog() -> dict[str, Metric]:
     add("github_language_bytes", "languages", "language", "snapshot", "selection", "bytes", "coverage.github_languages")
     add(("coverage.state", "coverage.state_reconstructed"), "state_check", "state_family",
         "snapshot", "control", "status")
+    add("coverage.state_cohort", "state_check", "state_cohort", "snapshot", "form", "marker")
     for family in ("views", "clones"):
         control = f"coverage.traffic_{family}"
         add(control, family, "repository", "event", "control", "status")
@@ -122,6 +125,17 @@ def _catalog() -> dict[str, Metric]:
 
 METRICS = MappingProxyType(_catalog())
 FAMILIES = frozenset(metric.family for metric in METRICS.values())
+
+# Fixed scalar populations whose complete control makes an omitted amount zero.
+# Vectors use their own population coverage and never invent an item coordinate.
+SPARSE_SCALARS = MappingProxyType({
+    "coverage.metadata": ("github_repository_size_kb", "stars", "forks", "subscribers"),
+    "coverage.stock_tree": ("directories_present", "symlinks_present", "gitlinks_present"),
+    "coverage.stock_reachable": ("reachable_commits",),
+    "coverage.history": ("commits",),
+    "coverage.traffic_views": ("views", "unique_views"),
+    "coverage.traffic_clones": ("clones", "unique_clones"),
+})
 
 
 def observation_key(row: Mapping[str, str]) -> tuple[str, ...]:

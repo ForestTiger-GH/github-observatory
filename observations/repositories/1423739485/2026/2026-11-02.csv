@@ -1,8 +1,7 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/Navigator,forks,,,,,0,complete,2026-11-03T08:49:19Z,run_start_proxy,,
+observed,ForestTiger-GH/Navigator,github_pushed_at,,,,,2026-11-02T09:46:13Z,complete,2026-11-03T08:49:19Z,run_start_proxy,,
+observed,ForestTiger-GH/Navigator,coverage.metadata,,,,,,complete,2026-11-03T08:49:19Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,833,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/Navigator,reachable_commits,,,,,37,complete,2026-11-03T08:49:19Z,run_start_proxy,,
 observed,ForestTiger-GH/Navigator,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

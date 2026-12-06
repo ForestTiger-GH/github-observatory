@@ -1,4 +1,5 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/tabularium,github_pushed_at,,,,,2026-11-09T08:56:35Z,complete,2026-11-09T08:51:19Z,run_start_proxy,,
 observed,ForestTiger-GH/tabularium,coverage.github_languages,,,,,2,complete,2026-11-09T08:51:19Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,HTML,51154090,,,,,
 observed,=,github_language_bytes,,,,Python,55815,,,,,

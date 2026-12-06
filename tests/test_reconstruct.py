@@ -10,6 +10,7 @@ from unittest import mock
 
 from test_materials import REPO
 
+import analytics
 import daily
 import history
 import materials
@@ -138,6 +139,52 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(reconstruct.first_parent_states(nodes, last),
                          [("2021-01-02", next(node for node in nodes if node["oid"] == last), 2)])
         self.assertEqual(next(node for node in nodes if node["oid"] == last)["parents"], [first])
+
+    def test_intervals_cover_empty_days_and_preserve_unedited_state_after_a_repair(self):
+        repo = {**REPO, "created_at": "2021-01-02T09:00:00Z"}
+        repoid = repo["id"]
+        self.archive.mkdir(parents=True)
+        metadata.write(metadata.path_for(self.archive), [])
+        self.commit("initial.txt", "first\n", "2021-01-02")
+
+        def reconstruct_candidate(source, output, first, last, clock):
+            native = SimpleNamespace(env={}, deadline=time.monotonic() + 30)
+            head = history.HeadResolution(
+                self.git("rev-parse", "HEAD"), int(self.git("rev-list", "--count", "HEAD")), False,
+                tree_oid=self.git("rev-parse", "HEAD^{tree}"),
+            )
+            with (mock.patch.object(history, "resolve_head", return_value=head),
+                  mock.patch.object(materials, "now", return_value=clock),
+                  reconstruct.staged_archive(source, output) as candidate):
+                self.assertTrue(reconstruct._reconstruct_repository(
+                    candidate, repo, dt.date.fromisoformat(first), dt.date.fromisoformat(last),
+                    set(reconstruct.FAMILIES), "fixture-key", load_rules(), GIB, None,
+                    mock.Mock(return_value=self.repository, env=native.env, deadline=native.deadline),
+                    reconstruct.Counter(), {},
+                ))
+            return output / "observations"
+
+        first, last = "2021-01-02", "2021-04-04"
+        original = reconstruct_candidate(self.archive, self.output, first, last, "2021-04-05T05:00:00Z")
+        self.assertEqual(daily.list_days(original), [first, last])
+        self.assertEqual(daily.state_dates(original, repoid), [first])
+        self.assertFalse(daily.read_day(original, "2021-02-01"))
+        self.assertEqual(analytics.query(original, "commits", "2021-02-01", repository_ids=[repoid]).exact, 0)
+        self.assertEqual(analytics.query(original, "files_added", "2021-02-01", repository_ids=[repoid],
+                                         channel="non_merge").exact, 0)
+        self.assertEqual(analytics.query(original, "commits", "2021-02-01", repository_ids=[repoid],
+                                         history_after="2021-04-06T00:00:00Z").status, "not_observed")
+        self.assertEqual(analytics.query(original, "commits", "2021-02-01").status, "not_observed")
+
+        changed = "2021-02-01"
+        self.commit("new.txt", "new\n", changed)
+        repaired = reconstruct_candidate(original, self.workspace / "repaired", changed, changed, "2021-04-06T05:00:00Z")
+        self.assertEqual(analytics.query(repaired, "commits", changed, repository_ids=[repoid]).exact, 1)
+        for day, expected in (("2021-01-31", 1), (changed, 2), ("2021-02-02", 1), (last, 1)):
+            result = analytics.query(repaired, "files_present", day, repository_ids=[repoid],
+                                     snapshot_source="reconstructed")
+            self.assertEqual((result.status, result.exact), ("complete", expected))
+        self.assertEqual(analytics.query(repaired, "commits", "2021-02-02", repository_ids=[repoid]).exact, 0)
 
     def test_staged_candidate_is_removed_after_error(self):
         self.archive.mkdir(parents=True)

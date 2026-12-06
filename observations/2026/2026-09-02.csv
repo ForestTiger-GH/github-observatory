@@ -1,11 +1,7 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 ,,coverage.discovery,,,,,,,not_observed,,,,,,,,,
-1252551768,,clones,,,,,,0,complete,2026-09-22T20:28:31Z,,,run_start_proxy,,,,,
-1252551768,,coverage.traffic_clones,,,,,,,complete,=,,,=,,,,,
+1252551768,,coverage.traffic_clones,,,,,,,complete,2026-09-22T20:28:31Z,,,run_start_proxy,,,,,
 1252551768,,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
-1252551768,,unique_clones,,,,,,0,complete,=,,,=,,,,,
-1252551768,,unique_views,,,,,,0,complete,=,,,=,,,,,
-1252551768,,views,,,,,,0,complete,=,,,=,,,,,
 1341646865,,legacy_changed_file_occurrences,,,,,,3,partial,2026-12-01T18:18:40Z,,,run_start_proxy,,,,,
 1341646865,,legacy_commits_with_unknown_changed_files,,,,,,0,partial,=,,,=,,,,,
 1341646865,,legacy_observed_commits,,,,,,1,partial,=,,,=,,,,,

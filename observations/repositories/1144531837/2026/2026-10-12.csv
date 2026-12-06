@@ -1,10 +1,9 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/stratbox,github_pushed_at,,,,,2026-10-13T08:43:28Z,complete,2026-10-13T08:41:48Z,run_start_proxy,,
 observed,ForestTiger-GH/stratbox,coverage.github_languages,,,,,1,complete,2026-10-13T08:41:48Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,Python,1635922,,,,,
-observed,ForestTiger-GH/stratbox,forks,,,,,0,complete,2026-10-13T08:41:48Z,run_start_proxy,,
+observed,ForestTiger-GH/stratbox,coverage.metadata,,,,,,complete,2026-10-13T08:41:48Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,7761,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/stratbox,reachable_commits,,,,,1345,complete,2026-10-13T08:41:48Z,run_start_proxy,,
 observed,ForestTiger-GH/stratbox,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

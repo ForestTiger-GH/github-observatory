@@ -127,24 +127,29 @@ def _traffic_counts(bucket: Any) -> tuple[int, int]:
     return count, uniques
 
 
-def traffic_buckets(payload: Any, family: str) -> dict[str, tuple[int, int]]:
+def traffic_bucket(payload: Any, family: str, target: str) -> tuple[int, int] | None:
+    """Read the target day from the provider window."""
     if not isinstance(payload, dict) or not isinstance(payload.get(family), list):
         raise ValueError("Malformed dated traffic response")
-    buckets = {}
+    numbers = None
     for bucket in payload[family]:
-        count, uniques = _traffic_counts(bucket)
+        if not isinstance(bucket, dict):
+            raise ValueError("Malformed traffic observation")
         raw_timestamp = bucket.get("timestamp")
         if not isinstance(raw_timestamp, str):
             raise ValueError("Invalid traffic timestamp")
         instant = dt.datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
-        midnight = dt.time(0, tzinfo=UTC)
-        if instant.tzinfo is None or instant.astimezone(UTC).timetz() != midnight:
+        if instant.tzinfo is None:
+            raise ValueError("Traffic timestamp requires timezone")
+        instant = instant.astimezone(UTC)
+        if instant.date().isoformat() != target:
+            continue
+        if instant.time() != dt.time(0):
             raise ValueError("Misaligned traffic date")
-        day = instant.astimezone(UTC).date().isoformat()
-        if day in buckets:
+        if numbers is not None:
             raise ValueError("Duplicate traffic bucket")
-        buckets[day] = (count, uniques)
-    return buckets
+        numbers = _traffic_counts(bucket)
+    return numbers
 
 
 def top_items(payload: Any, family: str, full_name: str) -> list[tuple[str, int, int]]:

@@ -22,6 +22,8 @@ def stock(clock):
     fields = {"repository": LABEL, "observed_at": clock}
     return [
         daily.row("coverage.stock_tree", "1", value=0, status="complete", **fields),
+        *(daily.row(metric, "1", value=0, status="complete", **fields)
+          for metric in ("directories_present", "symlinks_present", "gitlinks_present")),
         daily.row("coverage.stock_files_detail", "1", value=0, status="complete", **fields),
         daily.row("coverage.stock_bytes", "1", value=0, status="complete", **fields),
         daily.row("coverage.stock_text", "1", status="not_observed", reason="text_disabled", **fields),
@@ -159,6 +161,44 @@ class CompactDailyTests(unittest.TestCase):
                     daily.decode_state(relative, broken)
             self.assertFalse(daily.is_body_path(f"repositories/1/2027/{DAY}.csv"))
 
+    def test_confirmations_share_discovery_cohort_and_keep_later_evidence_after_correction(self):
+        late_clock = "2027-01-02T05:30:20Z"
+
+        def language(rid, clock, byte_count):
+            return [dict(item, repository_id=rid, repository=f"owner/repo-{rid}" if item["repository"] else "")
+                    for item in linguist(clock, byte_count)]
+
+        with tempfile.TemporaryDirectory() as working:
+            root = pathlib.Path(working)
+            for rid in ("1", "2", "3"):
+                write_state(root, DAY, language(rid, CLOCK, 256))
+            write_state(root, NEXT, language("3", late_clock, 512))
+            rows = [daily.row("coverage.discovery", status="complete", value=4, observed_at=LATER)]
+            for rid in ("1", "2", "3", "4"):
+                rows.append(daily.row("repository_present", rid, repository=f"owner/repo-{rid}", value=1,
+                                      status="complete", observed_at=LATER))
+            for rid, clock in (("1", LATER), ("2", late_clock), ("3", late_clock)):
+                rows.append(daily.row("coverage.state", rid, repository=f"owner/repo-{rid}", item="languages",
+                                      status="complete", observed_at=clock))
+            path = daily.write_day(root, NEXT, rows)
+            on_disk = daily.read_physical(root, NEXT)
+            marker, = [item for item in on_disk if item["metric"] == "coverage.state_cohort"]
+            self.assertEqual((marker["basis"], marker["observed_at"]), ("3,4", LATER))
+            self.assertEqual(daily.read_state_at(root, NEXT, "2", confirmed=True)["languages"],
+                             (DAY, sorted(language("2", LATER, 256), key=daily.row_key)))
+            self.assertEqual(daily.read_state_at(root, NEXT, "3", confirmed=True)["languages"][0], NEXT)
+            self.assertFalse(daily.read_state_at(root, NEXT, "4", confirmed=True))
+            self.assertEqual(daily.state_confirmations(root, source="observed")["1", "languages"][0][0], NEXT)
+
+            before = path.read_bytes()
+            write_state(root, DAY, language("1", CLOCK, 1024))
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(daily.read_state_at(root, NEXT, "1", confirmed=True)["languages"],
+                             (NEXT, sorted(language("1", LATER, 256), key=daily.row_key)))
+            path.write_bytes(daily.encode_day(dict(item, basis="4") if item == marker else item for item in on_disk))
+            with self.assertRaisesRegex(ValueError, "overlapping state confirmation cohort"):
+                daily.read_day(root, NEXT)
+
     def test_empty_marker_preserves_disabled_text_and_requires_zero_census(self):
         with tempfile.TemporaryDirectory() as root:
             for enabled in (True, False):
@@ -178,6 +218,30 @@ class CompactDailyTests(unittest.TestCase):
                     daily.read_day(root, DAY)
                 daily.write_day(root, DAY, changed_count + empty_flow(measure_text=enabled))
                 self.assertFalse(any(row["metric"] == "flow.empty" for row in physical(day_file)))
+
+    def test_zero_traffic_bucket_preserves_pair_and_acquisition(self):
+        clock = dict(repository=LABEL, observed_at=CLOCK, status="complete")
+        control = daily.row("coverage.traffic_views", "1", **clock)
+        zero_pair = [daily.row(metric, "1", value=0, **clock) for metric in ("views", "unique_views")]
+        with tempfile.TemporaryDirectory() as root:
+            path = daily.write_day(root, DAY, [control, *zero_pair])
+            self.assertEqual([item["metric"] for item in physical(path)], ["coverage.traffic_views"])
+            self.assertEqual(daily.read_day(root, DAY), sorted([control, *zero_pair], key=daily.row_key))
+            save_physical(path, [control, dict(zero_pair[0], value="1")])
+            with self.assertRaisesRegex(ValueError, "paired count"):
+                daily.read_day(root, DAY)
+            unavailable = daily.row("coverage.traffic_views", "1", status="unavailable", observed_at=CLOCK)
+            daily.write_day(root, DAY, [unavailable])
+            self.assertEqual(daily.read_day(root, DAY), [unavailable])
+
+    def test_empty_channel_fuses_proof_and_only_omits_matching_zero(self):
+        original = [dict(item, repository=LABEL, status="complete", observed_at=CLOCK,
+                         time_basis="source_observation") for item in census()] + empty_flow()
+        with tempfile.TemporaryDirectory() as root:
+            path = daily.write_day(root, DAY, original)
+            self.assertEqual([item["metric"] for item in physical(path)],
+                             ["coverage.history", "history.empty"])
+            self.assertEqual(daily.read_day(root, DAY), sorted(original, key=daily.row_key))
 
     def test_repeated_values_are_scoped_and_blank_cells_remain_blank(self):
         rows = census() + [
@@ -209,15 +273,16 @@ class CompactDailyTests(unittest.TestCase):
 
     def test_partial_coverage_keeps_a_known_denominator(self):
         rows = stock(CLOCK)
-        rows[3] = dict(rows[3], status="partial", reason="blob_size_limit", value="1", expected="3")
+        index = next(i for i, row in enumerate(rows) if row["metric"] == "coverage.stock_bytes")
+        rows[index] = dict(rows[index], status="partial", reason="blob_size_limit", value="1", expected="3")
         with tempfile.TemporaryDirectory() as root:
             write_state(root, DAY, rows)
-            rows[3]["expected"] = "4"
+            rows[index]["expected"] = "4"
             write_state(root, DAY, rows)
             states = daily.read_state_at(root, DAY, "1", confirmed=True)
             self.assertEqual(sorted((row for _, block in states.values() for row in block), key=daily.row_key),
                              sorted(rows, key=daily.row_key))
-        rows[3]["expected"] = "0"
+        rows[index]["expected"] = "0"
         with self.assertRaisesRegex(ValueError, "coverage denominator"):
             daily.validate_day(rows, DAY)
 

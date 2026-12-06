@@ -1,0 +1,3 @@
+"date_utc","repository_id","repository","description","created_at","visibility","archived","fork","observed_at","time_basis","source_commit"
+"2026-09-22","1370061357","ForestTiger-GH/PROTOS","Fundamental AI architecture & infrastructure","2026-09-14T14:37:22Z","private","false","false","2026-09-23T06:57:33Z","run_start_proxy","2900d6ed9f8500c7e3d9a0d4eca3628419c411bd"
+"2026-09-29","1370061357","ForestTiger-GH/PROTOS","General-purpose architecture & infrastructure for adaptive AI systems across tasks, scales, solvers, and learning regimes","2026-09-14T14:37:22Z","private","false","false","2026-09-30T07:41:31Z","run_start_proxy","2900d6ed9f8500c7e3d9a0d4eca3628419c411bd"

@@ -1,9 +1,9 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/Finance-Board,github_pushed_at,,,,,2021-03-14T19:00:40Z,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/Finance-Board,coverage.github_languages,,,,,1,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,Jupyter Notebook,74387,,,,,
-observed,ForestTiger-GH/Finance-Board,forks,,,,,0,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,ForestTiger-GH/Finance-Board,coverage.metadata,,,,,,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,104,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
 observed,=,subscribers,,,,,1,complete,=,=,,
 observed,ForestTiger-GH/Finance-Board,reachable_commits,,,,,3,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/Finance-Board,coverage.stock_bytes,,,,,,not_observed,,,,

@@ -1,8 +1,7 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/mandat-programming,forks,,,,,0,complete,2026-09-27T07:19:11Z,run_start_proxy,,
+observed,ForestTiger-GH/mandat-programming,github_pushed_at,,,,,2026-09-26T17:00:38Z,complete,2026-09-27T07:19:11Z,run_start_proxy,,
+observed,ForestTiger-GH/mandat-programming,coverage.metadata,,,,,,complete,2026-09-27T07:19:11Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,842,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/mandat-programming,reachable_commits,,,,,29,complete,2026-09-27T07:19:11Z,run_start_proxy,,
 observed,ForestTiger-GH/mandat-programming,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

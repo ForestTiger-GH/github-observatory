@@ -428,8 +428,8 @@ def _measured_state(rows: list[Row]) -> bool:
 
 
 def _state_evidence(root, day: str, repository: str, family: str, source: str, *,
-                    last_known: bool, daily_rows, state_cache, dates):
-    options = dict(source=source, family=family, state_cache=state_cache, dates=dates)
+                    last_known: bool, daily_rows, state_cache, dates, range_index):
+    options = dict(source=source, family=family, state_cache=state_cache, dates=dates, range_index=range_index)
     anchor, rows = daily.read_state_at(
         root, day, repository, confirmed=True, daily_rows=daily_rows, **options,
     ).get(family, ("", []))
@@ -547,6 +547,8 @@ def query(
     select_range_state = snapshot in ("first_per_repository", "latest_per_repository")
     is_history = descriptor.family in ("history", "flow")
     refresh = _refresh_ranges(root, first.isoformat(), last.isoformat()) if watermark is not None else {}
+    range_index = (daily.reconstruction_ranges(root, first=first.isoformat(), last=last.isoformat())
+                   if is_history or snapshot_source == "reconstructed" else {})
     for offset in range((last - first).days + 1):
         day = (first + dt.timedelta(days=offset)).isoformat()
         daily_rows = daily.read_day(root, day)
@@ -573,14 +575,28 @@ def query(
                     state_dates[repository] = daily.state_dates(root, repository)
                 state_day, state_rows, carried = _state_evidence(
                     root, day, repository, state_family, snapshot_source, last_known=snapshot == "as_of",
-                    daily_rows=daily_rows, state_cache=state_cache, dates=state_dates[repository],
+                    daily_rows=daily_rows, state_cache=state_cache, dates=state_dates[repository], range_index=range_index,
                 )
                 if len(state_cache) > 256:
                     for cached_key in tuple(state_cache)[:-128]:
                         del state_cache[cached_key]
                 evidence = _Partition(state_rows)
+            interval = None
+            if is_history and not index.control(repository, "coverage.history"):
+                interval = daily.reconstruction_range(range_index, repository, "flow", day)
+                if descriptor.family == "history" and interval is None:
+                    interval = daily.reconstruction_range(range_index, repository, "history", day)
             for scope_channel in channels:
                 common = evidence.control(repository, descriptor.coverage, scope_channel)
+                if interval is not None and not common:
+                    verified = interval["observed_at"]
+                    eligible = watermark is None or _instant(verified) >= watermark
+                    scope = _scope(day, repository, scope_channel, interval, value=0 if eligible else None,
+                                   status="complete" if eligible else "not_observed",
+                                   reason="" if eligible else "history_outside_requested_reconciliation")
+                    scopes.append(replace(scope, verified_at=verified, provenance="reconstructed",
+                                          coverage_measured=0, coverage_expected=0))
+                    continue
                 verified = _history_clock(
                     index, day, repository, scope_channel, refresh.get(repository, []),
                     flow_evidence=common if descriptor.family == "flow" else None,

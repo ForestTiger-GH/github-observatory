@@ -228,11 +228,10 @@ class CollectionContracts(unittest.TestCase):
                 self.assertEqual(find(rows, family)["status"], "unavailable")
             self.assertEqual(find(rows, "stars")["value"], "0")
 
-    def test_invalid_last_traffic_bucket_preserves_earlier_observations(self):
+    def test_invalid_traffic_counts_for_an_earlier_day_do_not_invalidate_the_target(self):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
-            self.assertEqual(self.run_fixed("collect", args, FakeClient(bad_last_bucket=True)), 1)
+            self.assertEqual(self.run_fixed("collect", args, FakeClient(bad_last_bucket=True)), 0)
             rows = daily.read_day(args.data_root, TARGET)
             self.assertEqual(find(rows, "coverage.traffic_views")["status"], "complete")
             self.assertEqual(find(rows, "views")["value"], "2")

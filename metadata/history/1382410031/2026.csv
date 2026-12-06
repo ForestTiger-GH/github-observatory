@@ -1,0 +1,4 @@
+"date_utc","repository_id","repository","description","created_at","visibility","archived","fork","observed_at","time_basis","source_commit"
+"2026-09-22","1382410031","ForestTiger-GH/mandat-communication","","2026-09-22T22:09:32Z","private","false","false","2026-09-23T06:57:33Z","run_start_proxy","2900d6ed9f8500c7e3d9a0d4eca3628419c411bd"
+"2026-09-23","1382410031","ForestTiger-GH/mandat-communication","Cognitive logic for autonomous communication","2026-09-22T22:09:32Z","private","false","false","2026-09-24T06:55:48Z","run_start_proxy","2900d6ed9f8500c7e3d9a0d4eca3628419c411bd"
+"2026-09-29","1382410031","ForestTiger-GH/mandat-communication","Cognitive logic for MADAR executive corpus","2026-09-22T22:09:32Z","private","false","false","2026-09-30T07:41:31Z","run_start_proxy","2900d6ed9f8500c7e3d9a0d4eca3628419c411bd"

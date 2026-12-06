@@ -12,7 +12,7 @@ A compact evidence collector for the quantitative evolution of software, documen
 
 ## Operate collection
 
-The public Observatory workflow schedules collection at 02:17 UTC. At startup, scheduled and manually dispatched collection both select the latest closed UTC day.
+The public Observatory workflow schedules collection at 02:17 UTC. At startup, scheduled and manually dispatched collection both select the latest closed UTC day. Daily Traffic admits the first complete result for that day. Earlier buckets and gaps are preserved.
 
 Run `python scripts/collect.py --help` for local collection with `OBSERVATORY_TOKEN` and `OBSERVATORY_OWNER`. Use a disposable checkout or separate data root for local verification. Hosted collection uses the source credential. The publication step uses a separate token scoped to the Observatory repository.
 

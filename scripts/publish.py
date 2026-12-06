@@ -198,11 +198,14 @@ def validate_observations(data_root: pathlib.Path) -> int:
     if not days:
         raise PublicationError("daily_partitions_missing")
     anchors = {}
+    first_anchors = {}
     for day in sorted(days | states.keys()):
         for path in states.get(day, ()):
             rid = path.parent.parent.name
             for (source, family), block in daily.decode_state(path.relative_to(data_root), path.read_bytes()).items():
-                anchors[rid, source, family] = day, block
+                key = rid, source, family
+                first_anchors.setdefault(key, day)
+                anchors[key] = day, block
         if day in days:
             rows = daily.read_day(data_root, day)
             if not rows:
@@ -212,6 +215,11 @@ def validate_observations(data_root: pathlib.Path) -> int:
                     raise PublicationError("state_check_has_no_prior_state")
                 anchor, block = anchors[key]
                 daily.validate_state_confirmation(check, anchor, day, block)
+            for item in rows:
+                if item["metric"] == "coverage.reconstructed_range" and item["item"] in {"stock_tree", "stock_reachable"}:
+                    key = item["repository_id"], "reconstructed", item["item"]
+                    if key not in first_anchors or first_anchors[key] > item["scope_start_utc"]:
+                        raise PublicationError("reconstructed_range_has_no_prior_state")
     validate_metadata(data_root)
     return sum(map(len, states.values()))
 
@@ -542,13 +550,18 @@ def _verify_metadata_history_transition(
 def _verify_dated_scope(
     git, checkout: pathlib.Path, changes: set[str], base: str, manifest: dict, candidate: str | None,
 ) -> None:
+    independent_state = {"coverage.state_reconstructed", "coverage.reconstructed_range"}
+    traffic = {"views", "clones", "paths", "referrers"}
+
     def day_evidence(blobs: dict[str, str], path: str) -> list[dict[str, str]]:
         if path not in blobs:
             return []
-        rows = daily.decode_day(git(["cat-file", "blob", blobs[path]], checkout))
+        date = _day_from_relative(path.removeprefix("observations/"))
+        physical = daily.decode_day(git(["cat-file", "blob", blobs[path]], checkout))
+        rows = daily.expand_day(physical, date)
         return sorted(
-            (item for item in rows if item["metric"] in STATE_CHECK_SOURCES
-             or METRICS[item["metric"]].temporal == "rolling"),
+            (item for item in rows if item["metric"] in STATE_CHECK_SOURCES or item["metric"] in independent_state
+             or METRICS[item["metric"]].family in traffic),
             key=daily.row_key,
         )
 
@@ -562,10 +575,19 @@ def _verify_dated_scope(
     for path in sorted(daily_paths):
         before, after = day_evidence(previous, path), day_evidence(current, path)
         if path == target_path:
-            metric = "coverage.state_reconstructed"
-            if [row for row in before if row["metric"] == metric] == [row for row in after if row["metric"] == metric]:
-                continue
-            raise PublicationError("candidate_independent_state_changed")
+            if ([row for row in before if row["metric"] in independent_state]
+                    != [row for row in after if row["metric"] in independent_state]):
+                raise PublicationError("candidate_independent_state_changed")
+            complete = {(row["repository_id"], METRICS[row["metric"]].family) for row in before
+                        if METRICS[row["metric"]].family in traffic
+                        and METRICS[row["metric"]].control and row["status"] == "complete"}
+
+            def settled(rows):
+                return [row for row in rows if (row["repository_id"], METRICS[row["metric"]].family) in complete]
+
+            if settled(before) != settled(after):
+                raise PublicationError("candidate_complete_traffic_changed")
+            continue
         if before != after:
             raise PublicationError("historical_dated_evidence_changed")
 

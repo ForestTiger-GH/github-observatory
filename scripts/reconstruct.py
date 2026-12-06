@@ -10,7 +10,7 @@ import shutil
 import sys
 import tempfile
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 
 import daily
@@ -192,35 +192,87 @@ def _daily_git(candidate: observatory.DailyCandidate, day: str, repo: dict, grou
 
 
 def _merge_stock(root: pathlib.Path, candidate: observatory.DailyCandidate, day: str,
-                 repo: dict, stock_rows: list[dict], confirmation_index: dict) -> None:
+                 repo: dict, stock_rows: list[dict], confirmation_index: dict, range_index: dict) -> None:
     repoid = repo["id"]
-    current = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True)
+    current = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True, range_index=range_index)
     controls = {row["metric"]: row for row in current.get("stock_tree", ("", []))[1]
                 if row["metric"] in observatory.COVERAGE["stock"]}
     # An interrupted or smaller-budget rerun keeps stronger state evidence already admitted for this date.
     if any(STRENGTH[controls[row["metric"]]["status"]] > STRENGTH[row["status"]]
            for row in stock_rows if row["metric"] in controls):
         stock_rows = [row for row in stock_rows if daily.state_family(row) != "stock_tree"]
-    if not stock_rows:
+    submitted = defaultdict(list)
+    for row in stock_rows:
+        submitted[daily.state_family(row)].append(row)
+    differing = {family for family, rows in submitted.items()
+                 if family not in current or not daily._matching_state(current[family][1], sorted(rows, key=daily.row_key))}
+    if not differing:
         return
-    _, checks = daily.merge_state(root, day, stock_rows, source="reconstructed",
-                                  confirmation_index=confirmation_index)
-    submitted = {daily.state_family(row) for row in stock_rows}
+    daily.merge_state(root, day, [row for row in stock_rows if daily.state_family(row) in differing],
+                      source="reconstructed", confirmation_index=confirmation_index)
     events = candidate.rows(day)
-    check_rows = {daily.row_key(row): row for row in checks}
-    previous = {key: row for key, row in events.items() if row["repository_id"] == repoid
-                and row["metric"] == "coverage.state_reconstructed" and row["item"] in submitted}
-    if previous != check_rows:
-        for key in previous:
-            del events[key]
-        events.update(check_rows)
+    previous = [key for key, row in events.items() if row["repository_id"] == repoid
+                and row["metric"] == "coverage.state_reconstructed" and row["item"] in differing]
+    for key in previous:
+        del events[key]
+    if previous:
         candidate.changed.add(day)
+
+
+def _range_marker(repoid: str, item: str, first: dt.date, last: dt.date, stamp: str) -> dict:
+    return daily.row("coverage.reconstructed_range", repoid, item=item, status="complete",
+                     scope_start_utc=first.isoformat(), scope_end_utc=last.isoformat(),
+                     observed_at=stamp, time_basis="git_reconstruction")
+
+
+def _write_ranges(root, repoid: str, covered: dict, stock_breaks: dict, stamp: str, range_index: dict) -> None:
+    markers = defaultdict(list)
+    for item, dates in covered.items():
+        first = previous = dates[0]
+        for date in dates[1:]:
+            if (date - previous).days > 1 or date in stock_breaks.get(item, ()):
+                markers[previous].append(_range_marker(repoid, item, first, previous, stamp))
+                first = date
+            previous = date
+        markers[previous].append(_range_marker(repoid, item, first, previous, stamp))
+    for date, rows in sorted(markers.items()):
+        events = {daily.row_key(row): row for row in daily.read_day(root, date)}
+        for row in rows:
+            key = daily.row_key(row)
+            if key in events:
+                raise ValueError("Reconstruction would overwrite independent interval evidence")
+            events[key] = row
+        daily.write_day(root, date, events.values())
+        for row in rows:
+            range_index.setdefault((repoid, row["item"]), []).append(row)
+
+
+def _preserve_stock_after(root, repoid: str, after: str, state_cache: dict, dates: list[str], range_index: dict) -> None:
+    """Keep the old vector at the first unedited date of each previously covered family."""
+    for family in ("stock_tree", "stock_reachable"):
+        starts = [max(after, row["scope_start_utc"]) for row in range_index.get((repoid, family), ())
+                  if row["scope_end_utc"] >= after]
+        if not starts:
+            continue
+        date = min(starts)
+        key = "reconstructed", family
+        blocks = daily.read_state(root, repoid, date)
+        if key in blocks:
+            continue
+        state_cache.setdefault((repoid, date), {})
+        _, old = daily.read_state_at(root, date, repoid, source="reconstructed", confirmed=True, family=family,
+                                    state_cache=state_cache, dates=dates, range_index=range_index)[family]
+        _, new = daily.read_state_at(root, date, repoid, source="reconstructed", family=family)[family]
+        if not daily._matching_state(old, new):
+            blocks[key] = old
+            compact = {key: daily._compact_scalar_zeros(block) for key, block in blocks.items()}
+            daily._write_bytes(daily.body_path(root, repoid, date), daily._state_bytes(compact))
 
 
 def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last: dt.date,
                             families: set[str], key: str, classifier, max_content: int,
                             client: GitHubClient, native: NativeWork, stats: Counter,
-                            confirmation_index: dict) -> bool:
+                            confirmation_index: dict, range_index: dict | None = None) -> bool:
     head = history.resolve_head(client, repo)
     base_context = {
         "classifier": classifier, "native_env": native.env,
@@ -246,35 +298,89 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
     stock_context = {**base_context, "native_stock": True, "inspect_lfs": True, "stock_blob_cache": {}, "tree_cache": {}}
     flow_context = {**base_context, "prepared_flow_by_scope": {}, "flow_progress_by_scope": {},
                     "blob_budget": {"used": 0, "objects": 0}}
-    tree_oid, tree_rows = None, []
-    for offset in range((last - first).days + 1):
-        if time.monotonic() >= native.deadline:
-            return False
-        day_date = first + dt.timedelta(days=offset)
-        day = day_date.isoformat()
-        candidate = observatory.DailyCandidate(root)
-        if families & {"history", "flow"} and first_census is not None and day_date >= first_census:
-            _daily_git(candidate, day, repo, groups.get(day, []), head, stamp, key,
-                       with_flow="flow" in families, client=client, context=flow_context, stats=stats)
-        while upcoming and upcoming[0] <= day:
-            state, upcoming = upcoming, next(frontier, None)
-        if state and (birth is None or day_date >= birth):
-            _, node, count = state
-            if node["tree_oid"] != tree_oid:
-                tree_oid = node["tree_oid"]
-                stock_context.update(head_tree_oid=tree_oid, head_observed_at=stamp)
-                fields, details = materials.collect_stock(client, repo, node["oid"], stock_context)
-                tree_rows = observatory._measurement_rows(repo["id"], "stock", fields, details, observed_at=stamp)
-                if not observatory._complete(observatory._coverage_status(tree_rows), "stock",
-                                             optional=("coverage.stock_reachable",)):
-                    stats["limited_stock_trees"] += 1
-            reachable = [
-                daily.row("coverage.stock_reachable", repo["id"], status="complete", observed_at=stamp),
-                daily.row("reachable_commits", repo["id"], value=count, status="complete", observed_at=stamp),
-            ]
-            _merge_stock(root, candidate, day, repo, [*tree_rows, *reachable], confirmation_index)
-        if day in candidate.changed:
-            daily.write_day(root, day, candidate.rows(day).values())
+    repoid = repo["id"]
+    range_index = daily.reconstruction_ranges(root) if range_index is None else range_index
+    archive_days = set(daily.list_days(root))
+    original_state = {}
+    stock_boundaries = defaultdict(set)
+    stock_families = ("stock_tree", "stock_reachable")
+    if "stock" in families:
+        for date in daily.state_dates(root, repoid):
+            blocks = {scope: block for scope, block in daily.read_state(root, repoid, date).items()
+                      if scope[0] == "reconstructed"}
+            if blocks:
+                original_state[repoid, date] = blocks
+                for _, family in blocks:
+                    stock_boundaries[family].add(date)
+    original_dates = [date for _, date in original_state]
+    repair = any(range_index.get((repoid, family)) for family in stock_families)
+    for family in stock_families:
+        for interval in range_index.get((repoid, family), ()):
+            stock_boundaries[family].add(interval["scope_start_utc"])
+            next_date = dt.date.fromisoformat(interval["scope_end_utc"]) + dt.timedelta(days=1)
+            stock_boundaries[family].add(next_date.isoformat())
+
+    tree_oid, tree_rows, previous_state = None, [], (None, None)
+    covered = defaultdict(list)
+    stock_breaks = defaultdict(set)
+    processed = None
+    try:
+        for offset in range((last - first).days + 1):
+            if time.monotonic() >= native.deadline:
+                return False
+            day_date = first + dt.timedelta(days=offset)
+            day = day_date.isoformat()
+            candidate = observatory.DailyCandidate(root)
+            if families & {"history", "flow"} and first_census is not None and day_date >= first_census:
+                members = groups.get(day, [])
+                measure_flow = "flow" in families
+                previous_evidence = day in archive_days and (
+                    candidate.family(day, repoid, "history") or
+                    any(candidate.family(day, repoid, "flow", channel=channel) for channel in CHANNELS)
+                )
+                if members or previous_evidence:
+                    _daily_git(candidate, day, repo, members, head, stamp, key,
+                               with_flow=measure_flow, client=client, context=flow_context, stats=stats)
+                elif not (daily.reconstruction_range(range_index, repoid, "flow", day) or
+                          (not measure_flow and daily.reconstruction_range(range_index, repoid, "history", day))):
+                    covered["flow" if measure_flow else "history"].append(day_date)
+            while upcoming and upcoming[0] <= day:
+                state, upcoming = upcoming, next(frontier, None)
+            if state and (birth is None or day_date >= birth):
+                _, node, count = state
+                if node["tree_oid"] != tree_oid:
+                    tree_oid = node["tree_oid"]
+                    stock_context.update(head_tree_oid=tree_oid, head_observed_at=stamp)
+                    fields, details = materials.collect_stock(client, repo, node["oid"], stock_context)
+                    tree_rows = observatory._measurement_rows(repoid, "stock", fields, details, observed_at=stamp)
+                    if not observatory._complete(observatory._coverage_status(tree_rows), "stock",
+                                                 optional=("coverage.stock_reachable",)):
+                        stats["limited_stock_trees"] += 1
+                first_tree = tree_oid != previous_state[0] or day in stock_boundaries["stock_tree"]
+                first_count = count != previous_state[1] or day in stock_boundaries["stock_reachable"]
+                if first_tree or first_count:
+                    if first_tree:
+                        stock_breaks["stock_tree"].add(day_date)
+                    if first_count:
+                        stock_breaks["stock_reachable"].add(day_date)
+                    reachable = [
+                        daily.row("coverage.stock_reachable", repoid, status="complete", observed_at=stamp),
+                        daily.row("reachable_commits", repoid, value=count, status="complete", observed_at=stamp),
+                    ]
+                    _merge_stock(root, candidate, day, repo, [*tree_rows, *reachable], confirmation_index, range_index)
+                    previous_state = tree_oid, count
+                for family in stock_families:
+                    if not daily.reconstruction_range(range_index, repoid, family, day):
+                        covered[family].append(day_date)
+            if day in candidate.changed:
+                rows = candidate.rows(day)
+                daily.write_day(root, day, rows.values() if rows else [daily.row("coverage.discovery", status="not_observed")])
+            processed = day_date
+    finally:
+        if "stock" in families and repair and processed is not None:
+            after = (processed + dt.timedelta(days=1)).isoformat()
+            _preserve_stock_after(root, repoid, after, original_state, original_dates, range_index)
+        _write_ranges(root, repoid, covered, stock_breaks, stamp, range_index)
     return True
 
 
@@ -297,6 +403,7 @@ def main(argv: list[str] | None = None) -> int:
         classifier = load_rules()
         with staged_archive(args.data_root, args.output) as root:
             confirmations = daily.state_confirmations(root, source="reconstructed", after=args.start.isoformat()) if "stock" in families else {}
+            range_index = daily.reconstruction_ranges(root)
             native = NativeWork(token, deadline)
             try:
                 for repo in repos:
@@ -305,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
                     try:
                         completed = _reconstruct_repository(root, repo, args.start, args.end, families, key, classifier,
                                                             args.max_content_gib * GIB, client, native, stats,
-                                                            confirmations)
+                                                            confirmations, range_index)
                     except (GitHubAPIError, RuntimeError, ValueError) as error:
                         completed = False
                         code = source_limit(error) if isinstance(error, GitHubAPIError) else observatory._boundary_reason(str(error))

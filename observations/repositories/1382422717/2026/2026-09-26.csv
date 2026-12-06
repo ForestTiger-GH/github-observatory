@@ -1,8 +1,7 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
-observed,ForestTiger-GH/newsflow,forks,,,,,0,complete,2026-09-27T07:19:11Z,run_start_proxy,,
+observed,ForestTiger-GH/newsflow,github_pushed_at,,,,,2026-09-27T00:22:36Z,complete,2026-09-27T07:19:11Z,run_start_proxy,,
+observed,ForestTiger-GH/newsflow,coverage.metadata,,,,,,complete,2026-09-27T07:19:11Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,167,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/newsflow,reachable_commits,,,,,10,complete,2026-09-27T07:19:11Z,run_start_proxy,,
 observed,ForestTiger-GH/newsflow,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

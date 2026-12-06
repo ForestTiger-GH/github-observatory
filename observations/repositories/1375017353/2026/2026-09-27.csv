@@ -1,11 +1,10 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/tabularium,github_pushed_at,,,,,2026-09-28T00:11:07Z,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,ForestTiger-GH/tabularium,coverage.github_languages,,,,,2,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,HTML,47888396,,,,,
 observed,=,github_language_bytes,,,,Python,7277,,,,,
-observed,ForestTiger-GH/tabularium,forks,,,,,0,complete,2026-09-28T07:56:25Z,run_start_proxy,,
+observed,ForestTiger-GH/tabularium,coverage.metadata,,,,,,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,73831,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/tabularium,reachable_commits,,,,,131,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,ForestTiger-GH/tabularium,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

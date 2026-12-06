@@ -83,6 +83,17 @@ class PublicationTests(unittest.TestCase):
             daily.row("coverage.state", "1", item="languages", status="complete", observed_at=f"{next_day}T{hour}:00:00Z"),
         ])
 
+    def write_views(self, day, count=None):
+        next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
+        fields = {"observed_at": f"{next_day}T03:00:00Z", "repository": "owner/repo"}
+        if count is None:
+            rows = [daily.row("coverage.traffic_views", "1", status="not_observed", **fields)]
+        else:
+            rows = [daily.row("coverage.traffic_views", "1", status="complete", **fields)]
+            rows.extend(daily.row(metric, "1", value=count, status="complete", **fields)
+                        for metric in ("views", "unique_views"))
+        return daily.write_day(self.data, day, rows)
+
     def write_description_history(self, *entries):
         relative = f"metadata/history/1/{DAY[:4]}.csv"
         path = self.repository / relative
@@ -384,6 +395,31 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(publish.PublicationError, "historical_dated_evidence_changed"):
             self.invoke()
         self.assertEqual(self.remote_tip(), self.base)
+
+    def test_collection_protects_existing_historical_daily_traffic(self):
+        self.write_views(OLD_DAY, 0)
+        self.include_in_base()
+        self.write_views(OLD_DAY, 1)
+        self.stage(days=(OLD_DAY,))
+        with self.assertRaisesRegex(publish.PublicationError, "historical_dated_evidence_changed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_collection_preserves_completed_traffic_on_retry(self):
+        self.write_views(DAY, 0)
+        self.include_in_base()
+        self.write_views(DAY, 1)
+        self.stage()
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_complete_traffic_changed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_collection_can_complete_traffic_on_same_day_retry(self):
+        self.write_views(DAY)
+        self.include_in_base()
+        self.write_views(DAY, 0)
+        self.stage(outcome=0)
+        self.assertEqual(self.result(outcome=0).outcome, "committed")
 
     def test_collection_rejects_state_writes_outside_the_target_date(self):
         relative = self.write_languages(OLD_DAY)

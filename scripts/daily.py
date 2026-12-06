@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import classification
-from metrics import CHANNELS, FAMILIES, MATERIAL_AXES, METRICS, OPERATIONS, STATUSES, coverage_key, observation_key
+from metrics import CHANNELS, FAMILIES, MATERIAL_AXES, METRICS, OPERATIONS, SPARSE_SCALARS, STATUSES, coverage_key, observation_key
 
 DAILY_FIELDS = (
     "repository_id", "repository", "metric", *MATERIAL_AXES, "channel", "item",
@@ -44,6 +44,7 @@ _REPEAT = "="
 STATE_FAMILIES = frozenset({"stock_tree", "stock_reachable", "languages", "metadata", "github_push", "legacy_reachable"})
 _STATE_CHECK = {"observed": "coverage.state", "reconstructed": "coverage.state_reconstructed"}
 _RECONSTRUCTED = frozenset({"stock_tree", "stock_reachable"})
+_RECONSTRUCTION_SCOPES = _RECONSTRUCTED | {"history", "flow"}
 _STOCK_REACHABILITY = frozenset({"reachable_commits", "coverage.stock_reachable"})
 _FLOW_CONTROLS = tuple(name for name, descriptor in METRICS.items()
                        if descriptor.family == "flow" and descriptor.control)
@@ -156,11 +157,15 @@ def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
     basis = observation["basis"]
     start, end = (observation[field] for field in ("scope_start_utc", "scope_end_utc"))
     reason = observation["reason"]
-    if basis and (not _DIGEST.fullmatch(basis) or not (
-        metric in _FLOW_CONTROLS and not _is_material(observation)
-        or metric in ("coverage.history_channel", "flow.empty")
-    )):
-        raise ValueError("Membership basis is invalid for this observation")
+    if basis:
+        if metric == "coverage.state_cohort":
+            if not all(_REPOSITORY_ID.fullmatch(rid) for rid in basis.split(",")):
+                raise ValueError("Invalid state cohort exclusions")
+        elif not _DIGEST.fullmatch(basis) or not (
+            metric in _FLOW_CONTROLS and not _is_material(observation)
+            or metric in ("coverage.history_channel", "flow.empty", "history.empty")
+        ):
+            raise ValueError("Membership basis is invalid for this observation")
     if metric == "coverage.history_channel" and (observation["status"] != "complete"
                                                    or not observation["observed_at"]):
         raise ValueError("A census channel control requires a complete dated observation")
@@ -168,9 +173,14 @@ def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
         if (not start or not end or _day(start) > _day(end) or _day(end) > day
                 or observation["status"] != "complete" or observation["time_basis"] != "source_observation"):
             raise ValueError("History refresh requires a verified closed UTC date range")
+    elif metric == "coverage.reconstructed_range":
+        if (not start or not end or _day(start) > _day(end) or _day(end) != day
+                or observation["status"] != "complete"
+                or observation["time_basis"] != "git_reconstruction"):
+            raise ValueError("Reconstructed evidence requires an inclusive range ending on its partition date")
     elif start or end:
-        raise ValueError("A closed-date scope is only applicable to history refresh")
-    compact_text_limit = metric == "flow.empty" and reason == "text_disabled"
+        raise ValueError("A closed-date scope requires a range control")
+    compact_text_limit = metric in {"flow.empty", "history.empty"} and reason == "text_disabled"
     if reason and not compact_text_limit and (reason not in _LIMIT_REASONS or not METRICS[metric].control
                                                or observation["status"] == "complete"):
         raise ValueError("Invalid coverage limitation reason")
@@ -185,7 +195,7 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         if _CONTROL_CHAR.search(value):
             raise ValueError("Forbidden control character")
     rid, label = observation["repository_id"], observation["repository"]
-    if metric.grain == "portfolio":
+    if metric.grain in ("portfolio", "state_cohort"):
         if rid or label:
             raise ValueError("Portfolio controls cannot have a repository")
     elif not _REPOSITORY_ID.fullmatch(rid):
@@ -213,9 +223,12 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         valid = safe_traffic_path(item, label) if metric.family == "paths" else safe_referrer_label(item)
         if not valid:
             raise ValueError("Unsafe Traffic item")
-    elif metric.grain == "state_family":
+    elif metric.grain in ("state_family", "state_cohort"):
         if item not in STATE_FAMILIES or name == _STATE_CHECK["reconstructed"] and item not in _RECONSTRUCTED:
             raise ValueError("Invalid state confirmation family")
+    elif metric.grain == "reconstructed_range":
+        if item not in _RECONSTRUCTION_SCOPES:
+            raise ValueError("Invalid reconstruction scope")
     elif item:
         raise ValueError("Item coordinate is inapplicable to this metric")
     _validate_time(observation, day, metric.temporal)
@@ -246,6 +259,8 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         if value or status != "complete" or not observation["observed_at"]:
             raise ValueError("Incomplete compact observation form")
         return
+    if name == "coverage.reconstructed_range" and label:
+        raise ValueError("A reconstruction range uses stable repository identity alone")
     if metric.control and (not status or metric.unit == "status" and value):
         raise ValueError("Invalid population control")
     if metric.unit == "presence" and value not in ("0", "1"):
@@ -298,6 +313,53 @@ def _validate_association(observation, index) -> None:
 
 def _amount(item: Mapping[str, str] | None) -> int | None:
     return int(item["value"]) if item and item["value"] else None
+
+
+def _scalar_zeros(rows):
+    """Supply the logical rows implied by fixed complete scalar populations."""
+    index = {row_key(item): item for item in rows}
+    for control in rows:
+        metric = control["metric"]
+        amounts = SPARSE_SCALARS.get(metric)
+        if not amounts or control["status"] != "complete":
+            continue
+        rid = control["repository_id"]
+        # A returned Traffic bucket proves both zeros together. A single missing
+        # component of a stored pair is invalid evidence.
+        if metric.startswith("coverage.traffic_") and any(_get(index, name, rid) for name in amounts):
+            continue
+        for name in amounts:
+            if name == "symlinks_present" and any(
+                item["metric"] == "files_present" and item["kind"] == "symlink"
+                and (_amount(item) or 0) > 0 for item in rows
+            ):
+                continue
+            for channel in CHANNELS if name == "commits" else ("",):
+                clock = control
+                if channel:
+                    clock = _get(index, "coverage.history_channel", rid, channel=channel) or control
+                proof = {field: clock[field] or control[field] for field in _REPEAT_FIELDS}
+                yield row(name, rid, **proof, channel=channel, value=0, status="complete")
+
+
+def _expand_scalar_zeros(rows):
+    index = {row_key(item) for item in rows}
+    return [*rows, *(item for item in _scalar_zeros(rows) if row_key(item) not in index)]
+
+
+def _compact_scalar_zeros(rows):
+    inferred = {row_key(item): item for item in _scalar_zeros(rows)}
+    # Test the Traffic pair against its implied form without either quantity.
+    index = {row_key(item): item for item in rows}
+    for item in rows:
+        if item["metric"] not in ("coverage.traffic_views", "coverage.traffic_clones"):
+            continue
+        rid = item["repository_id"]
+        pair = tuple(daily_row for name in SPARSE_SCALARS[item["metric"]]
+                     if (daily_row := _get(index, name, rid)) is not None)
+        if len(pair) == 2 and list(pair) == list(_scalar_zeros([item])):
+            inferred.update((row_key(fact), fact) for fact in pair)
+    return [item for item in rows if inferred.get(row_key(item)) != item]
 
 
 def _check_counts(index, families, labels) -> None:
@@ -589,8 +651,21 @@ def _state_bytes(blocks: Mapping[tuple[str, str], list[dict[str, str]]]) -> byte
     return _csv_bytes(_STATE_FIELDS, rows)
 
 
+def encode_state(blocks: Mapping[tuple[str, str], list[dict[str, str]]]) -> bytes:
+    """Encode state vectors with their provable scalar zeros omitted."""
+    return _state_bytes({key: _compact_scalar_zeros(block) for key, block in blocks.items()})
+
+
 def _validate_state(rows, day: dt.date, source: str, family: str) -> list[dict[str, str]]:
-    block = validate_day(rows, day)
+    rows = list(rows)
+    if family == "metadata" and {item["metric"] for item in rows} == set(SPARSE_SCALARS["coverage.metadata"]):
+        clock = {field: _check_clock(rows, field) for field in _REPEAT_FIELDS}
+        if clock["observed_at"] and clock["time_basis"] and all(
+            item["status"] == "complete" and item["value"]
+            and all(item[field] == clock[field] for field in _REPEAT_FIELDS) for item in rows
+        ):
+            rows.append(row("coverage.metadata", rows[0]["repository_id"], status="complete", **clock))
+    block = validate_day(_expand_scalar_zeros(rows), day)
     if source not in _STATE_CHECK or family not in STATE_FAMILIES:
         raise ValueError("Invalid state source or family")
     if source == "reconstructed" and family not in _RECONSTRUCTED:
@@ -617,10 +692,10 @@ def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], 
         if item["metric"] not in METRICS:
             raise ValueError("Unknown state metric")
         raw[source, state_family(item)].append(row(item.pop("metric"), rid, **item))
-    blocks = {key: _validate_state(_daily_cells(items, encode=False), date, *key) for key, items in raw.items()}
-    if _state_bytes(blocks) != content:
+    physical = {key: sorted(_daily_cells(items, encode=False), key=row_key) for key, items in raw.items()}
+    if _state_bytes(physical) != content:
         raise ValueError("Dated state is outside canonical encoding")
-    return blocks
+    return {key: _validate_state(block, date, *key) for key, block in physical.items()}
 
 
 def read_state(root: str | Path, repository_id: str | int, day: str | dt.date):
@@ -635,6 +710,26 @@ def read_state(root: str | Path, repository_id: str | int, day: str | dt.date):
 
 def state_dates(root, rid: str) -> list[str]:
     return list_days(body_path(root, rid, "2000-01-01").parent.parent)
+
+
+def reconstruction_ranges(root, *, first: str = "", last: str = "9999-12-31") -> dict:
+    """Index compact reconstruction evidence that overlaps a requested interval."""
+    ranges = defaultdict(list)
+    for day in list_days(root):
+        if day < first:
+            continue
+        for item in read_physical(root, day):
+            if item["metric"] == "coverage.reconstructed_range":
+                _validate_row(item, _day(day))
+                if item["scope_start_utc"] <= last:
+                    ranges[item["repository_id"], item["item"]].append(item)
+    return ranges
+
+
+def reconstruction_range(ranges, rid: str, item: str, day: str):
+    return max((row for row in ranges.get((rid, item), ())
+                if row["scope_start_utc"] <= day <= row["scope_end_utc"]),
+               key=lambda row: _clock(row["observed_at"]), default=None)
 
 
 def _check_clock(rows, field):
@@ -652,14 +747,15 @@ def validate_state_confirmation(check, anchor_day: str, day: str, rows) -> list[
 
 
 def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool = False,
-                  daily_rows=None, state_cache=None, dates=None, family=None):
-    """Select latest blocks by family, with same-day confirmation when available."""
+                  daily_rows=None, state_cache=None, dates=None, family=None, range_index=None):
+    """Select state vectors with direct or range-backed date evidence."""
     date = _day(day).isoformat()
     rid = str(rid)
     check_metric = _STATE_CHECK[source]
     physical = read_physical(root, date) if daily_rows is None else daily_rows
+    observations = expand_state_confirmations(physical, _day(date)) if source == "observed" else physical
     requested = {family} if isinstance(family, str) else family
-    checks = {item["item"]: item for item in physical
+    checks = {item["item"]: item for item in observations
               if item["metric"] == check_metric and item["repository_id"] == rid
               and (requested is None or item["item"] in requested)}
     for check in checks.values():
@@ -677,14 +773,28 @@ def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool =
     if requested is not None:
         allowed = allowed & requested
 
+    ranges = {}
+    if source == "reconstructed" and confirmed:
+        if range_index is None:
+            range_index = reconstruction_ranges(root, first=date, last=date)
+        ranges = {name: proof for name in allowed
+                  if (proof := reconstruction_range(range_index, rid, name, date)) is not None}
+
     def select(anchor, family, block):
         if family in checks:
             block = validate_state_confirmation(checks[family], anchor, date, block)
+        elif anchor < date and family in ranges:
+            proof = ranges[family]
+            clock = _check_clock(block, "observed_at")
+            if clock and _clock(proof["observed_at"]) > _clock(clock):
+                block = validate_state_confirmation(
+                    {**proof, "repository": _check_clock(block, "repository")}, anchor, date, block,
+                )
         return anchor, block
 
     result = {name: select(date, name, block) for (origin, name), block in load(date).items()
               if origin == source and name in allowed}
-    needed = (checks.keys() if confirmed else allowed) - result.keys()
+    needed = (checks.keys() | ranges.keys() if confirmed else allowed) - result.keys()
     if needed:
         for anchor in reversed(state_dates(root, rid) if dates is None else dates):
             if anchor >= date:
@@ -695,7 +805,7 @@ def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool =
                     needed.remove(family)
             if not needed:
                 break
-    if set(checks) - result.keys():
+    if (checks.keys() | ranges.keys()) - result.keys():
         raise ValueError("State confirmation has no earlier block")
     return result
 
@@ -715,7 +825,10 @@ def state_confirmations(root, *, source: str, after: str = "") -> dict:
     result = defaultdict(list)
     for day in list_days(root):
         if day > after:
-            for item in read_physical(root, day):
+            rows = read_physical(root, day)
+            if source == "observed":
+                rows = expand_state_confirmations(rows, _day(day))
+            for item in rows:
                 if item["metric"] == metric:
                     result[item["repository_id"], item["item"]].append((day, item))
     return result
@@ -764,7 +877,12 @@ def merge_state(root, day, rows, *, source: str = "observed",
                 else:
                     if later_days is None:
                         later_days = [later for later in list_days(root) if later > iso]
-                    future_checks = ((later, check) for later in later_days for check in read_physical(root, later)
+
+                    def later_rows(later):
+                        rows = read_physical(root, later)
+                        return expand_state_confirmations(rows, _day(later)) if source == "observed" else rows
+
+                    future_checks = ((later, check) for later in later_days for check in later_rows(later)
                                      if (check["metric"], check["repository_id"], check["item"])
                                      == (check_metric, rid, family))
                 next_check = next(future_checks, None)
@@ -775,7 +893,7 @@ def merge_state(root, day, rows, *, source: str = "observed",
             writes[body_path(root, rid, iso)] = blocks
     changed = []
     for path, blocks in sorted(writes.items()):
-        _write_bytes(path, _state_bytes(blocks))
+        _write_bytes(path, encode_state(blocks))
         changed.append(path)
     return changed, checks
 
@@ -789,6 +907,83 @@ def _preserve_confirmation(root, day, later, check, rid, key, old, state_days, w
         writes[path] = read_state(root, rid, later)
     writes[path][key] = _validate_state(validate_state_confirmation(check, day, later, old),
                                         _day(later), *key)
+
+
+def _discovered_members(rows: list[dict[str, str]]) -> dict[str, str] | None:
+    discovery = [item for item in rows if item["metric"] == "coverage.discovery"]
+    if len(discovery) != 1 or discovery[0]["status"] != "complete":
+        return None
+    present = [item for item in rows if item["metric"] == "repository_present" and item["value"] == "1"]
+    members = {item["repository_id"]: item["repository"] for item in present}
+    if len(present) != len(members) or discovery[0]["value"] != str(len(members)):
+        return None
+    return members
+
+
+def compact_state_confirmations(
+    rows: list[dict[str, str]], *, root: str | Path, date: dt.date,
+) -> list[dict[str, str]]:
+    """Share unchanged-state evidence within one completed discovery cohort."""
+    cohorts = defaultdict(list)
+    members = _discovered_members(rows)
+    if not members:
+        return rows
+    same_day = {}
+    for item in rows:
+        rid, family = item["repository_id"], item["item"]
+        if item["metric"] != "coverage.state" or members.get(rid) != item["repository"]:
+            continue
+        if rid not in same_day:
+            same_day[rid] = read_state(root, rid, date)
+        if ("observed", family) in same_day[rid]:
+            continue
+        cohorts[family, item["time_basis"]].append(item)
+
+    groups = {}
+    for (family, time_basis), items in sorted(cohorts.items()):
+        if len(items) < 2 or family in groups and len(items) <= len(groups[family][1]):
+            continue
+        included = {item["repository_id"] for item in items}
+        excluded = sorted(members.keys() - included, key=int)
+        marker = row("coverage.state_cohort", item=family, status="complete", time_basis=time_basis,
+                     observed_at=min((item["observed_at"] for item in items), key=_clock),
+                     basis=",".join(excluded))
+        if len(encode_day([marker])) < len(encode_day(items)):
+            groups[family] = marker, items
+    removed = {row_key(item) for _, items in groups.values() for item in items}
+    return [*(item for item in rows if row_key(item) not in removed),
+            *(marker for marker, _ in groups.values())]
+
+
+def expand_state_confirmations(rows: Iterable[dict[str, str]], date: dt.date) -> list[dict[str, str]]:
+    """Resolve portfolio confirmations to the exact IDs in their discovery scope."""
+    if not isinstance(rows, list):
+        rows = list(rows)
+    cohorts = [item for item in rows if item["metric"] == "coverage.state_cohort"]
+    if not cohorts:
+        return rows
+    observed = [item for item in rows if item["metric"] != "coverage.state_cohort"]
+    members = _discovered_members(observed)
+    if not members or any(not _REPOSITORY_ID.fullmatch(rid) for rid in members):
+        raise ValueError("A state cohort requires complete same-day discovery")
+    confirmations = {(item["repository_id"], item["item"]) for item in observed
+                     if item["metric"] == "coverage.state"}
+    families = set()
+    for item in cohorts:
+        _validate_row(item, date)
+        family = item["item"]
+        excluded = item["basis"].split(",") if item["basis"] else []
+        if (family in families or any(rid not in members for rid in excluded)
+                or excluded != sorted(set(excluded), key=int)):
+            raise ValueError("Invalid state cohort exclusions or repeated family")
+        included = members.keys() - set(excluded)
+        if not included or any((rid, family) in confirmations for rid in included):
+            raise ValueError("Empty or overlapping state confirmation cohort")
+        families.add(family)
+        observed.extend(row("coverage.state", rid, repository=members[rid], item=family, status="complete",
+                            time_basis=item["time_basis"], observed_at=item["observed_at"])
+                        for rid in sorted(included, key=int))
+    return observed
 
 
 def _empty_rows(marker: Mapping[str, str]) -> list[dict[str, str]]:
@@ -830,19 +1025,38 @@ def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...]
     return marker if sorted(_empty_rows(marker), key=row_key) == scope else None
 
 
+def _empty_proof(marker):
+    return row("coverage.history_channel", marker["repository_id"], channel=marker["channel"],
+               basis=marker["basis"], status="complete",
+               **{field: marker[field] for field in _REPEAT_FIELDS})
+
+
 def _compact(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     flow = defaultdict(list)
     inline = []
+    fused = set()
+    index = {row_key(item): item for item in rows}
     for item in rows:
         if METRICS[item["metric"]].family == "flow":
             flow[item["repository_id"], item["channel"]].append(item)
         else:
             inline.append(item)
-    index = {row_key(item): item for item in rows}
     for scope in flow.values():
         marker = _empty_candidate(scope, index)
-        inline.extend([marker] if marker else scope)
-    return inline
+        if marker is None:
+            inline.extend(scope)
+            continue
+        proof = _empty_proof(marker)
+        key = row_key(proof)
+        if index.get(key) == proof:
+            marker["metric"] = "history.empty"
+            fused.add(key)
+        inline.append(marker)
+    sparse = {row_key(item) for item in _compact_scalar_zeros(rows)}
+    # Compact forms replace their source rows, while quantities retain their
+    # original logical clocks through their population control or channel proof.
+    return [item for item in inline if row_key(item) not in fused
+            and (item["metric"] in {"flow.empty", "history.empty"} or row_key(item) in sparse)]
 
 
 def _validate_daily(rows, day: dt.date) -> list[dict[str, str]]:
@@ -852,47 +1066,61 @@ def _validate_daily(rows, day: dt.date) -> list[dict[str, str]]:
     return admitted
 
 
+def _expand_flows(rows: list[dict[str, str]], date: dt.date):
+    inline, markers = [], []
+    for item in rows:
+        metric = item["metric"]
+        if metric in {"flow.empty", "history.empty"}:
+            _validate_row(item, date)
+            markers.append(item)
+            if metric == "history.empty":
+                inline.append(_empty_proof(item))
+        else:
+            inline.append(item)
+    inline = _expand_scalar_zeros(inline)
+    index = {row_key(item): item for item in inline}
+    occupied = {(item["repository_id"], item["channel"]) for item in inline
+                if METRICS[item["metric"]].family == "flow"}
+    for marker in markers:
+        _check_empty_census(marker, index)
+        scope = marker["repository_id"], marker["channel"]
+        if scope in occupied:
+            raise ValueError("Duplicate compact flow scope")
+        occupied.add(scope)
+        inline.extend(_empty_rows(marker))
+    return inline
+
+
+def expand_day(rows: list[dict[str, str]], day: str | dt.date) -> list[dict[str, str]]:
+    """Project validated calendar evidence from its physical storage forms."""
+    date = _day(day)
+    return _validate_daily(_expand_flows(expand_state_confirmations(rows, date), date), date)
+
+
 def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     date = _day(day)
     rows = read_physical(root, date)
     if not rows and not day_path(root, date).exists():
         return []
-    inline = [item for item in rows if item["metric"] != "flow.empty"]
-    index = {row_key(item): item for item in inline}
-    for marker in rows:
-        if marker["metric"] != "flow.empty":
-            continue
-        _validate_row(marker, date)
-        _check_empty_census(marker, index)
-        if any(METRICS[item["metric"]].family == "flow" and item["repository_id"] == marker["repository_id"]
-               and item["channel"] == marker["channel"] for item in inline):
-            raise ValueError("Duplicate compact flow scope")
-        inline.extend(_empty_rows(marker))
-    return _validate_daily(inline, date)
+    return expand_day(rows, date)
 
 
 def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     """Read sources and controls for planning without decoding stock or Linguist bodies."""
     date = _day(day)
+    planning = {"coverage.history", "coverage.history_channel", "coverage.history_refresh",
+                "commits", "flow.empty", "history.empty", *_FLOW_CONTROLS}
+    rows = [item for item in read_physical(root, date)
+            if item["metric"] in planning and not _is_material(item)]
     observed = {}
-    markers = []
-    for item in read_physical(root, date):
-        metric = item["metric"]
-        if metric not in (
-            "coverage.history", "coverage.history_channel", "coverage.history_refresh", "commits",
-            "flow.empty",
-        ) and (metric not in _FLOW_CONTROLS or _is_material(item)):
+    for item in _expand_flows(rows, date):
+        if item["metric"] == "unique_changed_paths":
             continue
         _validate_row(item, date)
-        if metric == "flow.empty":
-            markers.append(item)
-        for value in _empty_rows(item)[:-1] if metric == "flow.empty" else (item,):
-            key = row_key(value)
-            if key in observed:
-                raise ValueError("Duplicate observation planning key")
-            observed[key] = value
-    for marker in markers:
-        _check_empty_census(marker, observed)
+        key = row_key(item)
+        if key in observed:
+            raise ValueError("Duplicate observation planning key")
+        observed[key] = item
     return [observed[key] for key in sorted(observed)]
 
 
@@ -912,7 +1140,7 @@ def _write_bytes(path: Path, payload: bytes) -> None:
 def write_day(root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]]) -> Path:
     """Write admitted calendar evidence, independently of repository state."""
     date = _day(day)
-    physical = _compact(_validate_daily(rows, date))
+    physical = compact_state_confirmations(_compact(_validate_daily(rows, date)), root=root, date=date)
     path = day_path(root, date)
     payload = encode_day(physical)
     _check_regular_path(path)

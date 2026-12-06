@@ -1,11 +1,10 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/cyberseclex,github_pushed_at,,,,,2026-10-26T19:17:18Z,complete,2026-10-27T07:01:12Z,run_start_proxy,,
 observed,ForestTiger-GH/cyberseclex,coverage.github_languages,,,,,2,complete,2026-10-27T07:01:12Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,JavaScript,10348,,,,,
 observed,=,github_language_bytes,,,,Python,1368022,,,,,
-observed,ForestTiger-GH/cyberseclex,forks,,,,,0,complete,2026-10-27T07:01:12Z,run_start_proxy,,
+observed,ForestTiger-GH/cyberseclex,coverage.metadata,,,,,,complete,2026-10-27T07:01:12Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,49002,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/cyberseclex,reachable_commits,,,,,1758,complete,2026-10-27T07:01:12Z,run_start_proxy,,
 observed,ForestTiger-GH/cyberseclex,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

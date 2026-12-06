@@ -1,9 +1,8 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/mandat-strategy-decision,github_pushed_at,,,,,2026-09-27T23:37:25Z,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,ForestTiger-GH/mandat-strategy-decision,coverage.github_languages,,,,,0,complete,2026-09-28T07:56:25Z,run_start_proxy,,
-observed,ForestTiger-GH/mandat-strategy-decision,forks,,,,,0,complete,2026-09-28T07:56:25Z,run_start_proxy,,
+observed,ForestTiger-GH/mandat-strategy-decision,coverage.metadata,,,,,,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,625,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/mandat-strategy-decision,reachable_commits,,,,,19,complete,2026-09-28T07:56:25Z,run_start_proxy,,
 observed,ForestTiger-GH/mandat-strategy-decision,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

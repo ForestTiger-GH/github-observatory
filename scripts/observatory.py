@@ -28,7 +28,7 @@ from native_work import NativeWork
 from publish import capture_base, observation_tree, resume_candidate, write_manifest
 from sources import (
     canonical_clock, list_owned_repositories, received_at, repository_metadata, source_limit,
-    top_items, traffic_buckets, unsigned_integer, verify_repository_identity,
+    top_items, traffic_bucket, unsigned_integer, verify_repository_identity,
 )
 
 UTC = dt.timezone.utc
@@ -378,35 +378,16 @@ def _verified_response(client: Any, base: str, repo: dict) -> Any:
     return response
 
 
-def _record_traffic(candidate: DailyCandidate, repo: dict, family: str, buckets: dict,
-                    stamp: str, first: str, target: str) -> None:
-    repoid = repo["id"]
-    control = COVERAGE[family][0]
-    birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else first
-    for day in sorted(_recover_dates(max(first, birth), target)):
-        if day not in buckets:
-            if day == target or candidate.find(day, "repository_present", repoid):
-                candidate.failure(day, repo, family, status="not_observed", observed_at=stamp, reason="bucket_omitted")
-            continue
-        numbers = buckets[day]
-        previous = candidate.find(day, control, repoid)
-        if previous and previous["status"] == "complete":
-            facts = [candidate.find(day, metric, repoid) for metric in AUDIENCE[family]]
-            same = all(fact is not None and fact["value"] == str(number) for fact, number in zip(facts, numbers))
-            if same or previous["observed_at"] > stamp:
-                continue
-        rows = [daily.row(control, repoid, status="complete", observed_at=stamp)]
-        rows.extend(daily.row(metric, repoid, value=number, status="complete", observed_at=stamp)
-                    for metric, number in zip(AUDIENCE[family], numbers))
-        candidate.replace(day, repo, family, rows)
-
-
-def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, first: str, target: str,
+def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, target: str,
                    *, clock, note) -> tuple[Any, Any]:
-    if first > target:
+    if repo.get("created_at") and canonical_clock(repo["created_at"])[:10] > target:
+        return None, None
+    repoid = repo["id"]
+    families = [family for family in ("views", "clones") if
+                (candidate.find(target, COVERAGE[family][0], repoid) or {}).get("status") != "complete"]
+    if not families:
         return None, None
     base = f"/repos/{repo['full_name']}"
-    families = ("views", "clones")
 
     def reject(family: str, exc: Exception) -> None:
         reason = _boundary_reason(source_limit(exc))
@@ -423,7 +404,7 @@ def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, first: st
     for family in families:
         try:
             response = client.get(f"{base}/traffic/{family}", {"per": "day"})
-            observations[family] = traffic_buckets(response.data, family), received_at(response, clock())
+            observations[family] = traffic_bucket(response.data, family, target), received_at(response, clock())
         except (GitHubAPIError, ValueError) as exc:
             reject(family, exc)
     if not observations:
@@ -434,8 +415,14 @@ def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, first: st
         for family in observations:
             reject(family, exc)
         return initial, None
-    for family, (buckets, stamp) in observations.items():
-        _record_traffic(candidate, repo, family, buckets, stamp, first, target)
+    for family, (numbers, stamp) in observations.items():
+        if numbers is None:
+            candidate.failure(target, repo, family, status="not_observed", observed_at=stamp, reason="bucket_omitted")
+            continue
+        rows = [daily.row(COVERAGE[family][0], repoid, status="complete", observed_at=stamp)]
+        rows.extend(daily.row(metric, repoid, value=number, status="complete", observed_at=stamp)
+                    for metric, number in zip(AUDIENCE[family], numbers))
+        candidate.replace(target, repo, family, rows)
     return initial, verification
 
 
@@ -1353,7 +1340,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         previous = candidate.find(day, "coverage.discovery")
         if previous is None or previous["status"] != "complete":
             note(global_scope, "calendar", "discovery_gap")
-    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, recent, target, clock=clock, note=note)
+    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, target, clock=clock, note=note)
                   for repo in repos}
     for repo in repos:
         _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)

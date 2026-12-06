@@ -1,11 +1,10 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/LIN-Core,github_pushed_at,,,,,2026-05-08T16:09:02Z,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/LIN-Core,coverage.github_languages,,,,,2,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_language_bytes,,,,PLpgSQL,3284,,,,,
 observed,=,github_language_bytes,,,,Python,983130,,,,,
-observed,ForestTiger-GH/LIN-Core,forks,,,,,0,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,ForestTiger-GH/LIN-Core,coverage.metadata,,,,,,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,1560,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/LIN-Core,reachable_commits,,,,,426,complete,2026-09-23T06:57:33Z,run_start_proxy,,
 observed,ForestTiger-GH/LIN-Core,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

@@ -1,9 +1,8 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/cmemory,github_pushed_at,,,,,2026-10-15T00:37:14Z,complete,2026-10-15T06:42:32Z,run_start_proxy,,
 observed,ForestTiger-GH/cmemory,coverage.github_languages,,,,,0,complete,2026-10-15T06:42:32Z,run_start_proxy,,
-observed,ForestTiger-GH/cmemory,forks,,,,,0,complete,2026-10-15T06:42:32Z,run_start_proxy,,
+observed,ForestTiger-GH/cmemory,coverage.metadata,,,,,,complete,2026-10-15T06:42:32Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,199,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/cmemory,reachable_commits,,,,,14,complete,2026-10-15T06:42:32Z,run_start_proxy,,
 observed,ForestTiger-GH/cmemory,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,

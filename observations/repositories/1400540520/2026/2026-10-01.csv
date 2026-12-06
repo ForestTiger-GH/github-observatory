@@ -1,9 +1,8 @@
 source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/MADAR-supplements,github_pushed_at,,,,,2026-10-01T22:20:36Z,complete,2026-10-02T07:43:33Z,run_start_proxy,,
 observed,ForestTiger-GH/MADAR-supplements,coverage.github_languages,,,,,0,complete,2026-10-02T07:43:33Z,run_start_proxy,,
-observed,ForestTiger-GH/MADAR-supplements,forks,,,,,0,complete,2026-10-02T07:43:33Z,run_start_proxy,,
+observed,ForestTiger-GH/MADAR-supplements,coverage.metadata,,,,,,complete,2026-10-02T07:43:33Z,run_start_proxy,,
 observed,=,github_repository_size_kb,,,,,1310,complete,=,=,,
-observed,=,stars,,,,,0,complete,=,=,,
-observed,=,subscribers,,,,,0,complete,=,=,,
 observed,ForestTiger-GH/MADAR-supplements,reachable_commits,,,,,44,complete,2026-10-02T07:43:33Z,run_start_proxy,,
 observed,ForestTiger-GH/MADAR-supplements,coverage.stock_bytes,,,,,,not_observed,,,,
 observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
