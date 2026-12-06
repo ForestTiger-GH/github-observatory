@@ -36,4 +36,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,,legacy_observed_commits,,,,,,44,partial,=,,,=,,,,,
 1279514466,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:08:59Z,,,git_reconstruction,,2026-07-13,2026-07-16,,
 1279514466,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-07-12,2026-07-16,,
-1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-07-12,2026-07-16,,
+1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T17:23:32Z,,,=,1a42a4c08569c97bef4a81d747de62ff029fb5bbacf3c56edc6ae130c31bec29,2026-07-12,2026-07-16,,

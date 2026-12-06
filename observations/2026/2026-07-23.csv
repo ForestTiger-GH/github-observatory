@@ -110,3 +110,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,,text_bytes_deleted,py,tests,text,non_merge,,15424,complete,,,,,,,,,
 1252551768,,text_bytes_deleted,py,unknown,text,non_merge,,1499,complete,,,,,,,,,
 1252551768,=,unique_changed_paths,,,,non_merge,,111,complete,2026-12-06T10:59:02Z,,,source_observation,,,,,
+1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T17:23:32Z,,,git_reconstruction,1a42a4c08569c97b78a097ee63c55f2867d7a39a6ba7b4ac7e955a82cb6738b7,2026-07-17,2026-07-23,,

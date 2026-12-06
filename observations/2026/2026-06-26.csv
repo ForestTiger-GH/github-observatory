@@ -85,4 +85,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,=,unique_changed_paths,,,,non_merge,,9,complete,=,,,=,,,,,
 1279514466,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:08:59Z,,,git_reconstruction,,2026-06-26,2026-06-26,,
 1279514466,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-06-25,2026-06-26,,
-1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-06-25,2026-06-26,,
+1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T17:23:32Z,,,=,1a42a4c08569c97bf1f1355bd0cc707adbaed0afa0b854743989f2ecec46bb88,2026-06-25,2026-06-26,,
