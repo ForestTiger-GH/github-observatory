@@ -2,7 +2,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 ,,coverage.discovery,,,,,,,not_observed,,,,,,,,,
 1016958961,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:08:56Z,,,git_reconstruction,,2025-07-30,2025-09-05,,
 1016958961,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2025-07-29,2025-09-05,,
-1016958961,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2025-08-08,2025-09-05,,
+1016958961,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:17:57Z,,,=,474eb7d4f99cd66c240024b48f9b0209a7bb9f18d20d987ed720b5dc250bc8aa,2025-08-08,2025-09-05,,
 990158962,,characters_added,py,unknown,text,non_merge,,15131,complete,,,,,,,,,
 990158962,,characters_deleted,py,unknown,text,non_merge,,12829,complete,,,,,,,,,
 990158962,ForestTiger-GH/LEPILOT_old,commits,,,,non_merge,,10,complete,2026-12-06T15:10:35Z,,,source_observation,,,,,
