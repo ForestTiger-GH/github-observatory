@@ -41,6 +41,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,=,repository_present,,,,,,1,complete,2026-09-26T06:50:11Z,,,=,,,,,
 1144531837,=,unique_clones,,,,,,2,complete,2026-10-09T08:09:18Z,,,=,,,,,
 1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:07:36Z,,,git_reconstruction,,2026-08-27,2026-09-25,,
+1169024420,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:07:48Z,,,=,,2026-08-27,2026-09-25,,
+1169024420,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,35d17b10ef7f72fa16de6babac9a13e625efd8eb040544e1d9ecca0ccf82b7a2,2026-08-27,2026-09-25,,
 1169024420,ForestTiger-GH/lincore-dock-private,coverage.traffic_clones,,,,,,,complete,2026-10-20T06:50:55Z,,,run_start_proxy,,,,,
 1169024420,=,coverage.traffic_paths,,,,,,,not_applicable,2026-09-26T06:50:11Z,,,=,,,,,
 1169024420,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
