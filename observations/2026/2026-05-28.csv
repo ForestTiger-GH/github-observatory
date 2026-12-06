@@ -48,6 +48,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,,text_bytes_added,toml,configuration,text,non_merge,,279,complete,,,,,,,,,
 1144531837,,text_bytes_deleted,toml,configuration,text,non_merge,,50,complete,,,,,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,34,complete,2026-12-06T15:32:46Z,,,source_observation,,,,,
+1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:06:10Z,,,git_reconstruction,,2026-04-29,2026-05-28,,
 1169689579,ForestTiger-GH/Compass,commits,,,,non_merge,,5,complete,2026-12-06T10:20:50Z,,,source_observation,,,,,
 1169689579,=,coverage.flow_after,,,,non_merge,,,not_observed,=,,,=,050e61a833a14c4cb22031ec062b26941bab9230722b4f6db9a12cb9791d823f,,,pending_replay,
 1169689579,=,coverage.flow_before,,,,non_merge,,,not_observed,=,,,=,050e61a833a14c4cb22031ec062b26941bab9230722b4f6db9a12cb9791d823f,,,pending_replay,
