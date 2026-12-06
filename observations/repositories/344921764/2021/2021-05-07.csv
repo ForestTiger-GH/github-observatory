@@ -1,0 +1,3 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+reconstructed,,coverage.stock_reachable,,,,,,complete,2026-12-06T01:08:50Z,git_reconstruction,,
+reconstructed,,reachable_commits,,,,,100,complete,=,=,,
