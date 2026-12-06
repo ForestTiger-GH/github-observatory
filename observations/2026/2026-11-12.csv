@@ -439,6 +439,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 344921764,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
 344921764,=,coverage.traffic_views,,,,,,,complete,2026-11-26T10:12:00Z,,,=,,,,,
 344921764,=,repository_present,,,,,,1,complete,2026-11-13T08:53:34Z,,,=,,,,,
+347684425,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:08:44Z,,,git_reconstruction,46f3543e81797597d6422c2d62bbd252abed854d6c7c512ff7a46229af30c246,2026-10-14,2026-11-12,,
 347684425,ForestTiger-GH/Finance-Board,coverage.traffic_clones,,,,,,,complete,2026-11-26T10:12:00Z,,,run_start_proxy,,,,,
 347684425,=,coverage.traffic_paths,,,,,,0,partial,2026-11-13T08:53:34Z,,,=,,,,,
 347684425,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
