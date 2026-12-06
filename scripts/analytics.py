@@ -6,6 +6,7 @@ import datetime as dt
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import daily
@@ -91,6 +92,34 @@ def _day(value: str | dt.date) -> dt.date:
         if day.isoformat() == value:
             return day
     raise ValueError("Use an ISO YYYY-MM-DD partition date")
+
+
+class ReadContext:
+    """Share validated inputs across queries of one immutable checkout and date window."""
+
+    def __init__(self, root: Path | str, first: str | dt.date, last: str | dt.date) -> None:
+        self.root = Path(root).resolve()
+        self.first = _day(first)
+        self.last = _day(last)
+        if self.first > self.last:
+            raise ValueError("Read context range must be ordered")
+        self._partitions: dict[str, tuple[list[dict[str, str]], _Partition]] = {}
+        self._ranges = None
+        self._state_dates: dict[str, list[str]] = {}
+        self._state_cache: dict = {}
+
+    def _partition(self, day: str) -> tuple[list[dict[str, str]], _Partition]:
+        if day not in self._partitions:
+            rows = daily.read_day(self.root, day)
+            self._partitions[day] = rows, _Partition(rows)
+        return self._partitions[day]
+
+    def _reconstruction_ranges(self) -> dict:
+        if self._ranges is None:
+            self._ranges = daily.reconstruction_ranges(
+                self.root, first=self.first.isoformat(), last=self.last.isoformat(),
+            )
+        return self._ranges
 
 
 def _instant(value: str | dt.datetime) -> dt.datetime:
@@ -458,6 +487,7 @@ def query(
     cohorts: Iterable[str] = (), taxonomy: RepositoryGroups | None = None,
     snapshot: str = "partition", snapshot_source: str = "observed", operator: str | None = None,
     history_after: str | dt.datetime | None = None, require_resolved: bool = False,
+    context: ReadContext | None = None,
 ) -> Result:
     """Query inclusive UTC partitions, binding the expected scope before reducing.
 
@@ -477,11 +507,14 @@ def query(
 
     Material queries can filter by file_type, role and kind or by the read-time
     language, format_group and role_group labels. GitHub Linguist uses its own item labels.
+    A read context reuses inputs while the archive is held unchanged.
     """
     descriptor = _descriptor(metric)
     first, last = _day(start), _day(end if end is not None else start)
     if first > last:
         raise ValueError("Query range must be ordered")
+    if context is not None and (Path(root).resolve() != context.root or first < context.first or last > context.last):
+        raise ValueError("Query lies outside its read context")
     if snapshot not in ("partition", "as_of", "first_per_repository", "latest_per_repository"):
         raise ValueError("Unknown snapshot selection")
     if snapshot_source not in ("observed", "reconstructed"):
@@ -545,17 +578,22 @@ def query(
     scopes = []
     known_population = True
     state_choices = defaultdict(list)
-    state_dates = {}
-    state_cache = {}
+    state_dates = {} if context is None else context._state_dates
+    state_cache = {} if context is None else context._state_cache
     select_range_state = snapshot in ("first_per_repository", "latest_per_repository")
     is_history = descriptor.family in ("history", "flow")
     refresh = _refresh_ranges(root, first.isoformat(), last.isoformat()) if watermark is not None else {}
-    range_index = (daily.reconstruction_ranges(root, first=first.isoformat(), last=last.isoformat())
-                   if is_history or snapshot_source == "reconstructed" else {})
+    range_index = {}
+    if is_history or snapshot_source == "reconstructed":
+        range_index = (daily.reconstruction_ranges(root, first=first.isoformat(), last=last.isoformat())
+                       if context is None else context._reconstruction_ranges())
     for offset in range((last - first).days + 1):
         day = (first + dt.timedelta(days=offset)).isoformat()
-        daily_rows = daily.read_day(root, day)
-        index = _Partition(daily_rows)
+        if context is None:
+            daily_rows = daily.read_day(root, day)
+            index = _Partition(daily_rows)
+        else:
+            daily_rows, index = context._partition(day)
         repositories = explicit
         if repositories is None:
             discovery = index.control("", "coverage.discovery")

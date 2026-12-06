@@ -21,6 +21,17 @@ Collection discovers repositories, admits the target day's provider and Traffic 
 
 When historical state coverage is missing, `stock_recovery_plan` reports the repository ID and a bounded closed date range. Apply the range with `reconstruct.py --repository <id> --family stock --start ... --end ...` and verify the resulting candidate before publishing it.
 
+### README dashboard
+
+The final step of daily collection renders the dashboard from published observations and commits the generated README section and SVGs together. A local preview reads the checkout and writes a separate tree:
+
+```bash
+python -m pip install -r scripts/readme-requirements.txt
+python scripts/render_readme.py --output /tmp/observatory-readme
+```
+
+Omit `--output` to refresh the dashboard in the checkout. The renderer requires no source access credentials.
+
 ## Historical reconstruction
 
 Open **Actions → Reconstruct Historical Observations → Run workflow**, select

@@ -112,3 +112,70 @@ jobs:
           CHECKPOINT_STATUS: ${{ steps.publication.outputs.checkpoint_status }}
           CHECKPOINT_SAVE: ${{ steps.save.outputs.checkpoint_save }}
         run: python scripts/publish.py --report
+
+      - name: Refresh README charts from published observations
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        env:
+          README_PUBLISH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          render_workspace=$(mktemp -d "$RUNNER_TEMP/observatory-readme.XXXXXXXX")
+          render_tree="$render_workspace/main"
+          git_auth=$(printf 'x-access-token:%s' "$README_PUBLISH_TOKEN" | base64 -w 0)
+          printf '::add-mask::%s\n' "$git_auth"
+          unset README_PUBLISH_TOKEN
+
+          cleanup() {
+            result=$?
+            if [[ -d "$render_tree" ]]; then
+              git worktree remove --force "$render_tree" || true
+            fi
+            if (( result != 0 )); then
+              printf '::warning::README charts were not published. Previously published charts remain available.\n'
+              printf '\n- README charts: refresh failed; see chart step logs.\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          trap cleanup EXIT
+
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          for attempt in 1 2; do
+            base=$(git rev-parse --verify FETCH_HEAD)
+            git worktree add --detach "$render_tree" "$base"
+            (
+              cd "$render_tree"
+              python -m pip install --disable-pip-version-check -r scripts/readme-requirements.txt
+              python scripts/render_readme.py
+              git status --porcelain --untracked-files=all --no-renames -z > "$render_workspace/changes"
+              while IFS= read -r -d '' change; do
+                path=${change:3}
+                if [[ "$path" != README.md && ! "$path" =~ ^assets/readme/[^/]+\.svg$ ]]; then
+                  printf 'Unexpected chart output path: %q\n' "$path" >&2
+                  exit 1
+                fi
+              done < "$render_workspace/changes"
+              git add -A -- README.md assets/readme
+            )
+            if git -C "$render_tree" diff --cached --quiet; then
+              printf '\n- README charts: unchanged.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git -C "$render_tree" -c core.hooksPath=/dev/null commit -m "Refresh Observatory README charts"
+            if GIT_CONFIG_COUNT=3 \
+              GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $git_auth" \
+              GIT_CONFIG_KEY_1=http.followRedirects GIT_CONFIG_VALUE_1=false \
+              GIT_CONFIG_KEY_2=credential.helper GIT_CONFIG_VALUE_2= \
+              GIT_TERMINAL_PROMPT=0 git -C "$render_tree" push origin HEAD:refs/heads/main; then
+              printf '\n- README charts: published.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git fetch --no-tags --depth=1 origin refs/heads/main
+            if [[ $(git rev-parse --verify FETCH_HEAD) == "$base" ]]; then
+              exit 1
+            fi
+            git worktree remove --force "$render_tree"
+          done
+          exit 1
