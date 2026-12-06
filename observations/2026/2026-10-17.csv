@@ -13,6 +13,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1016958961,=,repository_present,,,,,,1,complete,2026-10-18T06:47:28Z,,,=,,,,,
 1016958961,=,unique_clones,,,,,,2,complete,2026-10-31T07:43:08Z,,,=,,,,,
 1124795931,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:29:10Z,,,git_reconstruction,,2026-09-25,2026-10-17,,
+1124795931,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:29:22Z,,,=,,2026-09-25,2026-10-17,,
+1124795931,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,390cbcf87be6eb81c3b65c7521e01781b23f98caca9e6c9011d3626f6beb6e24,2026-09-25,2026-10-17,,
 1124795931,ForestTiger-GH/LIN-Core,coverage.traffic_clones,,,,,,,complete,2026-10-31T07:43:08Z,,,run_start_proxy,,,,,
 1124795931,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-18T06:47:28Z,,,=,,,,,
 1124795931,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
