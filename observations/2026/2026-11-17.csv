@@ -292,6 +292,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1279514466,=,referrer_views,,,,,github.com,2,,,,,,,,,,
 1279514466,=,repository_present,,,,,,1,complete,2026-11-18T09:27:52Z,,,=,,,,,
 1279514466,=,unique_clones,,,,,,3,complete,2026-12-01T18:18:40Z,,,=,,,,,
+1341646865,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:30:53Z,,,git_reconstruction,,2026-11-17,2026-11-17,,
 1341646865,ForestTiger-GH/MADAR,coverage.traffic_clones,,,,,,,complete,2026-12-01T18:18:40Z,,,run_start_proxy,,,,,
 1341646865,=,coverage.traffic_paths,,,,,,,not_applicable,2026-11-18T09:27:52Z,,,=,,,,,
 1341646865,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
