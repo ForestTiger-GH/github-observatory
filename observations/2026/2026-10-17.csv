@@ -23,7 +23,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,ForestTiger-GH/stratbox,clones,,,,,,8,complete,2026-10-31T07:43:08Z,,,run_start_proxy,,,,,
 1144531837,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:09:30Z,,,git_reconstruction,,2026-10-15,2026-10-17,,
 1144531837,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-10-14,2026-10-17,,
-1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-10-14,2026-10-17,,
+1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:36:55Z,,,=,13164d968a2beb55e3571e38b72e04b727ea1cd1a12500deb06bbb720c5fde85,2026-10-14,2026-10-17,,
 1144531837,=,coverage.traffic_clones,,,,,,,complete,2026-10-31T07:43:08Z,,,run_start_proxy,,,,,
 1144531837,=,coverage.traffic_paths,,,,,,10,complete,2026-10-18T06:47:28Z,,,=,,,,,
 1144531837,=,coverage.traffic_referrers,,,,,,1,complete,=,,,=,,,,,
