@@ -22,3 +22,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1341646865,,lines_added,md,research,text,non_merge,,4265,complete,,,,,,,,,
 1341646865,,text_bytes_added,md,research,text,non_merge,,129945,complete,,,,,,,,,
 1341646865,=,unique_changed_paths,,,,non_merge,,2,complete,2026-12-06T17:27:58Z,,,source_observation,,,,,
+1353779596,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:31:35Z,,,git_reconstruction,,2026-09-02,2026-09-03,,
