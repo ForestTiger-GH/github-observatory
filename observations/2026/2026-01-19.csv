@@ -14,3 +14,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1124795931,,legacy_changed_file_occurrences,,,,,,54,partial,2026-12-01T18:18:40Z,,,run_start_proxy,,,,,
 1124795931,,legacy_commits_with_unknown_changed_files,,,,,,0,partial,=,,,=,,,,,
 1124795931,,legacy_observed_commits,,,,,,12,partial,=,,,=,,,,,
+990158962,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:12:12Z,,,git_reconstruction,,2026-01-04,2026-01-19,,
