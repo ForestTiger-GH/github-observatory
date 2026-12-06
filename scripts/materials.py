@@ -670,6 +670,12 @@ STOCK_CONTROLS = {
 RETRYABLE_BLOB_LIMITS = {"run_budget", "blob_fetch_failed", "disk_budget", "source_rate_limited", "source_permission"}
 
 
+def _record_limitation(limits: dict, control: str, reason: str) -> None:
+    # A missing input anywhere in the control still requires another measurement.
+    if limits.get(control) in (None, "unsupported_encoding"):
+        limits[control] = reason
+
+
 def _restore_groups(encoded: list) -> tuple[dict, dict]:
     groups, limits = {}, {}
     for coordinates, metrics, coverage_limits in encoded:
@@ -793,10 +799,11 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     for index, entry in enumerate(blobs[position:], position):
         blob_key = _blob_key(entry, classifier, repository_id)
         content = contents.get(blob_key)
+        size = _size(entry)
         blob_limit = blob_limits.get(blob_key, "")
         if blob_limit == "blob_fetch_failed":
             blob_limit = size_limit or acquisition_limit or blob_limit
-        if fingerprint and not prefix_saved and blob_limit in RETRYABLE_BLOB_LIMITS:
+        if fingerprint and not prefix_saved and (size is None or blob_limit in RETRYABLE_BLOB_LIMITS):
             if index:
                 _save_stock_prefix(progress, fingerprint, context["head_tree_oid"], index, groups, limitations)
             else:
@@ -809,15 +816,15 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
         _, units = groups.setdefault(key, (dims, defaultdict(Measure)))
 
         def add(metric: str, amount: int | None, reason: str = "blob_fetch_failed") -> None:
-            for scope in (units, totals):
-                if amount is None:
+            if amount is None:
+                _record_limitation(limitations, STOCK_CONTROLS[metric], reason)
+                for scope in (units, totals):
                     scope[metric].omit()
-                    limitations.setdefault(STOCK_CONTROLS[metric], reason)
-                else:
+            else:
+                for scope in (units, totals):
                     scope[metric].add(amount)
 
         add("files_present", 1)
-        size = _size(entry)
         add("file_bytes_present", size, size_limit or "blob_fetch_failed")
         if measure_text and dims["kind"] in ("text", "unknown"):
             reason = "unsupported_encoding" if content is not None else blob_limit or "blob_fetch_failed"
@@ -867,6 +874,9 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
             fields[metric], fields["statuses"][metric] = 0, "complete"
     active = {control for control, item in fields["coverage"].items() if item["status"] in {"partial", "unavailable"}}
     fields["stock_status"] = ("complete" if not active else tree_status if not tree.complete else "partial")
+    if not tree.complete:
+        for control in active:
+            _record_limitation(limitations, control, tree.limitation_code or "blob_fetch_failed")
     fields["limitations"] = {control: limitations.get(control, tree.limitation_code or "blob_fetch_failed") for control in active}
     fields["expected"] = {control: measure.observed + measure.missing for control, measure in measure_by_control.items()
                           if tree.complete and fields["coverage"][control]["status"] not in {"not_observed", "not_applicable"}}
@@ -1273,7 +1283,7 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
         add(primary_units, "file_change_occurrences", 1)
         text = {}
         text_units = {}
-        reasons = {}
+        reasons = []
         for side in ("before", "after"):
             entry = record[side]
             if entry is None:
@@ -1289,10 +1299,10 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
                 text[side] = readings[blob_key]
                 text_units[side] = units
             elif kind == "unknown":
-                reasons[side] = "unsupported_encoding" if blob_key in readings else blob_limits.get(blob_key, missing_reason)
+                reasons.append("unsupported_encoding" if blob_key in readings else blob_limits.get(blob_key, missing_reason))
                 text_units[side] = units
         if text_units:
-            reason = next(iter(reasons.values()), "")
+            reason = min(reasons, key=lambda item: item == "unsupported_encoding", default="")
             plan = None
             if not reason:
                 try:
@@ -1304,7 +1314,7 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
                     for part, name in enumerate(FLOW_TEXT[side]):
                         add(text_units[side], name, plan[side_index][part] if plan is not None else None)
                     if reason:
-                        limitations.setdefault(FLOW_TEXT_COVERAGE[side], reasons.get(side, reason))
+                        _record_limitation(limitations, FLOW_TEXT_COVERAGE[side], reason)
         _sum_groups(groups, record_groups)
         if progress is not None and not incomplete:
             progress.done.add(index)
@@ -1359,6 +1369,9 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
                 fields[operation], fields["statuses"][operation] = 0, "complete"
     active = {control for control, item in fields["coverage"].items() if item["status"] in {"partial", "unavailable"}}
     fields["flow_status"] = ("complete" if not active else "partial" if changes or closed else "unavailable")
+    if not closed:
+        for control in active:
+            _record_limitation(limitations, control, source_limit or "graph_incomplete")
     fields["limitations"] = {control: limitations.get(control, source_limit or "blob_fetch_failed") for control in active}
     fields["expected"] = expected
     fields["limitation_code"] = source_limit or next(iter(sorted(fields["limitations"].values())), "")

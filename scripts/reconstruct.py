@@ -252,23 +252,36 @@ def _daily_git(candidate: observatory.DailyCandidate, day: str, repo: dict, grou
         admitted = candidate.family(day, repoid, "flow", channel=channel)
         evidence = measured if context.get("remeasure") else admitted
         _count_limits(stats, "flow", evidence, "limited_flow_channels")
+        if not observatory._linked_flow(observatory._flow_controls(admitted), basis, ()):
+            stats["unsettled_flow_basis"] += 1
 
 
 def _count_limits(stats: Counter, family: str, rows: list[dict], scope: str, *,
                   optional: tuple[str, ...] = ()) -> None:
-    coverage = observatory._coverage_status(rows)
-    if observatory._complete(coverage, family, optional=optional):
-        return
     controls = {row["metric"]: row for row in rows
                 if row["metric"] in observatory.COVERAGE[family] and not any(row[axis] for axis in MATERIAL_AXES)}
-    reasons = {controls.get(metric, {}).get("reason") or "unresolved_coverage"
-               for metric in observatory.COVERAGE[family] if metric not in optional
-               and coverage.get(metric) not in {"complete", "not_applicable"}}
+    incomplete = {metric: controls.get(metric, {}) for metric in observatory.COVERAGE[family] if metric not in optional
+                  and controls.get(metric, {}).get("status") not in {"complete", "not_applicable"}}
+    if not incomplete:
+        return
     stats[scope] += 1
-    if not reasons or reasons - INTRINSIC_LIMITS:
+    if any(not observatory._settled_control(control, metric) for metric, control in incomplete.items()):
         stats["pending_measurements"] += 1
-    for reason in reasons:
+    for reason in {control.get("reason") or "unresolved_coverage" for control in incomplete.values()}:
         stats[f"{family}_limit_{reason}"] += 1
+
+
+def _settled_stock_tree(rows: list[dict]) -> bool:
+    controls = {row["metric"]: row for row in rows if not any(row[axis] for axis in MATERIAL_AXES)}
+    return all(observatory._settled_control(controls.get(metric, {}), metric)
+               for metric in observatory.COVERAGE["stock"] if metric != "coverage.stock_reachable")
+
+
+def _stock_intrinsic_limit(rows: list[dict]) -> str:
+    if not _settled_stock_tree(rows):
+        return ""
+    return next((row["reason"] for row in rows if row["metric"] == "coverage.stock_text"
+                 and not any(row[axis] for axis in MATERIAL_AXES) and row["reason"] in INTRINSIC_LIMITS), "")
 
 
 def _stock_basis(key: str, repoid: str, tree_oid: str) -> str:
@@ -313,11 +326,12 @@ def _merge_stock(root: pathlib.Path, candidate: observatory.DailyCandidate, day:
     original_rows = original.get("stock_tree", ("", []))[1]
     proof = daily.reconstruction_range(range_index, repoid, "stock_tree", day)
     prior_basis = proof["basis"] if proof else ""
+    prior_limit = proof["reason"] if proof else ""
     known_tree = prior_basis[:16] == basis[:16]
     fresh_tree = (known_tree and prior_basis != basis
                   or not _weaker_stock(tree_rows, original_rows, same_tree=prior_basis == basis, remeasure=remeasure))
-    new_proof = fresh_tree and (prior_basis != basis or not daily._matching_state(
-        original_rows, sorted(tree_rows, key=daily.row_key)))
+    new_proof = fresh_tree and (prior_basis != basis or prior_limit != _stock_intrinsic_limit(tree_rows)
+                                or not daily._matching_state(original_rows, sorted(tree_rows, key=daily.row_key)))
     stock_rows = [*(tree_rows if fresh_tree else original_rows), *reachable]
     current = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True, range_index=range_index)
     submitted = defaultdict(list)
@@ -339,10 +353,11 @@ def _merge_stock(root: pathlib.Path, candidate: observatory.DailyCandidate, day:
     return new_proof
 
 
-def _range_marker(repoid: str, item: str, first: dt.date, last: dt.date, stamp: str, *, basis: str = "") -> dict:
+def _range_marker(repoid: str, item: str, first: dt.date, last: dt.date, stamp: str, *, basis: str = "",
+                  reason: str = "") -> dict:
     return daily.row("coverage.reconstructed_range", repoid, item=item, status="complete",
                      scope_start_utc=first.isoformat(), scope_end_utc=last.isoformat(),
-                     observed_at=stamp, time_basis="git_reconstruction", basis=basis)
+                     observed_at=stamp, time_basis="git_reconstruction", basis=basis, reason=reason)
 
 
 def _clip_stock_ranges(markers, previous_ranges: list[dict], family: str,
@@ -379,14 +394,14 @@ def _clip_stock_ranges(markers, previous_ranges: list[dict], family: str,
 def _write_ranges(root, repoid: str, covered: dict, stock_breaks: dict, stamp: str, range_index: dict,
                   absent: tuple[dt.date, dt.date] | None = None) -> None:
     markers = defaultdict(list)
-    for (item, basis), dates in covered.items():
+    for (item, basis, reason), dates in covered.items():
         first = previous = dates[0]
         for date in dates[1:]:
             if (date - previous).days > 1 or date in stock_breaks.get(item, ()):
-                markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis))
+                markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis, reason=reason))
                 first = date
             previous = date
-        markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis))
+        markers[previous].append(_range_marker(repoid, item, first, previous, stamp, basis=basis, reason=reason))
     removed = defaultdict(list)
     for family in ("stock_tree", "stock_reachable"):
         for date, rows in _clip_stock_ranges(markers, range_index.get((repoid, family), ()), family, absent).items():
@@ -539,7 +554,7 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
             stock_boundaries[family].add(date)
             stock_boundaries[family].add((dt.date.fromisoformat(date) + dt.timedelta(days=1)).isoformat())
 
-    tree_oid, tree_rows, tree_basis, previous_state = None, [], "", (None, None)
+    tree_oid, tree_rows, tree_basis, tree_limit, previous_state = None, [], "", "", (None, None)
     covered = defaultdict(list)
     stock_breaks = defaultdict(set)
     new_proof = False
@@ -566,7 +581,7 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
                 elif first_census is not None and day_date >= first_census and not (
                         daily.reconstruction_range(range_index, repoid, "flow", day) or
                         (not measure_flow and daily.reconstruction_range(range_index, repoid, "history", day))):
-                    covered["flow" if measure_flow else "history", ""].append(day_date)
+                    covered["flow" if measure_flow else "history", "", ""].append(day_date)
             while upcoming and upcoming[0] <= day:
                 state, upcoming = upcoming, next(frontier, None)
             if state and (birth is None or day_date >= birth):
@@ -574,21 +589,32 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
                 if node["tree_oid"] != tree_oid:
                     tree_oid = node["tree_oid"]
                     tree_basis = _stock_basis(key, repoid, tree_oid)
-                    stock_context.update(head_tree_oid=tree_oid, head_observed_at=stamp)
-                    if cache is not None:
-                        parts = (repoid, tree_oid)
-                        prefix = cache.get("stock_progress", *parts) or {}
-                        stock_context["tree_cache"].clear()
-                        stock_context.update(
-                            stock_progress=prefix,
-                            save_stock_progress=lambda value: cache.put("stock_progress", parts, value),
-                        )
-                    fields, details = materials.collect_stock(client, repo, node["oid"], stock_context)
-                    if cache is not None:
-                        cache.put("stock_progress", parts, prefix)
-                    tree_rows = observatory._measurement_rows(repoid, "stock", fields, details, observed_at=stamp)
-                    _count_limits(stats, "stock", tree_rows, "limited_stock_trees",
-                                  optional=("coverage.stock_reachable",))
+                    proof = daily.reconstruction_range(range_index, repoid, "stock_tree", day)
+                    existing = []
+                    if proof and proof["basis"] == tree_basis and not base_context.get("remeasure"):
+                        original_state.setdefault((repoid, day), {})
+                        block = daily.read_state_at(root, day, repoid, source="reconstructed", confirmed=True,
+                                                    family="stock_tree", range_index=range_index,
+                                                    state_cache=original_state, dates=original_dates)
+                        existing = block.get("stock_tree", ("", []))[1]
+                    if _settled_stock_tree(existing):
+                        tree_rows = existing
+                    else:
+                        stock_context.update(head_tree_oid=tree_oid, head_observed_at=stamp)
+                        if cache is not None:
+                            parts = (repoid, tree_oid)
+                            prefix = cache.get("stock_progress", *parts) or {}
+                            stock_context["tree_cache"].clear()
+                            stock_context.update(
+                                stock_progress=prefix,
+                                save_stock_progress=lambda value: cache.put("stock_progress", parts, value),
+                            )
+                        fields, details = materials.collect_stock(client, repo, node["oid"], stock_context)
+                        if cache is not None:
+                            cache.put("stock_progress", parts, prefix)
+                        tree_rows = observatory._measurement_rows(repoid, "stock", fields, details, observed_at=stamp)
+                    _count_limits(stats, "stock", tree_rows, "limited_stock_trees", optional=("coverage.stock_reachable",))
+                    tree_limit = _stock_intrinsic_limit(tree_rows)
                 first_tree = tree_oid != previous_state[0] or day in stock_boundaries["stock_tree"]
                 first_count = count != previous_state[1] or day in stock_boundaries["stock_reachable"]
                 if first_tree or first_count:
@@ -605,9 +631,9 @@ def _reconstruct_repository(root: pathlib.Path, repo: dict, first: dt.date, last
                                               remeasure=bool(base_context.get("remeasure")))
                     previous_state = tree_oid, count
                 if new_proof:
-                    covered["stock_tree", tree_basis].append(day_date)
+                    covered["stock_tree", tree_basis, tree_limit].append(day_date)
                 if not daily.reconstruction_range(range_index, repoid, "stock_reachable", day):
-                    covered["stock_reachable", ""].append(day_date)
+                    covered["stock_reachable", "", ""].append(day_date)
             elif "stock" in families:
                 absent_through = day_date
             if day in candidate.changed:
@@ -939,7 +965,9 @@ def _measure_repository(root: pathlib.Path, item: dict, args: argparse.Namespace
         finished = False
     finally:
         native.release(item)
-    return finished and not any(stats[item] for item in ("census_requires_flow", "pending_measurements")), dict(stats)
+    return finished and not any(stats[item] for item in (
+        "census_requires_flow", "pending_measurements", "unsettled_flow_basis",
+    )), dict(stats)
 
 
 def _prepare_archive(args: argparse.Namespace, workspace: pathlib.Path, plan: dict) -> pathlib.Path:
@@ -1074,11 +1102,11 @@ def main(argv: list[str] | None = None) -> int:
             _summary(plan, workspace)
             return 0
         token = "" if args.public_only else os.environ.get("OBSERVATORY_TOKEN", "")
-        key = os.environ.get("OBSERVATORY_MEMBERSHIP_KEY", "")
+        key = observatory.membership_secret(token)
         if args.public_only and not key:
             key = "observatory-public-reconstruction-v1"
         if (not token and not args.public_only) or not key:
-            print("Set OBSERVATORY_TOKEN and OBSERVATORY_MEMBERSHIP_KEY, or choose --public-only.", file=sys.stderr)
+            print("Set OBSERVATORY_TOKEN, or choose --public-only.", file=sys.stderr)
             return 2
         workspace.mkdir(parents=True, mode=0o700, exist_ok=True)
         if os.name == "posix" and workspace.stat().st_mode & 0o077:

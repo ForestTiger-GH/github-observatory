@@ -151,6 +151,7 @@ class GitFixture(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "core.autocrlf", "false")
 
     def git(self, *args):
         process = subprocess.run(["git", "-C", str(self.path), *args], stdout=subprocess.PIPE,

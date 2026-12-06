@@ -1,9 +1,11 @@
 import csv
+import io
 import json
 import pathlib
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
@@ -31,9 +33,12 @@ class PublicationTests(unittest.TestCase):
         self.root_git(["init", "--bare", "--initial-branch=main", str(self.remote)])
         self.root_git(["clone", "--quiet", str(self.remote), str(self.repository)])
         self.configure(self.repository)
+        self.git(["config", "core.autocrlf", "true"])
+        attributes = pathlib.Path(__file__).resolve().parents[1] / ".gitattributes"
+        (self.repository / attributes.name).write_bytes(attributes.read_bytes())
         self.write(OLD_DAY)
         self.write_metadata("Original description")
-        self.git(["add", "--", "observations", "metadata"])
+        self.git(["add", "--", "observations", "metadata", attributes.name])
         self.git(["commit", "--message", "Initial observations"])
         self.git(["push", "origin", "HEAD:refs/heads/main"])
         self.base = publish.capture_base(self.repository)
@@ -440,17 +445,25 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.remote_tip(), self.base)
         self.assertIsNone(state.load_checkpoint(self.state, "1"))
 
-    def test_fails_closed_on_symlink_or_unrelated_staged_changes(self):
+    def test_fails_closed_on_symlink(self):
         path = self.write()
         self.stage()
         target = self.root / "copy.csv"
         target.write_bytes(path.read_bytes())
         path.unlink()
-        path.symlink_to(target)
+        try:
+            path.symlink_to(target)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            self.skipTest("Creating symlinks requires an additional Windows privilege")
         with self.assertRaisesRegex(publish.PublicationError, "invalid_observation_path"):
             self.invoke()
-        path.unlink()
-        path.write_bytes(target.read_bytes())
+        self.assertIsNone(state.load_checkpoint(self.state, "1"))
+
+    def test_fails_closed_on_unrelated_staged_changes(self):
+        self.write()
+        self.stage()
         (self.repository / "note.md").write_text("Unrelated staged work.", encoding="utf-8")
         self.git(["add", "--", "note.md"])
         with self.assertRaisesRegex(publish.PublicationError, "unexpected_staged_path"):
@@ -483,6 +496,24 @@ class PublicationTests(unittest.TestCase):
         ])
         self.assertEqual(metadata.read(path)[0]["description"], "Revised, quoted \"description\"\r\nwith two lines")
         publish.validate_metadata(self.data)
+
+    def test_canonical_state_survives_autocrlf_checkout_and_reports_noncanonical_bytes(self):
+        path = self.write_languages(OLD_DAY)
+        self.include_in_base()
+        revision_file = f"HEAD:observations/{path}"
+        expected = self.git(["show", revision_file])
+        state_file = self.data / path
+        state_file.unlink()
+        self.git(["checkout", "--", f"observations/{path}"])
+        self.assertEqual(state_file.read_bytes(), expected)
+        self.assertEqual(publish.validate_observations(self.data), 1)
+
+        state_file.write_bytes(expected.replace(b"\n", b"\r\n"))
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            result = publish.main(["--validate-all", "--data-root", str(self.data)])
+        self.assertEqual(result, 2)
+        self.assertEqual(stderr.getvalue().strip(), "noncanonical_dated_state_encoding")
 
     def test_collection_preserves_archived_descriptive_history(self):
         archive = "a" * 40

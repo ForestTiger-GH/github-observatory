@@ -119,6 +119,32 @@ class StreamingMaterialsTests(GitFixture):
         self.assertEqual(fields["limitations"]["coverage.stock_text"], "unsupported_encoding")
         self.assertNotIn("text_lines_present", fields)
 
+    def test_stock_retryable_limit_takes_precedence_after_intrinsic_prefix(self):
+        client, head, tree_oid = self.stock_source({"a.txt": b"\xff\xfeA", "b.txt": b"data\n"})
+        progress = {}
+        context = {"head_tree_oid": tree_oid, "git_repository": self.path, "stock_progress": progress}
+        fields, _ = materials.collect_stock(client, REPO, head, {**context, "max_total_content_bytes": 3})
+        self.assertEqual(fields["limitations"]["coverage.stock_text"], "run_budget")
+        self.assertEqual(progress["position"], 1)
+
+        fields, _ = materials.collect_stock(client, REPO, head, {**context, "max_total_content_bytes": 5})
+        self.assertEqual(fields["limitations"]["coverage.stock_text"], "unsupported_encoding")
+        self.assertEqual(fields["text_lines_present"], 1)
+        self.assertEqual(progress, {})
+
+    def test_flow_pair_shares_the_limitation_that_blocks_text_comparison(self):
+        self.file("data.txt", b"\xff\xfeA")
+        root = self.commit("Unsupported original")
+        self.file("data.txt", b"data\n")
+        child = self.commit("Decoded replacement")
+
+        limited, _ = self.flow(child, root, max_total_content_bytes=3)
+        measured, _ = self.flow(child, root)
+        for side in ("removed", "inserted"):
+            control = f"coverage.flow_text_{side}"
+            self.assertEqual(limited["limitations"][control], "run_budget")
+            self.assertEqual(measured["limitations"][control], "unsupported_encoding")
+
     def test_bom_identified_stock_counts_decoded_lf_and_codepoints(self):
         text = "\ufeffa\u010a🙂\r\n終"
         encodings = ("utf-8", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be")

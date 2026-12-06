@@ -46,7 +46,7 @@ DIAGNOSTIC_COUNTS = {
     "oldest_pending_days", "oldest_pending_runs", "accessible_repositories", "known_repositories",
     "complete_history_repositories", "new_empty_history_ranges", "stock_recovery_repositories",
 }
-BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows")
+BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows", ".gitattributes")
 ANALYTICAL_RULES = frozenset(f"classification/{name}.json" for name in (
     "languages", "format_groups", "repository_groups",
 ))
@@ -1234,7 +1234,12 @@ def main(argv: list[str] | None = None) -> int:
             "published_commit": result.commit, "publication_result": result.outcome, "checkpoint_status": result.checkpoint,
         })
     except (PublicationError, OSError, ValueError, csv.Error) as exc:
-        code = str(exc) if isinstance(exc, PublicationError) else "publication_validation_failed"
+        if isinstance(exc, PublicationError):
+            code = str(exc)
+        elif isinstance(exc, daily.CanonicalStateEncodingError):
+            code = "noncanonical_dated_state_encoding"
+        else:
+            code = "publication_validation_failed"
         _write_step_output({"error_code": code, "publication_result": "failed"})
         print(code, file=sys.stderr)
         return 2

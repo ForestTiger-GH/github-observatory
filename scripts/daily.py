@@ -182,8 +182,10 @@ def _validate_evidence(observation: dict[str, str], day: dt.date) -> None:
     elif start or end:
         raise ValueError("A closed-date scope requires a range control")
     compact_text_limit = metric in {"flow.empty", "history.empty"} and reason == "text_disabled"
-    if reason and not compact_text_limit and (reason not in _LIMIT_REASONS or not METRICS[metric].control
-                                               or observation["status"] == "complete"):
+    intrinsic_tree_limit = (metric == "coverage.reconstructed_range" and observation["item"] == "stock_tree"
+                            and bool(basis) and reason == "unsupported_encoding")
+    if reason and not (compact_text_limit or intrinsic_tree_limit) and (
+            reason not in _LIMIT_REASONS or not METRICS[metric].control or observation["status"] == "complete"):
         raise ValueError("Invalid coverage limitation reason")
 
 
@@ -687,6 +689,10 @@ def _validate_state(rows, day: dt.date, source: str, family: str) -> list[dict[s
     return [state_payload(item) for item in block]
 
 
+class CanonicalStateEncodingError(ValueError):
+    """Dated state differs from its canonical byte encoding."""
+
+
 def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], list[dict[str, str]]]:
     """Validate state using repository identity and date from its path."""
     if not is_body_path(relative):
@@ -711,7 +717,7 @@ def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], 
     physical = {key: list(_daily_cells(items, encode=False, fields=_STATE_CLOCK_FIELDS))
                 for key, items in raw.items()}
     if _state_bytes(physical) != content:
-        raise ValueError("Dated state is outside canonical encoding")
+        raise CanonicalStateEncodingError("Dated state is outside canonical encoding")
     return {key: _validate_state(block, date, *key) for key, block in physical.items()}
 
 
@@ -798,13 +804,17 @@ def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool =
                   if (proof := reconstruction_range(range_index, rid, name, date)) is not None}
 
     def select(anchor, family, block):
+        proof = ranges.get(family)
         if family in checks:
             block = validate_state_confirmation(checks[family], anchor, date, block)
-        elif anchor < date and family in ranges:
-            proof = ranges[family]
+        elif anchor < date and proof:
             clock = _check_clock(block, "observed_at")
             if clock and _clock(proof["observed_at"]) > _clock(clock):
                 block = validate_state_confirmation(proof, anchor, date, block)
+        if proof and proof["reason"]:
+            block = [{**item, "reason": proof["reason"]}
+                     if item["metric"] == "coverage.stock_text" and item["status"] in {"partial", "unavailable"}
+                     and not _is_material(item) else item for item in block]
         return anchor, block
 
     result = {name: select(date, name, block) for (origin, name), block in load(date).items()

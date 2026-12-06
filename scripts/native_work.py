@@ -25,6 +25,7 @@ def isolated_env(source: dict | None = None) -> dict:
     env = {key: value for key, value in (os.environ if source is None else source).items()
            if not key.startswith("GIT_") and key not in {
                "GH_TOKEN", "GITHUB_TOKEN", "OBSERVATORY_TOKEN", "OBSERVATORY_MEMBERSHIP_KEY",
+               "OBSERVATORY_PUBLISH_TOKEN",
            }}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1",
                GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0",

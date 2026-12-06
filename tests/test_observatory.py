@@ -13,7 +13,7 @@ import daily
 import materials
 import metadata
 from github_api import GitHubAPIError, GitHubResponse
-from observatory import run_collection
+from observatory import membership_secret, run_collection
 
 STAMP = "2026-12-02T03:00:00Z"
 INSTANT = dt.datetime.fromisoformat(STAMP)
@@ -127,6 +127,15 @@ def observed_state(root, day):
 
 
 class CollectionContracts(unittest.TestCase):
+    def test_membership_key_uses_explicit_secret_or_stable_token_derivation(self):
+        with mock.patch.dict(os.environ, {"OBSERVATORY_MEMBERSHIP_KEY": ""}):
+            key = membership_secret("source-token")
+            self.assertEqual(len(key), 64)
+            self.assertEqual(key, membership_secret("source-token"))
+            self.assertNotEqual(key, membership_secret("rotated-token"))
+        with mock.patch.dict(os.environ, {"OBSERVATORY_MEMBERSHIP_KEY": "fixed-key"}):
+            self.assertEqual(membership_secret("rotated-token"), "fixed-key")
+
     def args(self, directory, **overrides):
         fields = dict(data_root=Path(directory) / "observations", state_root=None, owner="example",
                       start=None, end=None, max_days=30, max_requests=100, timeout_seconds=30, git_profile="never")

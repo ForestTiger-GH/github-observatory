@@ -10,19 +10,21 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter, OrderedDict, defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 
 import daily
 import publish
 from classification import content_kind, load_rules, text_encoding
-from materials import LFS_MAX_BYTES, _lfs_size
+from materials import GitObjects, LFS_MAX_BYTES, _lfs_size
 from metrics import CHANNELS, MATERIAL_AXES
-from native_work import OID, isolated_env
-from reconstruct import default_workspace
+from native_work import OID, NativeWork, check_disk, git_process, isolated_env
+from reconstruct import _positive, default_workspace
 from state import _atomic_json
 
 
@@ -44,6 +46,10 @@ class SourceMismatch(ValueError):
     """An independently checked candidate quantity disagrees with primary evidence."""
 
 
+class VerificationLimit(SourceMismatch):
+    """A resource limit prevented completion of an independent check."""
+
+
 def _must(condition: bool, code: str) -> None:
     if not condition:
         raise SourceMismatch(code)
@@ -53,7 +59,8 @@ def _digest(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _git(args, *, repo=None, cwd=None, valid=(0,), input_data=None, output=subprocess.PIPE):
+def _git(args, *, repo=None, cwd=None, valid=(0,), input_data=None, output=subprocess.PIPE,
+         git_timeout=300, deadline=None, disk_limits=None, memory=None):
     env = isolated_env()
     env.pop("OBSERVATORY_NATIVE_TOKEN", None)
     env.pop("OBSERVATORY_TOKEN", None)
@@ -62,13 +69,32 @@ def _git(args, *, repo=None, cwd=None, valid=(0,), input_data=None, output=subpr
         command.extend(("-C", str(repo)))
     if cwd is not None:
         env["GIT_CEILING_DIRECTORIES"] = str(cwd.parent)
+    end = time.monotonic() + git_timeout
+    timeout_code = "verification_git_timeout"
+    if deadline is not None and deadline <= end:
+        end, timeout_code = deadline, "verification_run_budget"
     try:
-        result = subprocess.run([*command, *args], cwd=cwd, env=env, input=input_data,
-                                stdout=output, stderr=subprocess.PIPE, timeout=180, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+        with git_process([*command, *args], cwd=cwd, env=env, input_data=input_data,
+                         deadline=end, timeout_code=timeout_code, memory=memory,
+                         disk=disk_limits[0] if disk_limits else None,
+                         disk_limits=disk_limits) as (process, errors):
+            if output == subprocess.PIPE:
+                result = process.stdout.read()
+            else:
+                shutil.copyfileobj(process.stdout, output)
+            status = process.wait()
+            errors.seek(0)
+            _must(status in valid and not errors.read(1), "verification_git_failed")
+    except RuntimeError as error:
+        reason = str(error)
+        if reason == timeout_code:
+            raise VerificationLimit(reason) from None
+        if reason == "disk_budget":
+            raise VerificationLimit("verification_disk_budget") from None
         raise SourceMismatch("verification_git_unavailable") from None
-    _must(result.returncode in valid and not result.stderr, "verification_git_failed")
-    return result.stdout if output == subprocess.PIPE else result.returncode
+    except OSError:
+        raise SourceMismatch("verification_git_unavailable") from None
+    return result if output == subprocess.PIPE else status
 
 
 def _utc_day(timestamp: str) -> str:
@@ -173,16 +199,39 @@ def _blobs(git, sizes):
         yield from read_batch(batch)
 
 
-def _blob_sizes(git, oids):
+def _blob_sizes(git, oids, fetch_blobs=None):
     if not oids:
         return {}
-    query = ("\n".join(sorted(oids)) + "\n").encode("ascii")
-    lines = git("cat-file", "--batch-check", input_data=query).decode("ascii").splitlines()
-    sizes = {}
-    for line in lines:
-        oid, kind, size = line.split()
-        _must(kind == "blob", "invalid_source_blob")
-        sizes[oid] = int(size)
+
+    def read(wanted):
+        requested = sorted(wanted)
+        _must(all(OID.fullmatch(oid) for oid in requested), "invalid_source_blob")
+        query = ("\n".join(requested) + "\n").encode("ascii")
+        lines = git("cat-file", "--batch-check", input_data=query).decode("ascii").splitlines()
+        _must(len(lines) == len(requested), "invalid_source_blob")
+        found = {}
+        for oid, line in zip(requested, lines, strict=True):
+            columns = line.split()
+            if columns == [oid, "missing"]:
+                continue
+            _must(len(columns) == 3 and columns[:2] == [oid, "blob"] and columns[2].isdecimal(),
+                  "invalid_source_blob")
+            found[oid] = int(columns[2])
+        return found
+
+    sizes = read(oids)
+    missing = sorted(oids - sizes.keys())
+    if missing and fetch_blobs is not None:
+        try:
+            for offset in range(0, len(missing), 64):
+                fetch_blobs(missing[offset:offset + 64])
+        except RuntimeError as error:
+            if str(error) == "run_budget":
+                raise VerificationLimit("verification_run_budget") from None
+            if str(error) == "disk_budget":
+                raise VerificationLimit("verification_disk_budget") from None
+            raise SourceMismatch("verification_blob_acquisition_failed") from None
+        sizes.update(read(missing))
     _must(sizes.keys() == oids, "missing_source_blob")
     return sizes
 
@@ -221,7 +270,7 @@ def _hunks(patch):
             line = patch.readline(4096)
 
 
-def _text_edits(before, after, scratch):
+def _text_edits(before, after, scratch, diff_git=_git):
     absence = (0, 0, 0)
     if before == after:
         return absence, absence
@@ -233,9 +282,9 @@ def _text_edits(before, after, scratch):
     consumed = [0, 0]
     with (tempfile.TemporaryFile(dir=scratch) as patch,
           old.open("rb") as old_lines, new.open("rb") as new_lines):
-        code = _git(("diff", "--no-index", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
-                     "--diff-algorithm=myers", "--no-indent-heuristic", "--no-color", "--unified=0",
-                     "--inter-hunk-context=0", "--", str(old), str(new)), cwd=scratch, valid=(0, 1), output=patch)
+        code = diff_git(("diff", "--no-index", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
+                         "--diff-algorithm=myers", "--no-indent-heuristic", "--no-color", "--unified=0",
+                         "--inter-hunk-context=0", "--", str(old), str(new)), cwd=scratch, valid=(0, 1), output=patch)
         if code == 0:
             return absence, absence
         patch.seek(0)
@@ -259,12 +308,12 @@ def _text_edits(before, after, scratch):
     return totals
 
 
-def _tree(git, oid, classifier, rid, detailed, blob_cache):
+def _tree(git, oid, classifier, rid, detailed, blob_cache, fetch_blobs=None):
     topology, facts, coverage = Counter(), Counter(), Counter()
     blobs = []
-    for token in git("ls-tree", "-r", "-t", "-l", "-z", "--full-tree", oid).split(b"\0")[:-1]:
+    for token in git("ls-tree", "-r", "-t", "-z", "--full-tree", oid).split(b"\0")[:-1]:
         header, path = token.split(b"\t", 1)
-        mode, kind, blob, size = header.decode("ascii").split()
+        mode, kind, blob = header.decode("ascii").split()
         topology["total"] += 1
         if kind == "tree":
             topology["directories_present"] += 1
@@ -273,9 +322,11 @@ def _tree(git, oid, classifier, rid, detailed, blob_cache):
         else:
             _must(kind == "blob", "invalid_source_tree")
             topology["symlinks_present"] += mode == "120000"
-            blobs.append(((mode, blob, path.decode("utf-8", "surrogateescape")), int(size)))
+            blobs.append((mode, blob, path.decode("utf-8", "surrogateescape")))
     paths = defaultdict(list)
-    for endpoint, size in blobs:
+    sizes = _blob_sizes(git, {endpoint[1] for endpoint in blobs}, fetch_blobs)
+    for endpoint in blobs:
+        size = sizes[endpoint[1]]
         if detailed and endpoint[0] != "120000":
             key = endpoint[1], classifier.encoding(endpoint[2], rid)
             paths[key].append((endpoint, size))
@@ -329,18 +380,18 @@ def _changed(git, before, after, *, exact_moves=True):
             (new_mode, new_oid, new_path) if new_mode != "000000" else None
 
 
-def _net_change(git, before, after):
+def _net_change(git, before, after, fetch_blobs=None):
     changes = list(_changed(git, before, after, exact_moves=False))
     groups = [[entry for change in changes if (entry := change[side]) and entry[0] != "160000"] for side in (1, 2)]
-    sizes = _blob_sizes(git, {entry[1] for group in groups for entry in group})
+    sizes = _blob_sizes(git, {entry[1] for group in groups for entry in group}, fetch_blobs)
     return len(groups[1]) - len(groups[0]), sum(sizes[entry[1]] for entry in groups[1]) - sum(
         sizes[entry[1]] for entry in groups[0])
 
 
-def _flow(git, members, classifier, rid, detailed, scratch):
+def _flow(git, members, classifier, rid, detailed, scratch, *, fetch_blobs=None, diff_git=_git, disk_limits=None):
     changes = [change for oid, parent in members for change in _changed(git, parent, oid)]
     endpoints = {entry for _action, *sides in changes for entry in sides if entry}
-    sizes = _blob_sizes(git, {oid for mode, oid, _path in endpoints if mode != "160000"})
+    sizes = _blob_sizes(git, {oid for mode, oid, _path in endpoints if mode != "160000"}, fetch_blobs)
     by_oid = defaultdict(list)
     for endpoint in endpoints:
         by_oid[endpoint[1]].append(endpoint)
@@ -360,6 +411,11 @@ def _flow(git, members, classifier, rid, detailed, scratch):
                 kinds[key] = kind
                 if kind == "text":
                     path = scratch / f"{oid}-{default}"
+                    if disk_limits is not None:
+                        try:
+                            check_disk(scratch, incoming=4 * len(decoded), limits=disk_limits)
+                        except (OSError, RuntimeError):
+                            raise VerificationLimit("verification_disk_budget") from None
                     with path.open("wb") as normalized:
                         for offset in range(0, len(decoded), 128 * 1024):
                             normalized.write(decoded[offset:offset + 128 * 1024].encode("utf-8"))
@@ -374,7 +430,7 @@ def _flow(git, members, classifier, rid, detailed, scratch):
 
     @lru_cache(maxsize=256)
     def edit_amounts(left, right):
-        return _text_edits(readings.get(left), readings.get(right), scratch)
+        return _text_edits(readings.get(left), readings.get(right), scratch, diff_git)
 
     facts, coverage, paths = Counter(), Counter(), set()
     for action, old, new in changes:
@@ -430,7 +486,7 @@ def _check_census(rows, members, day, ranges, rid, family, source_start):
     return True
 
 
-def _check_flow(git, scoped_rows, members, day, rid, classifier, detailed, stage):
+def _check_flow(git, scoped_rows, members, day, rid, classifier, detailed, stage, **options):
     counts = Counter()
     for channel in CHANNELS:
         rows = [row for row in scoped_rows if row["channel"] == channel]
@@ -438,7 +494,7 @@ def _check_flow(git, scoped_rows, members, day, rid, classifier, detailed, stage
         if not rows and not channel_members:
             continue
         with tempfile.TemporaryDirectory(dir=stage, prefix="blobs-") as temporary:
-            facts, coverage = _flow(git, channel_members, classifier, rid, detailed, pathlib.Path(temporary))
+            facts, coverage = _flow(git, channel_members, classifier, rid, detailed, pathlib.Path(temporary), **options)
         _control(rows, "coverage.flow_operations", coverage["operations"], empty=True)
         _control(rows, "coverage.flow_paths", coverage["paths"], empty=True)
         _required_amount(rows, "unique_changed_paths", coverage["paths"])
@@ -486,10 +542,11 @@ def _check_tree(rows, independently_measured, detailed):
     return coverage
 
 
-def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, saved, progress):
+def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, saved, progress, *,
+                  graph=None, fetch_blobs=None, diff_git=_git, deadline=None, disk_limits=None):
     rid, head, family = (scope[name] for name in ("repository_id", "head_oid", "family"))
     first, last = scope["start"], scope["end"]
-    members, states = _graph(git, head, pinned)
+    members, states = _graph(git, head, pinned) if graph is None else graph
     source_start = pinned.get("history_start") or first
     stock_start = pinned.get("stock_start") or first
     totals = Counter(saved.get("coverage", {}))
@@ -503,7 +560,7 @@ def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, sa
 
     @lru_cache(maxsize=32)
     def measured_tree(tree, detailed):
-        return _tree(git, tree, classifier, rid, detailed, stock_blob_cache)
+        return _tree(git, tree, classifier, rid, detailed, stock_blob_cache, fetch_blobs)
 
     @lru_cache(maxsize=32)
     def reachable(commit):
@@ -514,6 +571,8 @@ def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, sa
         return git("rev-parse", "--verify", f"{commit}^{{tree}}").decode("ascii").strip()
 
     for day in _days(first, last):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise VerificationLimit("verification_run_budget")
         while next_day and next_day <= day:
             anchor = states[next_day]
             next_day = next(state_days, None)
@@ -532,7 +591,8 @@ def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, sa
                     flow_rows = [row for row in rows if row["metric"].startswith("coverage.flow_")
                                  or row["metric"] in {*FLOW_PHYSICAL, "unique_changed_paths", *FLOW_TEXT["removed"],
                                                       *FLOW_TEXT["inserted"]}]
-                    added.update(_check_flow(git, flow_rows, members, day, rid, classifier, detailed, stage))
+                    added.update(_check_flow(git, flow_rows, members, day, rid, classifier, detailed, stage,
+                                             fetch_blobs=fetch_blobs, diff_git=diff_git, disk_limits=disk_limits))
             else:
                 blocks = daily.read_state_at(root, day, rid, source="reconstructed", confirmed=True,
                                              range_index=ranges, state_cache=state_cache, dates=dates)
@@ -549,7 +609,8 @@ def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, sa
                         if previous_amounts is None:
                             previous_amounts = _tree_amounts(measured_tree(tree_oid(previous_anchor), False)[1])
                         delta = tuple(new - old for new, old in zip(amounts, previous_amounts, strict=True))
-                        _must(_net_change(git, previous_anchor, anchor) == delta, "stock_mainline_transition")
+                        _must(_net_change(git, previous_anchor, anchor, fetch_blobs) == delta,
+                              "stock_mainline_transition")
                         added["stock_transitions_checked"] += 1
                     if previous_anchor != anchor:
                         added["stock_states_checked"] += 1
@@ -566,6 +627,8 @@ def _verify_scope(root, scope, pinned, git, ranges, classifier, level, stage, sa
             if serial_progress and (day == last or day[-2:] in {"01", "08", "15", "22"} or added["commits_checked"]
                                     or added["stock_states_checked"]):
                 progress({"through": day, "coverage": dict(totals)})
+        except VerificationLimit:
+            raise
         except SourceMismatch as error:
             serial_progress = False
             issues.append({"repository_id": rid, "family": family, "date": day, "reason": str(error)})
@@ -583,7 +646,10 @@ def _arguments(argv):
     parser.add_argument("--workspace", type=pathlib.Path, default=default_workspace())
     parser.add_argument("--candidate", type=pathlib.Path, help="Use the candidate at this path")
     parser.add_argument("--level", choices=("standard", "full"), default="standard")
+    parser.add_argument("--timeout-seconds", type=_positive, default=12600)
+    parser.add_argument("--max-diff-seconds", type=_positive, default=300)
     parser.add_argument("--report", type=pathlib.Path, help="Optional JSON coverage and mismatches")
+    parser.add_argument("--quiet", action="store_true", help="Print only aggregate verification results")
     args = parser.parse_args(argv)
     if args.start and args.end and args.end < args.start or args.full_history and (args.start or args.end):
         parser.error("Select full history or an ordered UTC date interval")
@@ -611,71 +677,123 @@ def _scope_slice(scopes, repositories, args):
     return checks
 
 
-def main(argv=None):
-    args = _arguments(argv)
-    try:
-        workspace = args.workspace.expanduser().resolve()
-        state_dir = workspace / "state"
-        plan_bytes = (state_dir / "plan.json").read_bytes()
-        plan = json.loads(plan_bytes)
-        candidate = (args.candidate or pathlib.Path(plan["output"])).expanduser().resolve()
-        manifest_path = candidate / "reconstruction.json"
-        digest = _digest(manifest_path)
-        checkout = pathlib.Path(__file__).resolve().parents[1]
-        manifest = publish.read_reconstruction_manifest(candidate, repository=checkout)
-        root = candidate / "observations"
-        publish.validate_observations(root)
-        repositories = {str(repo["id"]): repo for repo in plan["repositories"]}
-        checks = _scope_slice(manifest["scopes"], repositories.values(), args)
-        ranges = daily.reconstruction_ranges(root)
-        classifier = load_rules()
-        _must(manifest["measurement_rules"] == classifier.rules_digest, "verification_measurement_rules_changed")
-        fingerprint = hashlib.sha256(plan_bytes)
-        for value in (digest, args.level, classifier.fingerprint, _digest(pathlib.Path(__file__))):
+def verify_candidate(candidate, checkout, repositories, *, git_paths, level="full", deadline=None, git_timeout=300,
+                     blob_fetchers=None, progress_directory=None, selection=None, disk_limits=None, diff_memory=None):
+    """Verify candidate scopes and write the protected full-verification receipt.
+
+    Repositories and Git paths are keyed by repository ID. An optional blob fetcher
+    accepts a list of exact missing object IDs for its pinned source. The report
+    contains source pins and belongs only to the protected workspace.
+    """
+    manifest_path = candidate / "reconstruction.json"
+    digest = _digest(manifest_path)
+    manifest = publish.read_reconstruction_manifest(candidate, repository=checkout)
+    root = candidate / "observations"
+    publish.validate_observations(root)
+    checks = _scope_slice(manifest["scopes"], repositories.values(), selection) if selection else manifest["scopes"]
+    ranges = daily.reconstruction_ranges(root)
+    classifier = load_rules()
+    _must(manifest["measurement_rules"] == classifier.rules_digest, "verification_measurement_rules_changed")
+    progress_path = None
+    if progress_directory is not None:
+        fingerprint = hashlib.sha256(json.dumps(repositories, sort_keys=True).encode("utf-8"))
+        for value in (digest, level, classifier.fingerprint, _digest(pathlib.Path(__file__))):
             fingerprint.update(value.encode("ascii"))
-        fingerprint = fingerprint.hexdigest()
-        progress_path = state_dir / f"verification-{fingerprint}.json"
-        saved = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
-        report = {"manifest_sha256": digest, "level": args.level, "issues": [], "verified_scopes": [], "coverage": []}
-        for scope in checks:
-            rid = scope["repository_id"]
-            repo_path = workspace / "git" / rid
-            ident = ":".join(scope[name] for name in ("repository_id", "head_oid", "family", "start", "end"))
+        progress_path = progress_directory / f"verification-{fingerprint.hexdigest()}.json"
+    saved = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path and progress_path.exists() else {}
+    report = {"manifest_sha256": digest, "level": level, "issues": [], "verified_scopes": [], "coverage": []}
+    run_git = partial(_git, git_timeout=git_timeout, deadline=deadline, disk_limits=disk_limits)
+    diff_git = partial(run_git, memory=diff_memory)
+    graph_key, graph = None, None
+    for scope in checks:
+        rid, head = scope["repository_id"], scope["head_oid"]
+        ident = ":".join(scope[name] for name in ("repository_id", "head_oid", "family", "start", "end"))
 
-            def git(*args, **kwargs):
-                return _git(args, repo=repo_path, **kwargs)
+        def git(*args, **kwargs):
+            return run_git(args, repo=git_paths.get(rid), **kwargs)
 
-            def checkpoint(progress):
+        def checkpoint(progress):
+            if progress_path is not None:
                 saved[ident] = progress
                 _atomic_json(progress_path, saved)
 
-            try:
-                pinned = repositories.get(rid, {})
-                _must((pinned.get("head_oid") or "") == scope["head_oid"] and "total_commits" in pinned,
-                      "candidate_pin_not_in_workspace")
-                with tempfile.TemporaryDirectory(dir=state_dir, prefix="verify-") as temporary:
-                    coverage, issues = _verify_scope(root, scope, pinned, git, ranges, classifier, args.level,
-                                                     pathlib.Path(temporary), saved.get(ident, {}), checkpoint)
-                report["coverage"].append({**scope, **coverage})
-            except SourceMismatch as error:
-                issues = [{"repository_id": rid, "family": scope["family"], "reason": str(error)}]
-            report["issues"].extend(issues)
-            if not issues:
-                report["verified_scopes"].append(scope)
-        if not report["issues"] and args.level == "full" and checks == manifest["scopes"]:
-            _must(digest == _digest(manifest_path), "verification_candidate_changed")
-            _must(publish.read_reconstruction_manifest(candidate, repository=checkout) == manifest,
-                  "verification_candidate_changed")
-            receipt = {key: value for key, value in report.items() if key != "coverage"}
-            _atomic_json(candidate / "verification.json", receipt)
+        try:
+            pinned = repositories.get(rid, {})
+            _must((pinned.get("head_oid") or "") == head and "total_commits" in pinned,
+                  "candidate_pin_not_in_workspace")
+            _must(not head or git_paths.get(rid) is not None, "candidate_pin_not_in_workspace")
+            if graph_key != (rid, head):
+                graph = _graph(git, head, pinned)
+                graph_key = rid, head
+            with tempfile.TemporaryDirectory(dir=progress_directory or candidate.parent, prefix="verify-") as temporary:
+                coverage, issues = _verify_scope(
+                    root, scope, pinned, git, ranges, classifier, level, pathlib.Path(temporary), saved.get(ident, {}),
+                    checkpoint, graph=graph, fetch_blobs=(blob_fetchers or {}).get(rid), diff_git=diff_git,
+                    deadline=deadline, disk_limits=disk_limits,
+                )
+            report["coverage"].append({**scope, **coverage})
+        except SourceMismatch as error:
+            issues = [{"repository_id": rid, "family": scope["family"], "reason": str(error)}]
+        report["issues"].extend(issues)
+        if not issues:
+            report["verified_scopes"].append(scope)
+        if deadline is not None and time.monotonic() >= deadline:
+            if not any(issue["reason"] == "verification_run_budget" for issue in issues):
+                report["issues"].append({"reason": "verification_run_budget"})
+            break
+    if not report["issues"] and level == "full" and checks == manifest["scopes"]:
+        _must(digest == _digest(manifest_path), "verification_candidate_changed")
+        _must(publish.read_reconstruction_manifest(candidate, repository=checkout) == manifest,
+              "verification_candidate_changed")
+        receipt = {key: value for key, value in report.items() if key != "coverage"}
+        _atomic_json(candidate / "verification.json", receipt)
+    return report
+
+
+def main(argv=None):
+    args = _arguments(argv)
+    native = None
+    try:
+        workspace = args.workspace.expanduser().resolve()
+        state_dir = workspace / "state"
+        plan = json.loads((state_dir / "plan.json").read_bytes())
+        candidate = (args.candidate or pathlib.Path(plan["output"])).expanduser().resolve()
+        checkout = pathlib.Path(__file__).resolve().parents[1]
+        repositories = {str(repo["id"]): repo for repo in plan["repositories"]}
+        git_paths = {rid: workspace / "git" / rid for rid in repositories}
+        deadline = time.monotonic() + args.timeout_seconds
+        public_only = plan.get("request", {}).get("public_only", False)
+        token = "" if public_only else os.environ.get("OBSERVATORY_TOKEN", "")
+        fetchers = {}
+        if token or public_only:
+            native = NativeWork(token, deadline, workspace=workspace)
+            context = {"deadline": native.deadline, "native_env": native.env, "native_promisor": True,
+                       "native_disk_limits": native.disk_limits, "native_stop": native.stop}
+
+            def fetch(pinned, oids):
+                source = native(pinned, pinned["head_oid"])
+                GitObjects(source, context).fetch_blobs(oids)
+
+            fetchers = {rid: partial(fetch, pinned) for rid, pinned in repositories.items()
+                        if pinned.get("head_oid") and git_paths[rid].is_dir()}
+        report = verify_candidate(candidate, checkout, repositories, git_paths=git_paths, blob_fetchers=fetchers,
+                                  level=args.level, deadline=deadline, git_timeout=args.max_diff_seconds,
+                                  progress_directory=state_dir, selection=args)
         if args.report:
             _atomic_json(args.report, report)
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        if args.quiet:
+            print(json.dumps({"level": report["level"], "verified_scopes": len(report["verified_scopes"]),
+                              "issues": len(report["issues"])}))
+        else:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
         return int(bool(report["issues"]))
     except (OSError, ValueError, KeyError, publish.PublicationError) as error:
         reason = str(error) if isinstance(error, (SourceMismatch, publish.PublicationError)) else "verification_input_unavailable"
         print(f"Verification aborted: {reason}", file=sys.stderr)
         return 2
+    finally:
+        if native is not None:
+            native.close()
 
 
 if __name__ == "__main__":

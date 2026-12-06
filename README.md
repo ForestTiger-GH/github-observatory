@@ -45,7 +45,7 @@ Start with [Repository statistics and profiles](profiles/README.md) for identity
 
 The scheduled [public collection workflow](.github/workflows/collect.yml) runs at 02:17 UTC; scheduled and manual dispatches choose the latest fully closed UTC day at startup. Daily Traffic admits the first valid result for that day; earlier buckets and missed days are preserved rather than replayed. Rolling top lists describe the current acquisition window.
 
-Historical reconstruction and archive recovery produce local candidates. The protected reconstruction workspace retains pinned objects, progress and verification reports across runs. Historical Traffic and official Linguist snapshots require preserved source observations, and the historical GitHub default head requires direct evidence.
+Run the [public historical workflow](.github/workflows/reconstruct.yml) on `main` to fill closed-day Git coverage. It verifies and publishes bounded intervals and resumes from admitted evidence. Local reconstruction and archive recovery also support protected candidates. Historical Traffic and official Linguist snapshots require preserved source observations, and the historical GitHub default head requires direct evidence.
 
 ## Operation and validation
 

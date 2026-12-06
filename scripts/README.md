@@ -23,6 +23,28 @@ When historical state coverage is missing, `stock_recovery_plan` reports the rep
 
 ## Historical reconstruction
 
+Open **Actions → Reconstruct Historical Observations → Run workflow**, select
+`main`, and start the run. The [historical workflow](../.github/workflows/reconstruct.yml)
+uses the source credential already configured for collection. It discovers
+accessible repositories and processes intervals of up to 30 closed UTC days.
+Each interval passes independent Git verification before its evidence is
+published to `main`. The two workflows share a write queue. A resource-limited
+interval can be split down to a single day. A remaining gap is reported as
+pending. An intrinsic encoding limit can be admitted with explicit coverage.
+
+Dispatch the workflow again to continue from published coverage after an
+interruption or a run budget is reached. The run log reports aggregate outcomes.
+Source Git objects and detailed verification stay in the runner's protected
+temporary workspace. Git reconstruction covers history, flow, and stock.
+Provider and Traffic observations can be recovered from preserved records as
+described under [Archive recovery](#archive-recovery).
+
+Scheduled reconstruction is opt-in. Setting the repository Actions variable
+`OBSERVATORY_ENABLE_SCHEDULED_BACKFILL` to `true` enables runs at 08:17, 14:17,
+and 20:17 UTC.
+
+### Local engineering
+
 [reconstruct.py](reconstruct.py) measures reachable Git history and dated Git-derived state in a protected workspace outside the checkout. Plan the full portfolio, then start the same scope without `--plan`.
 
 ```bash
@@ -34,7 +56,7 @@ python scripts/reconstruct.py --status
 - Use `--all` for the repositories accessible to the owner credential, or repeat `--repository` with exact names, qualified names or stable IDs. `--public-only` explicitly limits discovery and Git access to public sources.
 - Use `--start` and `--end` for an inclusive closed UTC interval. `--workspace` selects the local directory used for Git objects, progress, candidates and reports. `--output` selects an explicit candidate directory.
 - Repeat `--family` to select `history`, `flow` or `stock`; the default includes all three. Flow reconstruction also reconciles its census.
-- For owner-scoped discovery provide `OBSERVATORY_TOKEN` and keep `OBSERVATORY_MEMBERSHIP_KEY` stable across token rotation. Rerun the same scope to resume against its pinned sources. `--remeasure` starts a new measurement of the selected scope. Budget options are available through `--help`.
+- For owner-scoped discovery provide `OBSERVATORY_TOKEN`. Set `OBSERVATORY_MEMBERSHIP_KEY` to preserve population identities across token rotation. In its absence the source token derives the membership key, so a token change requires existing identities to be reconciled. Rerun the same scope to resume against its pinned sources. `--remeasure` starts a new measurement of the selected scope. Budget options are available through `--help`.
 
 Events are attributed by UTC committer date within the verified reachable graph. Reconstructed state follows the selected first-parent history. Existing observed state, provider statistics and Traffic retain independent provenance.
 

@@ -146,6 +146,11 @@ def _signature(key: str, *parts: Any) -> str:
     return hmac.new(key.encode(), encoded, hashlib.sha256).hexdigest()
 
 
+def membership_secret(token: str) -> str:
+    configured = os.environ.get("OBSERVATORY_MEMBERSHIP_KEY", "")
+    return configured or (_signature(token, "observatory-membership-fallback-v1") if token else "")
+
+
 class DailyCandidate:
     """Whole-scope replacements over immutable, validated source partitions."""
 
@@ -557,9 +562,17 @@ def _history_rows(repoid: str, counts: dict[str, int], stamp: str) -> list[dict]
     ]
 
 
+def _settled_control(control: dict, metric: str) -> bool:
+    return control.get("status") in {"complete", "not_applicable"} or (
+        metric in {"coverage.stock_text", "coverage.flow_text_removed", "coverage.flow_text_inserted"}
+        and control.get("status") in {"partial", "unavailable"}
+        and control.get("reason") == "unsupported_encoding"
+    )
+
+
 def _linked_flow(controls: dict, basis: str, optional: tuple[str, ...]) -> bool:
     return bool(basis) and all(
-        (old := controls.get(metric, {})).get("status") in {"complete", "not_applicable"}
+        _settled_control(old := controls.get(metric, {}), metric)
         and old.get("basis") == basis
         for metric in COVERAGE["flow"] if metric not in optional
     )
@@ -1362,9 +1375,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         overrides = checkpoint_root / "classification-overrides.json"
     classifier = load_rules(overrides_path=overrides if overrides and overrides.exists() else None)
     options = _measurement_options(args, classifier)
-    owner_key = os.environ.get("OBSERVATORY_MEMBERSHIP_KEY", "")
-    membership_key = owner_key or uuid.uuid4().hex + uuid.uuid4().hex
-    membership_key_id = _signature(owner_key, "observatory-membership-key") if owner_key else ""
+    membership_key = membership_secret(credential)
+    membership_key_id = _signature(membership_key, "observatory-membership-key")
     stock_fingerprint = materials.stock_fingerprint(options)
     candidate = DailyCandidate(root)
     global_scope = {"id": "", "full_name": ""}

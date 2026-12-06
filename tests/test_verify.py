@@ -77,14 +77,14 @@ class SourceVerificationTest(unittest.TestCase):
             env={**os.environ, "GIT_AUTHOR_DATE": day + "T12:00:00Z", "GIT_COMMITTER_DATE": day + "T12:00:00Z"},
         ).decode("ascii").strip()
 
-    def check_scope(self, family):
+    def check_scope(self, family, repository=None, **options):
         scope = {"repository_id": REPO["id"], "head_oid": self.head.head_oid, "family": family, "start": FIRST, "end": LAST}
 
         def git(*args, **kwargs):
-            return verify._git(args, repo=self.repository, **kwargs)
+            return verify._git(args, repo=repository or self.repository, **kwargs)
 
         return verify._verify_scope(self.root, scope, self.pin, git, daily.reconstruction_ranges(self.root),
-                                    load_rules(), "full", self.workspace, {}, lambda _: None)
+                                    load_rules(), "full", self.workspace, {}, lambda _: None, **options)
 
     def test_verifies_census_stock_and_flow_with_a_merge_and_encoded_text(self):
         history_report, issues = self.check_scope("history")
@@ -108,3 +108,32 @@ class SourceVerificationTest(unittest.TestCase):
         publish.validate_observations(self.root)
         _coverage, issues = self.check_scope("flow")
         self.assertTrue(any(issue["reason"] == "characters_added" and issue["date"] == day for issue in issues), issues)
+
+    def test_verifies_existing_flow_and_stock_with_an_unhydrated_source(self):
+        self.git("config", "uploadpack.allowFilter", "true")
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        expected = {self.git("rev-parse", revision) for revision in
+                    ("HEAD:material.txt", "HEAD~2:material.txt", "HEAD:side.txt")}
+        for family in ("flow", "stock"):
+            with self.subTest(family=family):
+                partial = self.workspace / f"partial-{family}"
+                subprocess.check_output(["git", "-c", "protocol.file.allow=always", "clone", "--bare",
+                                         "--filter=blob:none", self.repository.as_uri(), str(partial)],
+                                        stderr=subprocess.PIPE)
+                acquired = set()
+
+                def fetch_blobs(oids):
+                    subprocess.check_output(["git", "-C", str(partial), "-c", "protocol.file.allow=always",
+                                             "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refetch",
+                                             "--no-filter", "origin", *oids], stderr=subprocess.PIPE)
+                    acquired.update(oids)
+
+                _, missing = self.check_scope(family, partial)
+                self.assertTrue(any(issue["reason"] == "missing_source_blob" for issue in missing), missing)
+                _, issues = self.check_scope(family, partial, fetch_blobs=fetch_blobs)
+                self.assertEqual(issues, [])
+                self.assertEqual(acquired, expected)
+
+    def test_git_uses_the_remaining_verification_budget(self):
+        with self.assertRaisesRegex(verify.VerificationLimit, "verification_run_budget"):
+            verify._git(("rev-parse", "HEAD"), repo=self.repository, deadline=time.monotonic() - 1)

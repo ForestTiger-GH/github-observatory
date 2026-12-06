@@ -1,0 +1,5 @@
+# Keep canonical CSV bytes, including line endings inside quoted fields.
+observations/**/*.csv -text
+metadata/**/*.csv -text
+
+classification/*.json text eol=lf

@@ -1,0 +1,67 @@
+name: Reconstruct Historical Observations
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 8,14,20 * * *"
+
+permissions: {}
+
+jobs:
+  reconstruct:
+    if: >-
+      github.repository == 'ForestTiger-GH/github-observatory' && github.ref == 'refs/heads/main' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      (github.event_name == 'workflow_dispatch' || vars.OBSERVATORY_ENABLE_SCHEDULED_BACKFILL == 'true')
+    concurrency:
+      group: github-observatory-write
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    permissions:
+      contents: write
+    env:
+      OBSERVATORY_OWNER: ForestTiger-GH
+
+    steps:
+      - name: Set job deadline
+        shell: bash
+        run: |
+          started=$(date -u +%s)
+          printf 'OBSERVATORY_JOB_START_UNIX=%s\nOBSERVATORY_JOB_DEADLINE_UNIX=%s\n' \
+            "$started" "$((started + 180 * 60))" >> "$GITHUB_ENV"
+
+      - name: Checkout current Observatory main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Prepare protected ephemeral runtime
+        shell: bash
+        run: |
+          umask 077
+          runtime=$(mktemp -d "$RUNNER_TEMP/observatory-backfill.XXXXXXXX")
+          mkdir "$runtime/backfill" "$runtime/work"
+          printf 'OBSERVATORY_BACKFILL_ROOT=%s/backfill\nTMPDIR=%s/work\n' \
+            "$runtime" "$runtime" >> "$GITHUB_ENV"
+
+      - name: Reconstruct, verify and publish closed-day history
+        shell: bash
+        env:
+          OBSERVATORY_TOKEN: ${{ secrets.OBSERVATORY_TOKEN }}
+          OBSERVATORY_MEMBERSHIP_KEY: ${{ secrets.OBSERVATORY_MEMBERSHIP_KEY }}
+          OBSERVATORY_PUBLISH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/backfill.py --workspace "$OBSERVATORY_BACKFILL_ROOT" \
+            2>"$OBSERVATORY_BACKFILL_ROOT/diagnostics.log"

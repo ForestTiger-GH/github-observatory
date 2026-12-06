@@ -101,10 +101,14 @@ class ReconstructionPublicationTests(unittest.TestCase):
         self.assertEqual(git(self.origin, "rev-parse", "main^"), updated)
 
     def test_rule_digest_tolerates_checkout_line_endings(self):
-        expected = classification.load_rules(self.rules).rules_digest
+        contents = {}
         for name in classification.MEASUREMENT_RULE_FILES:
             rule = self.rules / name
-            rule.write_bytes(rule.read_bytes().replace(b"\n", b"\r\n"))
+            contents[name] = rule.read_bytes().replace(b"\r\n", b"\n")
+            rule.write_bytes(contents[name])
+        expected = classification.load_rules(self.rules).rules_digest
+        for name, content in contents.items():
+            (self.rules / name).write_bytes(content.replace(b"\n", b"\r\n"))
         self.assertEqual(classification.load_rules(self.rules).rules_digest, expected)
 
     def test_rejects_receipt_mismatch_and_undeclared_changes(self):
