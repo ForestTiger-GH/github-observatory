@@ -24,6 +24,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,=,coverage.traffic_views,,,,,,,complete,2026-11-08T08:17:27Z,,,=,,,,,
 1144531837,=,repository_present,,,,,,1,complete,2026-10-26T07:12:53Z,,,=,,,,,
 1144531837,=,unique_clones,,,,,,1,complete,2026-11-08T08:17:27Z,,,=,,,,,
+1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:07:59Z,,,git_reconstruction,,2026-09-26,2026-10-25,,
 1169024420,ForestTiger-GH/lincore-dock-private,coverage.traffic_clones,,,,,,,complete,2026-11-07T07:58:47Z,,,run_start_proxy,,,,,
 1169024420,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-26T07:12:53Z,,,=,,,,,
 1169024420,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
