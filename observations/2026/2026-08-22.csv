@@ -1,5 +1,6 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 ,,coverage.discovery,,,,,,,not_observed,,,,,,,,,
+1279514466,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T17:25:31Z,,,git_reconstruction,1a42a4c08569c97b786ac705418c592daf3b40d9b375423b03e608e69f4bc8a6,2026-08-05,2026-08-22,,
 1341646865,ForestTiger-GH/MADAR,commits,,,,non_merge,,292,complete,2026-12-06T10:21:27Z,,,source_observation,,,,,
 1341646865,=,coverage.flow_after,,,,non_merge,,,not_observed,=,,,=,94ee62bc9adb415ab7ae76347f1a59355e6b0290407d45a1b41c6343815f0bf4,,,pending_replay,
 1341646865,=,coverage.flow_before,,,,non_merge,,,not_observed,=,,,=,94ee62bc9adb415ab7ae76347f1a59355e6b0290407d45a1b41c6343815f0bf4,,,pending_replay,
