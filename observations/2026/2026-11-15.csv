@@ -10,6 +10,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1016958961,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
 1016958961,=,coverage.traffic_views,,,,,,,complete,2026-11-29T09:38:24Z,,,=,,,,,
 1016958961,=,repository_present,,,,,,1,complete,2026-11-16T08:45:48Z,,,=,,,,,
+1124795931,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:29:33Z,,,git_reconstruction,,2026-10-25,2026-11-15,,
 1124795931,ForestTiger-GH/LIN-Core,coverage.traffic_clones,,,,,,,complete,2026-11-29T09:38:24Z,,,run_start_proxy,,,,,
 1124795931,=,coverage.traffic_paths,,,,,,,not_applicable,2026-11-16T08:45:48Z,,,=,,,,,
 1124795931,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
