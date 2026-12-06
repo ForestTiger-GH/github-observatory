@@ -1120,13 +1120,16 @@ def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     return expand_day(rows, date)
 
 
-def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
+def read_planning_rows(root: str | Path, day: str | dt.date, *, stock_checks: bool = False) -> list[dict[str, str]]:
     """Read sources and controls for planning without decoding stock or Linguist bodies."""
     date = _day(day)
-    planning = {"coverage.history", "coverage.history_channel", "coverage.history_refresh",
+    planning = {"coverage.history", "coverage.history_channel", "coverage.history_refresh", "coverage.reconstructed_range",
                 "commits", "flow.empty", "history.empty", *_FLOW_CONTROLS}
-    rows = [item for item in read_physical(root, date)
-            if item["metric"] in planning and not _is_material(item)]
+    source = read_physical(root, date)
+    if stock_checks:
+        source = expand_state_confirmations(source, date)
+        planning |= {"coverage.state", "coverage.state_reconstructed"}
+    rows = [item for item in source if item["metric"] in planning and not _is_material(item)]
     observed = {}
     for item in _expand_flows(rows, date):
         if item["metric"] == "unique_changed_paths":

@@ -12,11 +12,11 @@ import io
 import tempfile
 import time
 from collections import defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from typing import Any, BinaryIO
 
-from classification import CONTROL_CHARACTERS, DIMENSIONS, load_rules, measured_content_kind
+from classification import CONTROL_CHARACTERS, DIMENSIONS, ENCODING_MARKS, load_rules, measured_content_kind, text_encoding
 from github_api import GitHubAPIError
 from native_work import FETCH_SECONDS, GIB, MIB, OID, check_disk, git_process, isolated_env
 
@@ -41,19 +41,21 @@ MAX_BLOB_BYTES = 100 * MIB
 MAX_REPO_BLOB_BYTES = GIB
 MAX_REPO_BLOBS = 100_000
 STREAM_BLOCK = MIB
-_IMPLEMENTATION_FINGERPRINT = hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
+_IMPLEMENTATION_FINGERPRINT = hashlib.sha256(
+    pathlib.Path(__file__).read_bytes() + pathlib.Path(__file__).with_name("classification.py").read_bytes(),
+).hexdigest()
 
 
-def _cache_fingerprint(context: dict, *settings: bool) -> str:
+def _cache_fingerprint(context: dict, *settings: int | bool) -> str:
     classifier = context.get("classifier") or load_rules()
-    inputs = (_IMPLEMENTATION_FINGERPRINT, classifier.fingerprint,
-              context.get("max_content_bytes", MAX_BLOB_BYTES), *settings)
+    inputs = (_IMPLEMENTATION_FINGERPRINT, classifier.fingerprint, *settings)
     return hashlib.sha256(repr(inputs).encode("ascii")).hexdigest()
 
 
 def stock_fingerprint(context: dict) -> str:
     """Bind private stock reuse to its effective measurement inputs."""
-    return _cache_fingerprint(context, context.get("measure_text", True), context.get("inspect_lfs", False))
+    return _cache_fingerprint(context, context.get("max_content_bytes", MAX_BLOB_BYTES),
+                              context.get("measure_text", True), context.get("inspect_lfs", False))
 
 
 def now() -> str:
@@ -256,64 +258,75 @@ def _amounts(group: dict, metrics: dict[str, Measure], closed: bool, *, empty: b
 
 @dataclass(frozen=True)
 class BlobReading:
-    """Bounded prefix and whole-blob observations from verified input bytes."""
+    """Whole-blob observations from verified input bytes."""
 
-    prefix: bytes
     kind: str
     size: int
     lines: int
     characters: int
+    encoding: str
+    lfs_bytes: int
     path: pathlib.Path | None = None
+    oid: str = ""
 
     @property
     def text_amounts(self) -> tuple[int, int, int]:
         return self.lines, self.characters, self.size
 
 
-def _inspect_blob(source: BinaryIO, size: int, path: pathlib.Path | None = None) -> BlobReading:
-    prefix = b""
-    decoder = codecs.getincrementaldecoder("utf-8")("strict")
-    utf8 = True
-    has_nul = False
-    last_lf = False
+def _inspect_blob(source: BinaryIO, size: int, path: pathlib.Path | None = None, *,
+                  default_encoding: str = "utf-8") -> BlobReading:
     prefix_limit = LFS_MAX_BYTES if size < LFS_MAX_BYTES else 256
+    prefix = source.read(min(size, prefix_limit))
+    if len(prefix) != min(size, prefix_limit):
+        raise ValueError("invalid_native_blob")
+    encoding = text_encoding(prefix, default_encoding)
+    decoder = codecs.getincrementaldecoder(encoding)("strict")
+    valid = True
+    has_nul = last_lf = False
     characters = lines = controls = 0
 
     def feed(sink: BinaryIO | None) -> None:
-        nonlocal prefix, utf8, has_nul, last_lf, characters, lines, controls
+        nonlocal valid, has_nul, last_lf, characters, lines, controls
         remaining = size
-        while remaining:
-            chunk = source.read(min(remaining, STREAM_BLOCK))
-            if not chunk:
-                raise ValueError("invalid_native_blob")
+        chunk = prefix
+        while True:
             if sink is not None:
                 sink.write(chunk)
             remaining -= len(chunk)
-            if len(prefix) < prefix_limit:
-                prefix += chunk[:prefix_limit - len(prefix)]
-            last_lf = chunk.endswith(b"\n")
-            lines += chunk.count(b"\n")
-            has_nul = has_nul or b"\0" in chunk
-            if utf8:
+            if encoding in ("utf-8", "cp1251") and b"\0" in chunk:
+                has_nul = True
+            if valid:
                 try:
                     decoded = decoder.decode(chunk, final=remaining == 0)
+                    if decoded:
+                        last_lf = decoded.endswith("\n")
+                        has_nul = has_nul or "\0" in decoded
+                        lines += decoded.count("\n")
                     characters += len(decoded)
                     if not decoded.isprintable():
                         controls += sum(1 for _ in CONTROL_CHARACTERS.finditer(decoded))
                 except UnicodeDecodeError:
-                    utf8 = False
+                    valid = False
+            if not remaining:
+                break
+            chunk = source.read(min(remaining, STREAM_BLOCK))
+            if not chunk:
+                raise ValueError("invalid_native_blob")
 
     if path is None:
         feed(None)
     else:
         with path.open("wb") as sink:
             feed(sink)
-    classification_points = characters - int(prefix.startswith(b"\xef\xbb\xbf"))
-    kind = measured_content_kind(prefix, has_nul, utf8, classification_points, controls)
+    classification_points = characters - int(any(prefix.startswith(mark) for mark, _ in ENCODING_MARKS))
+    kind = measured_content_kind(prefix, has_nul and (valid or encoding in ("utf-8", "cp1251")),
+                                 valid, classification_points, controls)
     if path is not None and kind != "text":
         path.unlink()
         path = None
-    return BlobReading(prefix, kind, size, lines + int(size > 0 and not last_lf), characters, path)
+    return BlobReading(kind, size, lines + int(characters > 0 and not last_lf), characters, encoding,
+                       _lfs_size(prefix) or 0 if size < LFS_MAX_BYTES else 0, path)
 
 
 class GitObjects:
@@ -328,6 +341,10 @@ class GitObjects:
         if "GIT_ASKPASS" in base_env:
             self.env["GIT_ASKPASS"] = base_env["GIT_ASKPASS"]
         self.disk = path if self.promisor and context.get("git_repository") is None else None
+        self.disk_limits = context.get("native_disk_limits")
+        self.stop = context.get("native_stop")
+        if self.disk_limits is not None:
+            self.disk = context.get("native_disk_root", path)
         self.base = ["git", "-c", f"core.hooksPath={os.devnull}", "-c", f"core.attributesFile={os.devnull}",
                      "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
                      "-c", "credential.helper=", "-C", str(path)]
@@ -337,7 +354,7 @@ class GitObjects:
         deadline = min(self.deadline, time.monotonic() + seconds)
         try:
             with git_process(self.base + args, env=self.env, deadline=deadline, input_data=input_data,
-                             disk=self.disk) as (process, errors):
+                             disk=self.disk, disk_limits=self.disk_limits, stop=self.stop) as (process, errors):
                 data = process.stdout.read(128 * MIB + 1)
                 if len(data) > 128 * MIB:
                     raise RuntimeError("run_budget")
@@ -366,8 +383,22 @@ class GitObjects:
                     sizes[oid] = int(columns[2])
         return sizes
 
-    def read_blobs(self, requested: dict[str, int], storage: pathlib.Path | None,
-                   stats: dict) -> tuple[dict[str, BlobReading], dict[str, str]]:
+    def acquire_sizes(self, oids: Iterable[str], sizes: dict[str, int]) -> None:
+        """Complete missing size metadata from individually pinned promisor objects."""
+        wanted = sorted({oid for oid in oids if OID.fullmatch(oid)})
+        for offset in range(0, len(wanted), 64):
+            batch = wanted[offset:offset + 64]
+            self.fetch_blobs(batch)
+            sizes.update(self.sizes(batch))
+
+    def fetch_blobs(self, oids: list[str]) -> None:
+        # A partial clone may advertise commits whose reachable blobs it does not hold.
+        self.run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refetch", "--no-filter", "origin", *oids],
+                 seconds=FETCH_SECONDS)
+
+    def read_blobs(self, requested: dict[str, int], storage: pathlib.Path | None, stats: dict,
+                   encoding: str = "utf-8", saved: Callable[[str, BlobReading], None] | None = None
+                   ) -> tuple[dict[str, BlobReading], dict[str, str]]:
         result, limitations = {}, {}
         args = ["cat-file", "--batch"]
         for batch in _blob_batches(requested):
@@ -377,12 +408,12 @@ class GitObjects:
                     local = self.sizes(batch)
                     missing = [oid for oid in batch if oid not in local]
                     if missing:
-                        self.run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-                                  "--no-filter", "origin", *missing], seconds=FETCH_SECONDS)
+                        self.fetch_blobs(missing)
                 if storage is not None:
-                    check_disk(self.disk or storage, incoming=sum(requested[oid] for oid in batch))
+                    check_disk(self.disk or storage, incoming=sum(requested[oid] for oid in batch), limits=self.disk_limits)
                 with git_process(self.base + args, env=self.env, deadline=self.deadline,
-                                 disk=self.disk, input_data=("\n".join(batch) + "\n").encode()) as (process, _):
+                                 disk=self.disk, disk_limits=self.disk_limits, stop=self.stop,
+                                 input_data=("\n".join(batch) + "\n").encode()) as (process, _):
                     source = process.stdout
                     for oid in batch:
                         header = source.readline(256).split()
@@ -391,13 +422,13 @@ class GitObjects:
                             continue
                         if header != [oid.encode(), b"blob", str(requested[oid]).encode()]:
                             raise ValueError("invalid_native_blob")
-                        path = storage / oid if storage is not None else None
-                        reading = _inspect_blob(source, requested[oid], path)
+                        path = storage / f"{oid}-{encoding}" if storage is not None else None
+                        reading = _inspect_blob(source, requested[oid], path, default_encoding=encoding)
                         stats["native_blob_bytes"] = stats.get("native_blob_bytes", 0) + reading.size
                         stats["native_blob_objects"] = stats.get("native_blob_objects", 0) + 1
                         if source.read(1) != b"\n":
                             raise ValueError("invalid_native_blob")
-                        received[oid] = reading
+                        received[oid] = replace(reading, oid=oid)
                     if source.read(1) or process.wait():
                         raise ValueError("invalid_native_blob")
                 result.update(received)
@@ -405,17 +436,44 @@ class GitObjects:
                 reason = "disk_budget" if isinstance(exc, OSError) else _native_reason(exc, "blob_fetch_failed")
                 if reason in {"run_budget", "disk_budget"}:
                     result.update(received)
+                    if saved is not None:
+                        for oid, reading in received.items():
+                            saved(oid, reading)
                     for oid in requested:
                         if oid not in result:
                             limitations.setdefault(oid, reason)
                     break
                 limitations.update({oid: reason for oid in batch})
+            if saved is not None:
+                for oid in received.keys() & result.keys():
+                    saved(oid, received[oid])
         return result, limitations
+
+    def materialize_blob(self, reading: BlobReading, destination: pathlib.Path, deadline: float) -> None:
+        """Spool a known blob for a new comparison without redoing its metrics."""
+        if not OID.fullmatch(reading.oid):
+            raise RuntimeError("blob_fetch_failed")
+        check_disk(self.disk or destination.parent, incoming=reading.size, limits=self.disk_limits)
+        with git_process(self.base + ["cat-file", "blob", reading.oid], env=self.env,
+                         deadline=min(self.deadline, deadline), disk=self.disk, disk_limits=self.disk_limits,
+                         timeout_code="text_diff_timeout", stop=self.stop) as (process, _):
+            remaining = reading.size
+            with destination.open("wb") as target:
+                while remaining:
+                    block = process.stdout.read(min(remaining, STREAM_BLOCK))
+                    if not block:
+                        raise RuntimeError("blob_fetch_failed")
+                    target.write(block)
+                    remaining -= len(block)
+            if process.stdout.read(1) or process.wait():
+                raise RuntimeError("blob_fetch_failed")
 
 
 def _native_reason(error: Exception, fallback: str) -> str:
     code = str(error)
-    return code if code in {"run_budget", "disk_budget", "graph_incomplete", "text_diff_timeout", "text_memory_limit"} else fallback
+    return code if code in {
+        "run_budget", "disk_budget", "graph_incomplete", "blob_size_limit", "text_diff_timeout", "text_memory_limit",
+    } else fallback
 
 
 def _blob_batches(requested: dict[str, int]) -> Iterable[list[str]]:
@@ -443,7 +501,7 @@ def _open_git(repo: Any, context: dict, head_oid: str | None) -> GitObjects:
 def _remote_blob_sizes(client: Any, repo: Any, oids: Iterable[str]) -> dict[str, int]:
     requested = sorted(set(oids))
     repository_id, full_name = _repo_parts(repo)
-    if not requested or client is None:
+    if not requested or client is None or getattr(client, "token", None) == "":
         return {}
     owner, name = full_name.split("/", 1)
     sizes = {}
@@ -483,8 +541,12 @@ def _http_blob(client: Any, repo: Any, oid: str, size: int) -> tuple[bytes | Non
         return None, "blob_fetch_failed"
 
 
+def _blob_key(entry: dict, classifier: Any, repository_id: str) -> tuple[str, str]:
+    return entry["sha"], classifier.encoding(entry["path"], repository_id)
+
+
 def _contents(client: Any, repo: Any, objects: GitObjects | None, entries: Iterable[dict], context: dict,
-              storage: pathlib.Path | None = None) -> tuple[dict[str, BlobReading], dict[str, str]]:
+              storage: pathlib.Path | None = None) -> tuple[dict[tuple[str, str], BlobReading], dict[tuple[str, str], str]]:
     budget = context.setdefault("blob_budget", {"used": 0, "objects": 0})
     maximum = context.get("max_content_bytes", MAX_BLOB_BYTES)
     total = context.get("max_total_content_bytes", MAX_REPO_BLOB_BYTES)
@@ -493,55 +555,82 @@ def _contents(client: Any, repo: Any, objects: GitObjects | None, entries: Itera
     requested, limitations = {}, {}
     selected_bytes = 0
     cached = context.get("stock_blob_cache") if storage is None else None
-    reused = {}
+    persistent = context.get("measurement_cache")
+    classifier = context.get("classifier") or load_rules()
+    repository_id, _ = _repo_parts(repo)
+    reused: dict[tuple[str, str], BlobReading] = {}
+
+    def save(oid: str, encoding: str, reading: BlobReading) -> None:
+        persistent.put("blob", (repository_id, oid, encoding, _IMPLEMENTATION_FINGERPRINT), [
+            reading.kind, reading.size, reading.lines, reading.characters, reading.encoding, reading.lfs_bytes,
+        ])
+
     for entry in entries:
-        oid, size = entry["sha"], _size(entry)
-        if cached is not None and oid in cached:
-            reused[oid] = cached[oid]
-        elif oid in requested:
+        key, size = _blob_key(entry, classifier, repository_id), _size(entry)
+        oid, encoding = key
+        if key in requested or key in reused or key in limitations:
             continue
-        elif size is None:
-            limitations[oid] = "blob_fetch_failed"
+        if cached is not None and key in cached:
+            reused[key] = cached[key]
+            continue
+        if persistent is not None:
+            previous = persistent.get("blob", repository_id, oid, encoding, _IMPLEMENTATION_FINGERPRINT)
+            if previous is not None and previous[1] == size:
+                reused[key] = BlobReading(*previous, oid=oid)
+                continue
+        if size is None:
+            limitations[key] = "blob_fetch_failed"
         elif size > maximum:
-            limitations[oid] = "blob_size_limit"
+            limitations[key] = "blob_size_limit"
         elif budget["used"] + selected_bytes + size > total or budget.get("objects", 0) + len(requested) >= max_objects:
-            limitations[oid] = "run_budget"
+            limitations[key] = "run_budget"
         else:
-            requested[oid] = size
+            requested[key] = size
             selected_bytes += size
+    fetched = {}
     if objects is not None:
-        fetched, native_limits = objects.read_blobs({oid: size for oid, size in requested.items() if OID.fullmatch(oid)},
-                                                    storage, stats)
-        limitations.update(native_limits)
-    else:
-        fetched = {}
+        by_encoding = defaultdict(dict)
+        for (oid, encoding), size in requested.items():
+            if OID.fullmatch(oid):
+                by_encoding[encoding][oid] = size
+        for encoding, objects_in_encoding in by_encoding.items():
+            callback = (lambda oid, reading: save(oid, encoding, reading)) if persistent is not None else None
+            read, native_limits = objects.read_blobs(objects_in_encoding, storage, stats, encoding, callback)
+            fetched.update({(oid, encoding): reading for oid, reading in read.items()})
+            limitations.update({(oid, encoding): reason for oid, reason in native_limits.items()})
     if client is not None:
         http_cap = context.get("max_http_content_objects", 500)
-        fallback = [oid for oid, size in requested.items() if oid not in fetched and size <= 9 * MIB][:http_cap]
-        for index, oid in enumerate(fallback):
+        fallback = [key for key, size in requested.items() if key not in fetched and size <= 9 * MIB][:http_cap]
+        for index, key in enumerate(fallback):
+            oid, encoding = key
             if time.monotonic() >= context.get("deadline", float("inf")):
                 limitations.update({remaining: "run_budget" for remaining in fallback[index:]})
                 break
-            if limitations.get(oid) in {"run_budget", "disk_budget"}:
+            if limitations.get(key) in {"run_budget", "disk_budget"}:
                 continue
-            content, reason = _http_blob(client, repo, oid, requested[oid])
+            content, reason = _http_blob(client, repo, oid, requested[key])
             if content is None:
-                limitations[oid] = reason
+                limitations[key] = reason
             else:
-                path = storage / oid if storage is not None and OID.fullmatch(oid) else None
+                path = storage / f"{oid}-{encoding}" if storage is not None and OID.fullmatch(oid) else None
                 try:
                     if path is not None:
-                        check_disk(objects.disk if objects and objects.disk is not None else storage, incoming=len(content))
-                    fetched[oid] = _inspect_blob(io.BytesIO(content), len(content), path)
+                        check_disk(objects.disk if objects and objects.disk is not None else storage,
+                                   incoming=len(content), limits=context.get("native_disk_limits"))
+                    reading = _inspect_blob(io.BytesIO(content), len(content), path, default_encoding=encoding)
+                    fetched[key] = replace(reading, oid=oid)
                 except (OSError, RuntimeError):
-                    limitations[oid] = "disk_budget"
+                    limitations[key] = "disk_budget"
+                else:
+                    if persistent is not None:
+                        save(oid, encoding, reading)
     budget["used"] += sum(reading.size for reading in fetched.values())
     budget["objects"] = budget.get("objects", 0) + len(fetched)
     if cached is not None:
         cached.update(fetched)
     return {**reused, **fetched}, {
-        **{oid: limitations.get(oid, "blob_fetch_failed") for oid in requested if oid not in fetched},
-        **{oid: reason for oid, reason in limitations.items() if oid not in fetched},
+        **{key: limitations.get(key, "blob_fetch_failed") for key in requested if key not in fetched},
+        **{key: reason for key, reason in limitations.items() if key not in fetched},
     }
 
 
@@ -644,18 +733,39 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     """Measure pinned structure and text independently, retaining a resumable aggregate prefix."""
     observed_at = context.get("head_observed_at") or context.get("head_observed_from") or now()
     classifier = context.get("classifier") or load_rules()
+    repository_id, _ = _repo_parts(repo)
+    tree_oid = context.get("head_tree_oid")
+    cache = context.get("measurement_cache")
+    cache_key = None
+    if cache is not None and tree_oid and OID.fullmatch(tree_oid):
+        cache_key = repository_id, tree_oid, _cache_fingerprint(
+            context, context.get("measure_text", True), context.get("inspect_lfs", False),
+        )
+    if cache is not None and cache_key is not None:
+        cached = cache.get("tree", *cache_key)
+        if cached is not None:
+            fields, details = cached
+            return {**fields, "observed_at": observed_at}, details
     tree = _stock_tree(client, repo, head_oid, context)
     measure_text = context.get("measure_text", True)
     inspect_lfs = context.get("inspect_lfs", False)
     blobs = sorted((entry.copy() for entry in tree.entries if entry["type"] == "blob"), key=lambda entry: entry["path"])
     sizes = context.setdefault("blob_sizes", {})
     need_size = {entry["sha"] for entry in blobs if _size(entry) is None and entry["sha"] not in sizes}
+    native = None
     if need_size and context.get("native_stock"):
         try:
-            sizes.update(_open_git(repo, context, head_oid).sizes(need_size))
+            native = _open_git(repo, context, head_oid)
+            sizes.update(native.sizes(need_size))
         except RuntimeError:
             pass
     sizes.update(_remote_blob_sizes(client, repo, need_size - sizes.keys()))
+    size_limit = ""
+    if native is not None and native.promisor and native.disk_limits is not None:
+        try:
+            native.acquire_sizes(need_size - sizes.keys(), sizes)
+        except RuntimeError as error:
+            size_limit = _native_reason(error, "blob_fetch_failed")
     for entry in blobs:
         if _size(entry) is None and entry["sha"] in sizes:
             entry["size"] = sizes[entry["sha"]]
@@ -666,10 +776,9 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     )
     candidates = [entry for entry in blobs[position:] if _git_kind(entry) == "file" and (
         measure_text or inspect_lfs and _size(entry) is not None and _size(entry) < LFS_MAX_BYTES)]
-    native = None
     acquisition_limit = ""
-    if any(_size(entry) is not None and _size(entry) <= context.get("max_content_bytes", MAX_BLOB_BYTES)
-           for entry in candidates):
+    if native is None and any(_size(entry) is not None and _size(entry) <= context.get("max_content_bytes", MAX_BLOB_BYTES)
+                              for entry in candidates):
         if context.get("git_repository") is not None or context.get("native_factory") is not None:
             try:
                 native = _open_git(repo, context, head_oid)
@@ -679,18 +788,21 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     totals: dict[str, Measure] = defaultdict(Measure)
     for _, units in groups.values():
         _sum_units(totals, units)
-    repository_id, _ = _repo_parts(repo)
+    save_progress = context.get("save_stock_progress")
     prefix_saved = False
     for index, entry in enumerate(blobs[position:], position):
-        content = contents.get(entry["sha"])
-        blob_limit = blob_limits.get(entry["sha"], "")
-        if blob_limit == "blob_fetch_failed" and acquisition_limit:
-            blob_limit = acquisition_limit
+        blob_key = _blob_key(entry, classifier, repository_id)
+        content = contents.get(blob_key)
+        blob_limit = blob_limits.get(blob_key, "")
+        if blob_limit == "blob_fetch_failed":
+            blob_limit = size_limit or acquisition_limit or blob_limit
         if fingerprint and not prefix_saved and blob_limit in RETRYABLE_BLOB_LIMITS:
             if index:
                 _save_stock_prefix(progress, fingerprint, context["head_tree_oid"], index, groups, limitations)
             else:
                 progress.clear()
+            if save_progress is not None:
+                save_progress(progress)
             prefix_saved = True
         dims = _classify(classifier, entry, repository_id, content)
         key = tuple(dims[dimension] for dimension in DIMENSIONS)
@@ -706,7 +818,7 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
 
         add("files_present", 1)
         size = _size(entry)
-        add("file_bytes_present", size)
+        add("file_bytes_present", size, size_limit or "blob_fetch_failed")
         if measure_text and dims["kind"] in ("text", "unknown"):
             reason = "unsupported_encoding" if content is not None else blob_limit or "blob_fetch_failed"
             measured = content is not None and content.kind == "text"
@@ -716,11 +828,17 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
             if size is not None and size >= LFS_MAX_BYTES:
                 add(STOCK_LFS, 0)
             elif content is not None:
-                add(STOCK_LFS, _lfs_size(content.prefix) or 0)
+                add(STOCK_LFS, content.lfs_bytes)
             else:
                 add(STOCK_LFS, None, blob_limit or "blob_fetch_failed")
+        if (fingerprint and save_progress is not None and not prefix_saved and (index + 1) % 256 == 0
+                and index + 1 < len(blobs)):
+            _save_stock_prefix(progress, fingerprint, tree_oid, index + 1, groups, limitations)
+            save_progress(progress)
     if fingerprint and not prefix_saved:
         progress.clear()
+        if save_progress is not None:
+            save_progress(progress)
     if tree.complete or tree.entries:
         for metric, count in (
             ("directories_present", sum(entry["type"] == "tree" for entry in tree.entries)),
@@ -753,7 +871,10 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     fields["expected"] = {control: measure.observed + measure.missing for control, measure in measure_by_control.items()
                           if tree.complete and fields["coverage"][control]["status"] not in {"not_observed", "not_applicable"}}
     fields["limitation_code"] = tree.limitation_code or next(iter(sorted(fields["limitations"].values())), "")
-    return fields, [_amounts(dims, units, tree.complete) for dims, units in groups.values()]
+    details = [_amounts(dims, units, tree.complete) for dims, units in groups.values()]
+    if cache is not None and cache_key is not None and fields["stock_status"] == "complete":
+        cache.put("tree", cache_key, [{key: value for key, value in fields.items() if key != "observed_at"}, details])
+    return fields, details
 
 
 def _parse_raw(data: bytes) -> list[dict]:
@@ -832,9 +953,10 @@ ZERO_TEXT = (0, 0, 0)
 class TextRanges:
     """Read LF segments in increasing order without allocating an unbounded line."""
 
-    def __init__(self, source: BinaryIO, deadline: float):
+    def __init__(self, source: BinaryIO, deadline: float, encoding: str):
         self.source = source
         self.deadline = deadline
+        self.encoding = encoding
         self.position = 1
 
     def _line(self, measured: bool) -> tuple[int, int]:
@@ -843,9 +965,12 @@ class TextRanges:
         while True:
             data = self.source.readline(STREAM_BLOCK)
             end = len(data) < STREAM_BLOCK or data.endswith(b"\n")
-            size += len(data)
             if decoder is not None:
-                characters += len(decoder.decode(data, final=end))
+                text = decoder.decode(data, final=end)
+                characters += len(text)
+                size += len(data) if self.encoding == "utf-8" else len(text.encode(self.encoding))
+            else:
+                size += len(data)
             if end:
                 break
             if time.monotonic() >= self.deadline:
@@ -896,18 +1021,63 @@ def _patch_hunks(source: BinaryIO) -> Iterable[tuple[tuple[int, int], tuple[int,
         raise ValueError("invalid_native_text_range")
 
 
+def _comparison_file(reading: BlobReading, destination: pathlib.Path, storage: pathlib.Path,
+                     disk: pathlib.Path, context: dict, deadline: float,
+                     objects: GitObjects | None) -> None:
+    original = reading.path
+    if original is None:
+        if objects is None:
+            raise RuntimeError("blob_fetch_failed")
+        original = storage / f"{reading.oid}-{reading.encoding}.source"
+        if not original.exists():
+            budget = context["blob_budget"]
+            if reading.size > context.get("max_content_bytes", MAX_BLOB_BYTES):
+                raise RuntimeError("blob_size_limit")
+            if (budget["used"] + reading.size > context.get("max_total_content_bytes", MAX_REPO_BLOB_BYTES)
+                    or budget.get("objects", 0) >= context.get("max_content_objects", MAX_REPO_BLOBS)):
+                raise RuntimeError("run_budget")
+            try:
+                objects.materialize_blob(reading, original, deadline)
+            except BaseException:
+                original.unlink(missing_ok=True)
+                raise
+            budget["used"] += reading.size
+            budget["objects"] = budget.get("objects", 0) + 1
+    if reading.encoding == "utf-8":
+        try:
+            os.link(original, destination)
+            return
+        except OSError:
+            pass
+    limits = context.get("native_disk_limits")
+    with original.open("rb") as source, destination.open("wb") as target:
+        decoder = codecs.getincrementaldecoder(reading.encoding)("strict")
+        while chunk := source.read(STREAM_BLOCK):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("text_diff_timeout")
+            encoded = decoder.decode(chunk).encode("utf-8")
+            check_disk(disk, incoming=len(encoded), limits=limits)
+            target.write(encoded)
+        target.write(decoder.decode(b"", final=True).encode("utf-8"))
+
+
 def _edit_plan(before: BlobReading | None, after: BlobReading | None, context: dict,
-               storage: pathlib.Path, disk: pathlib.Path) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+               storage: pathlib.Path, disk: pathlib.Path, objects: GitObjects | None,
+               repository_id: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
     if before is None:
         return ZERO_TEXT, after.text_amounts if after is not None else ZERO_TEXT
     if after is None:
         return before.text_amounts, ZERO_TEXT
-    if before.path is None or after.path is None:
-        raise RuntimeError("blob_fetch_failed")
-    if before.path == after.path:
+    if before.oid and before.oid == after.oid and before.encoding == after.encoding:
         return ZERO_TEXT, ZERO_TEXT
+    cache = context.get("measurement_cache")
+    key = repository_id, before.oid, after.oid, before.encoding, after.encoding, _IMPLEMENTATION_FINGERPRINT
+    if cache is not None:
+        previous = cache.get("diff", *key)
+        if previous is not None:
+            return tuple(previous[0]), tuple(previous[1])
     run_deadline = min(context.get("deadline", float("inf")), context.get("text_deadline", float("inf")))
-    deadline = min(run_deadline, time.monotonic() + min(60, context.get("max_text_diff_seconds", 60)))
+    deadline = min(run_deadline, time.monotonic() + context.get("max_text_diff_seconds", 60))
     options = ["diff", "--no-index", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
                "--diff-algorithm=myers", "--no-indent-heuristic", "--no-color", "--unified=0",
                "--inter-hunk-context=0", "--", "before", "after"]
@@ -917,16 +1087,18 @@ def _edit_plan(before: BlobReading | None, after: BlobReading | None, context: d
     try:
         with tempfile.TemporaryDirectory(prefix="pair-", dir=storage) as directory:
             pair = pathlib.Path(directory)
-            # Same-filesystem links retain exact bytes without another copy of large inputs.
-            os.link(before.path, pair / "before")
-            os.link(after.path, pair / "after")
+            disk_limits = context.get("native_disk_limits")
+            left_path, right_path = pair / "before", pair / "after"
+            _comparison_file(before, left_path, storage, disk, context, deadline, objects)
+            _comparison_file(after, right_path, storage, disk, context, deadline, objects)
             env = isolated_env()
             env.pop("OBSERVATORY_NATIVE_TOKEN", None)
             env["GIT_CEILING_DIRECTORIES"] = str(storage)
-            with (before.path.open("rb") as left, after.path.open("rb") as right,
+            with (left_path.open("rb") as left, right_path.open("rb") as right,
                   git_process(["git", "--no-pager", *options], env=env, deadline=deadline, cwd=pair, disk=disk,
-                              memory=512 * MIB, timeout_code="text_diff_timeout") as (process, errors)):
-                readers = TextRanges(left, deadline), TextRanges(right, deadline)
+                              disk_limits=disk_limits, memory=context.get("max_text_diff_memory_bytes", 512 * MIB),
+                              timeout_code="text_diff_timeout", stop=context.get("native_stop")) as (process, errors)):
+                readers = TextRanges(left, deadline, before.encoding), TextRanges(right, deadline, after.encoding)
                 for hunk in _patch_hunks(process.stdout):
                     if time.monotonic() >= deadline:
                         raise RuntimeError("text_diff_timeout")
@@ -944,6 +1116,8 @@ def _edit_plan(before: BlobReading | None, after: BlobReading | None, context: d
                     raise RuntimeError("text_diff_failed")
     except (OSError, ValueError) as error:
         raise RuntimeError("disk_budget" if isinstance(error, OSError) else "text_diff_failed") from None
+    if cache is not None:
+        cache.put("diff", key, amounts)
     return tuple(amounts[0]), tuple(amounts[1])
 
 
@@ -967,7 +1141,7 @@ class FlowProgress:
         if not re.fullmatch(r"[a-f0-9]{64}", basis) or not total:
             checkpoint.clear()
             return None
-        fingerprint = _cache_fingerprint(context)
+        fingerprint = _cache_fingerprint(context, context.get("max_content_bytes", MAX_BLOB_BYTES))
         if (checkpoint.get("basis"), checkpoint.get("fingerprint"), checkpoint.get("total")) != (basis, fingerprint, total):
             checkpoint.clear()
         done = {index for start, stop in checkpoint.get("ranges", ()) for index in range(start, stop)}
@@ -1027,6 +1201,12 @@ def collect_flow(client: Any, repo: Any, commits: Iterable[dict], context: dict)
         except RuntimeError:
             pass
     sizes.update(_remote_blob_sizes(client, repo, wanted - sizes.keys()))
+    if objects is not None and objects.promisor and objects.disk_limits is not None:
+        try:
+            objects.acquire_sizes(wanted - sizes.keys(), sizes)
+        except RuntimeError as error:
+            limitation = limitation or _native_reason(error, "blob_fetch_failed")
+            source_limit = source_limit or limitation
     for entry in entries:
         entry["size"] = sizes.get(entry["sha"])
     if not measure_text and prepared is not None and prepared_key and closed and 0 < len(changes) <= 256:
@@ -1043,7 +1223,7 @@ def collect_flow(client: Any, repo: Any, commits: Iterable[dict], context: dict)
                 files = (entry for entry in entries if _git_kind(entry) == "file")
                 readings, blob_limits = _contents(client, repo, objects, files, context, storage)
                 return _measure_changes(repo, changes, context, closed, source_limit, readings, blob_limits,
-                                        progress, storage, disk or storage,
+                                        progress, storage, disk or storage, objects,
                                         missing_reason=limitation or "blob_fetch_failed")
         except OSError:
             return _measure_changes(repo, changes, context, closed, source_limit, {}, {}, progress, missing_reason="disk_budget")
@@ -1051,8 +1231,9 @@ def collect_flow(client: Any, repo: Any, commits: Iterable[dict], context: dict)
 
 
 def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool, source_limit: str,
-                     readings: dict[str, BlobReading], blob_limits: dict[str, str], progress: FlowProgress | None,
-                     storage: pathlib.Path | None = None, disk: pathlib.Path | None = None, *,
+                     readings: dict[tuple[str, str], BlobReading], blob_limits: dict[tuple[str, str], str],
+                     progress: FlowProgress | None, storage: pathlib.Path | None = None,
+                     disk: pathlib.Path | None = None, objects: GitObjects | None = None, *,
                      missing_reason: str = "blob_fetch_failed") -> tuple[dict, list[dict]]:
     classifier = context.get("classifier") or load_rules()
     measure_text = context.get("measure_text", True)
@@ -1061,6 +1242,7 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
     distinct = {(record["after"] or record["before"])["path"] for record in changes}
     limitations = {}
     totals: dict[str, Measure] = defaultdict(Measure)
+    save_progress = context.get("save_flow_progress")
     if progress is not None:
         _sum_groups(groups, progress.groups)
     for index, record in enumerate(changes):
@@ -1071,7 +1253,8 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
         def group(entry: dict) -> dict[str, Measure]:
             identity = (entry["path"], entry["sha"], entry["mode"])
             if identity not in dimensions:
-                dimensions[identity] = _classify(classifier, entry, repository_id, readings.get(entry["sha"]))
+                blob_key = _blob_key(entry, classifier, repository_id)
+                dimensions[identity] = _classify(classifier, entry, repository_id, readings.get(blob_key))
             dims = dimensions[identity]
             key = tuple(dims[column] for column in DIMENSIONS)
             return record_groups.setdefault(key, (dims, defaultdict(Measure)))[1]
@@ -1101,18 +1284,19 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
                 add(units, FLOW_BYTES[side], _size(entry))
             if not measure_text:
                 continue
+            blob_key = _blob_key(entry, classifier, repository_id)
             if kind == "text":
-                text[side] = readings[entry["sha"]]
+                text[side] = readings[blob_key]
                 text_units[side] = units
             elif kind == "unknown":
-                reasons[side] = "unsupported_encoding" if entry["sha"] in readings else blob_limits.get(entry["sha"], missing_reason)
+                reasons[side] = "unsupported_encoding" if blob_key in readings else blob_limits.get(blob_key, missing_reason)
                 text_units[side] = units
         if text_units:
             reason = next(iter(reasons.values()), "")
             plan = None
             if not reason:
                 try:
-                    plan = _edit_plan(text.get("before"), text.get("after"), context, storage, disk)
+                    plan = _edit_plan(text.get("before"), text.get("after"), context, storage, disk, objects, repository_id)
                 except RuntimeError as error:
                     reason = _native_reason(error, "text_diff_failed")
             for side_index, side in enumerate(("before", "after")):
@@ -1125,9 +1309,14 @@ def _measure_changes(repo: Any, changes: list[dict], context: dict, closed: bool
         if progress is not None and not incomplete:
             progress.done.add(index)
             _sum_groups(progress.groups, record_groups)
+            if save_progress is not None and len(progress.done) % 256 == 0 and len(progress.done) < progress.total:
+                progress.save()
+                save_progress(progress.checkpoint)
 
     if progress is not None:
         progress.save()
+        if save_progress is not None:
+            save_progress(progress.checkpoint)
     for _, units in groups.values():
         _sum_units(totals, units)
     fields = _amounts({"observed_at": now()}, totals, closed)

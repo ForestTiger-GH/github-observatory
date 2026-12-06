@@ -25,6 +25,22 @@ def http_error(status, headers=None, body=b'private path must not be printed'):
 
 
 class APIContracts(unittest.TestCase):
+    def test_public_transport_is_explicit_and_never_sends_authorization(self):
+        requests = []
+
+        def opener(request, **kwargs):
+            requests.append(request)
+            return Response({"id": 123})
+
+        with self.assertRaises(ValueError):
+            GitHubClient("")
+        client = GitHubClient("unused", public_only=True, opener=opener)
+        self.assertEqual(client.get("/users/example").data, {"id": 123})
+        self.assertIsNone(requests[0].get_header("Authorization"))
+        with self.assertRaisesRegex(GitHubAPIError, "graphql_unavailable"):
+            client.graphql("query{}", {})
+        self.assertEqual(client.request_count, 1)
+
     def test_link_pagination_not_array_length(self):
         responses = iter([Response([1], {"link": '<https://api.github.com/items?page=2>; rel="next"'}), Response([2])])
         urls = []

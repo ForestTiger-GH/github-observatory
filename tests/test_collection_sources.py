@@ -7,6 +7,7 @@ from unittest import mock
 from test_observatory import FakeClient, INSTANT, REPO, TARGET, find
 from observatory import _protected_root, arguments, run_collection
 import daily
+from sources import list_owned_repositories
 
 
 class FixtureTraffic(FakeClient):
@@ -25,6 +26,23 @@ class FixtureTraffic(FakeClient):
 
 
 class SourceObservations(unittest.TestCase):
+    def test_public_discovery_checks_owner_and_never_accepts_private_entries(self):
+        client = mock.Mock()
+        owner = {"id": 123, "login": "Example"}
+        client.get.return_value.data = owner
+        public = {"id": 1, "owner": owner, "name": "one", "full_name": "Example/one",
+                  "visibility": "public", "private": False}
+        client.get_paginated.return_value = [public]
+        self.assertEqual(list_owned_repositories(client, "example", public_only=True),
+                         ("123", [{**public, "id": "1"}]))
+        client.get.assert_called_once_with("/users/example")
+        endpoint, options = client.get_paginated.call_args.args
+        self.assertEqual((endpoint, options["type"]), ("/users/example/repos", "owner"))
+
+        client.get_paginated.return_value = [{**public, "visibility": "private", "private": True}]
+        with self.assertRaisesRegex(ValueError, "unverified public repository"):
+            list_owned_repositories(client, "example", public_only=True)
+
     def run_fixed(self, directory, client, *, instant=INSTANT, outcome=0):
         root = Path(directory) / "observations"
         args = arguments("collect", ["--owner", "example", "--git-profile", "never", "--data-root", str(root)])

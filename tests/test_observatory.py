@@ -326,6 +326,70 @@ class CollectionContracts(unittest.TestCase):
             self.assertEqual(find(earlier, "coverage.discovery")["status"], "not_observed")
             self.assertTrue(find(earlier, "coverage.history_channel", channel="non_merge")["basis"])
 
+    def test_collection_compacts_long_idle_intervals_and_admits_late_events(self):
+        import analytics
+
+        oldest = "2026-03-01"
+        idle = "2026-08-03"
+        anchor = commit(day=oldest, letter="b")
+        initial = commit(parent=anchor)
+        with (tempfile.TemporaryDirectory() as directory,
+              mock.patch.dict(os.environ, {"OBSERVATORY_MEMBERSHIP_KEY": "protected test key"})):
+            args = self.args(directory)
+            self.run_fixed("collect", args, FakeClient(nodes=[initial, anchor]))
+            root = args.data_root
+            self.assertFalse(daily.day_path(root, idle).exists())
+            ranges = daily.reconstruction_ranges(root)
+            proof = daily.reconstruction_range(ranges, "1", "flow", idle)
+            self.assertEqual(proof["scope_start_utc"], "2026-03-02")
+            self.assertEqual(proof["time_basis"], "git_reconstruction")
+            result = analytics.query(root, "commits", idle, repository_ids=["1"])
+            self.assertEqual((result.exact, result.status), (0, "complete"))
+            self.assertIsNone(analytics.query(root, "views", idle, repository_ids=["1"]).exact)
+
+            first_day = daily.day_path(root, oldest).read_bytes()
+            self.run_fixed("collect", args, FakeClient(nodes=[initial, anchor]))
+            self.assertEqual(daily.reconstruction_ranges(root), ranges)
+            self.assertEqual(daily.day_path(root, oldest).read_bytes(), first_day)
+
+            later = dt.datetime.fromisoformat("2026-12-03T03:00:00Z")
+            later_stamp = later.isoformat().replace("+00:00", "Z")
+            later_client = FakeClient(nodes=[initial, anchor])
+            later_client._response = lambda value: GitHubResponse(value, {}, 200, later_stamp, later_stamp)
+            self.run_fixed("collect", args, later_client, later)
+            refreshed = analytics.query(root, "commits", idle, repository_ids=["1"], history_after=later_stamp)
+            self.assertEqual((refreshed.exact, refreshed.status), (0, "complete"))
+
+            old_commit = commit(day=idle, letter="c", parent=anchor)
+            new_tip = commit(letter="d", parent=old_commit)
+            self.run_fixed("collect", args, FakeClient(nodes=[new_tip, old_commit, anchor]))
+            result = analytics.query(root, "commits", idle, repository_ids=["1"])
+            self.assertEqual((result.exact, result.status), (1, "complete"))
+            self.assertEqual(daily.reconstruction_ranges(root), ranges)
+
+    def test_collection_does_not_infer_text_coverage_when_disabled(self):
+        early = commit(day="2026-06-01", letter="b")
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory, measure_text=False)
+            self.run_fixed("collect", args, FakeClient(nodes=[commit(parent=early), early]))
+            ranges = daily.reconstruction_ranges(args.data_root)
+            idle = "2026-08-03"
+            self.assertIsNotNone(daily.reconstruction_range(ranges, "1", "history", idle))
+            self.assertIsNone(daily.reconstruction_range(ranges, "1", "flow", idle))
+
+    def test_collection_prints_bounded_stock_recovery_scope(self):
+        mainline = commit(day="2026-11-28", letter="b")
+        old_side_branch = commit(day="2026-06-01", letter="c")
+        merge = commit(parent=mainline)
+        merge["parents"]["totalCount"] = 2
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory, max_days=2, measure_text=False)
+            with mock.patch("builtins.print") as log:
+                self.run_fixed("collect", args, FakeClient(nodes=[merge, mainline, old_side_branch]))
+            log.assert_any_call("stock_recovery_plan repository_id=1 start=2026-11-28 end=2026-11-29")
+            self.assertFalse(daily.read_state_at(args.data_root, "2026-11-28", "1",
+                                                source="reconstructed", confirmed=True))
+
     def test_real_git_file_measurement_reaches_validated_compact_partition(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)

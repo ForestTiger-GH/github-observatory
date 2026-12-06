@@ -81,17 +81,17 @@ class GitHubClient:
         self, token: str, api_version: str = DEFAULT_API_VERSION,
         user_agent: str = "github-observatory", *, max_requests: int = 5000,
         deadline_seconds: float = 12600, deadline: float | None = None, max_retries: int = 3,
-        timeout: float = 60, max_response_bytes: int = 16 * 1024 * 1024,
+        timeout: float = 60, max_response_bytes: int = 16 * 1024 * 1024, public_only: bool = False,
         opener: Callable[..., Any] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], float] = time.time,
     ):
-        if not token:
+        if not token and not public_only:
             raise ValueError("A GitHub token is required")
         if max_requests < 1 or deadline_seconds <= 0 or max_retries < 0 or timeout <= 0 or max_response_bytes < 1:
             raise ValueError("Invalid request budget")
-        self.token, self.api_version, self.user_agent = token, api_version, user_agent
+        self.token, self.api_version, self.user_agent = "" if public_only else token, api_version, user_agent
         self.max_requests, self.max_retries = max_requests, max_retries
         self.timeout, self.max_response_bytes = timeout, max_response_bytes
         self._opener, self._sleep = opener or urllib.request.build_opener(_GitHubRedirectHandler()).open, sleep
@@ -103,12 +103,14 @@ class GitHubClient:
         self.last_response: GitHubResponse | None = None
 
     def _headers(self, graphql: bool = False) -> dict[str, str]:
-        return {
+        headers = {
             "Accept": "application/json" if graphql else "application/vnd.github+json",
-            "Authorization": f"Bearer {self.token}",
             "X-GitHub-Api-Version": self.api_version,
             "User-Agent": self.user_agent,
         }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
 
     def _url(self, path: str) -> str:
         url = path if path.startswith(("http://", "https://")) else f"{REST_ROOT}{path}"
@@ -179,7 +181,7 @@ class GitHubClient:
         path = urllib.parse.urlsplit(request.full_url).path
         category = resource
         if not graphql:
-            if path in {"/user", "/user/repos"}:
+            if path in {"/user", "/user/repos"} or path.startswith("/users/"):
                 category = "discovery"
             elif "/traffic/" in path:
                 category = "traffic"
@@ -278,6 +280,8 @@ class GitHubClient:
         return items
 
     def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if not self.token:
+            raise GitHubAPIError(None, "graphql_unavailable")
         payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
         request = urllib.request.Request(GRAPHQL_URL, data=payload, headers=self._headers(graphql=True), method="POST")
         response = self._request(request, graphql=True)

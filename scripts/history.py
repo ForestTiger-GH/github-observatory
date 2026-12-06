@@ -55,6 +55,7 @@ class GraphObservation:
     retained: dict[str, dict[str, Any]]
     observed_at: str
     next_eligible_date: str
+    first_parent_start: str = ""
 
 
 def membership_key(day: str, channel: str) -> str:
@@ -92,7 +93,7 @@ def native_groups(objects: Any, head: HeadResolution, previous: Mapping[str, Any
                 or int(objects.run(["rev-list", "--count", oid])) != count):
             raise ValueError("Native history pin does not match the observed graph")
     if not old:
-        return graph_observation(_native_nodes(objects, new), through, "")
+        return graph_observation(_native_nodes(objects, new), through, "", head_oid=new)
 
     added = _native_nodes(objects, f"{old}..{new}")
     removed = _native_nodes(objects, f"{new}..{old}")
@@ -100,7 +101,8 @@ def native_groups(objects: Any, head: HeadResolution, previous: Mapping[str, Any
     relevant = dirty | retry_days
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     next_eligible = ""
-    for node in _native_nodes(objects, new):
+    head_nodes = _native_nodes(objects, new)
+    for node in head_nodes:
         day = commit_day(node)
         if day > through:
             next_eligible = min(next_eligible or day, day)
@@ -112,7 +114,7 @@ def native_groups(objects: Any, head: HeadResolution, previous: Mapping[str, Any
             groups.setdefault(day, [])
     retained = {key: member for key, member in previous.get("census_membership", {}).items()
                 if key.split("/", 1)[0] not in relevant}
-    return GraphObservation(dict(groups), retained, "", next_eligible)
+    return GraphObservation(dict(groups), retained, "", next_eligible, _first_parent_start(head_nodes, new))
 
 
 def _native_nodes(objects: Any, revision: str, *, all_parents: bool = False) -> list[dict[str, Any]]:
@@ -130,10 +132,24 @@ def _native_nodes(objects: Any, revision: str, *, all_parents: bool = False) -> 
     return result
 
 
-def graph_observation(nodes: list[dict[str, Any]], through: str, stamp: str) -> GraphObservation:
+def _first_parent_start(nodes: list[dict[str, Any]], head: str | None) -> str:
+    by_oid = {node["oid"]: node for node in nodes}
+    first = ""
+    while head:
+        node = by_oid.pop(head, None)
+        if node is None:
+            raise ValueError("Incomplete first-parent history")
+        day = commit_day(node)
+        first = min(first or day, day)
+        head = next(iter(node["parents"]), None)
+    return first
+
+
+def graph_observation(nodes: list[dict[str, Any]], through: str, stamp: str, *,
+                      head_oid: str | None = None) -> GraphObservation:
     groups = group_commits(nodes, through)
     next_eligible = min((day for node in nodes if (day := commit_day(node)) > through), default="")
-    return GraphObservation(groups, {}, stamp, next_eligible)
+    return GraphObservation(groups, {}, stamp, next_eligible, _first_parent_start(nodes, head_oid))
 
 
 def repo_parts(repo: Any) -> tuple[str, str, str | None]:

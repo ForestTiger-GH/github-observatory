@@ -38,13 +38,14 @@ Start with [Repository statistics and profiles](profiles/README.md) for identity
 
 | Process | Responsibility |
 | --- | --- |
-| Regular collection | Observe the latest closed UTC reporting day and reconcile supported Git history. |
-| Git reconstruction | Recover dated activity and reconstructed stock from the currently reachable, verified Git graph. |
-| Archive recovery | Recover available historical provider and descriptive evidence from preserved Observatory observations. |
+| Regular collection | Observe the latest closed UTC reporting day and reconcile recoverable Git gaps within operational budgets. |
+| Git reconstruction | Resume recovery of dated activity and reconstructed stock from a pinned, reachable Git graph. |
+| Archive recovery | Recover historical source evidence from preserved Observatory observations. |
+| Verification and publication | Compare rebuilt facts with the pinned Git objects and admit the checked candidate against current `main`. |
 
 The scheduled [public collection workflow](.github/workflows/collect.yml) runs at 02:17 UTC; scheduled and manual dispatches choose the latest fully closed UTC day at startup. Daily Traffic admits the first valid result for that day; earlier buckets and missed days are preserved rather than replayed. Rolling top lists describe the current acquisition window.
 
-Historical reconstruction and archive recovery are explicit local operations. They produce validated candidates for review rather than publishing automatically, and preserve independent audience evidence. Git reconstruction cannot recreate missing past Traffic, official Linguist snapshots or the actual historical default head.
+Historical reconstruction and archive recovery produce local candidates. The protected reconstruction workspace retains pinned objects, progress and verification reports across runs. Historical Traffic and official Linguist snapshots require preserved source observations, and the historical GitHub default head requires direct evidence.
 
 ## Operation and validation
 

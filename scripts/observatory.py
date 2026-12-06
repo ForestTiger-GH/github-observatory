@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import uuid
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -32,8 +33,8 @@ from sources import (
 )
 
 UTC = dt.timezone.utc
-RECOVERY_DAYS = 14
-MAX_FLOW_DAYS = 366
+TRAFFIC_RECOVERY_DAYS = 14
+MAX_FLOW_DAYS_PER_RUN = 366
 MAX_COLLECTION_SECONDS = 12_600
 PUBLICATION_RESERVE_SECONDS = 1_200
 FINALIZATION_RESERVE_SECONDS = 900
@@ -515,7 +516,7 @@ def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, re
 
 def _older_history(
     root: pathlib.Path, before: str, *, optional: tuple[str, ...],
-    start: str = "",
+    start: str = "", ranges: dict | None = None, stock_checks: dict | None = None,
 ) -> dict[str, dict[str, dict]]:
     """Read dated census and flow controls for reconciliation."""
     index: dict[str, dict[str, dict]] = defaultdict(dict)
@@ -524,9 +525,15 @@ def _older_history(
             break
         if day < start:
             continue
-        for row in daily.read_planning_rows(root, day):
+        for row in daily.read_planning_rows(root, day, stock_checks=stock_checks is not None):
             repoid = row["repository_id"]
             metric, channel = row["metric"], row["channel"]
+            if metric == "coverage.reconstructed_range" and ranges is not None:
+                ranges.setdefault((repoid, row["item"]), []).append(row)
+            if stock_checks is not None and metric in {"coverage.state", "coverage.state_reconstructed"} and row["item"] in (
+                "stock_tree", "stock_reachable",
+            ):
+                stock_checks.setdefault((repoid, row["item"]), set()).add(day)
             if metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
                 continue
             source = index[repoid].setdefault(day, {"counts": {}, "basis": {}, "flow": {}, "pending": False})
@@ -568,8 +575,8 @@ def _retry_days(prior: dict, membership: dict, optional: tuple[str, ...]) -> set
     return retry
 
 
-def _fresh_basis() -> str:
-    return uuid.uuid4().hex + uuid.uuid4().hex
+def _membership_basis(key: str, fingerprint: str) -> str:
+    return _signature(key, "reconstructed-git-membership", fingerprint)
 
 
 def _measurement_options(args: Any, classifier: Any) -> dict:
@@ -699,8 +706,8 @@ def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], targ
         stamp = canonical_clock(head.observed_to or head.observed_from or clock())
         same_pin = (head.head_oid == memo.get("accepted_head") and head.tree_oid == memo.get("accepted_tree")
                     and head.total_commits == memo.get("reachable_commits"))
-        if same_pin and scoped_checkpoint and not retry:
-            graphs[repoid] = head, history.GraphObservation({}, checkpoint, stamp, eligible)
+        if same_pin and scoped_checkpoint and "stock_history_start" in memo and not retry:
+            graphs[repoid] = head, history.GraphObservation({}, checkpoint, stamp, eligible, memo["stock_history_start"])
             continue
         compatible_pin = memo if scoped_checkpoint else {}
         # A long GraphQL pagination can consume the whole shared request budget.
@@ -708,18 +715,22 @@ def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], targ
         if native is not None and head.head_oid and prefer_native:
             try:
                 graph = _native_history(native, repo, head, compatible_pin, target, retry)
-                graphs[repoid] = head, history.GraphObservation(graph.groups, graph.retained, clock(), graph.next_eligible_date)
+                graphs[repoid] = head, history.GraphObservation(
+                    graph.groups, graph.retained, clock(), graph.next_eligible_date, graph.first_parent_start,
+                )
                 continue
             except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
                 pass  # The pinned API can still prove a complete replacement graph.
         try:
             nodes = history.list_commits(client, repo, head.head_oid, expected_total=head.total_commits)
+            observed = received_at(getattr(client, "last_response", None), clock()) if nodes else stamp
+            graphs[repoid] = head, history.graph_observation(nodes, target, observed, head_oid=head.head_oid)
         except (GitHubAPIError, ValueError) as exc:
             if native is not None and head.head_oid and not prefer_native and time.monotonic() < native.deadline:
                 try:
                     graph = _native_history(native, repo, head, {}, target, set())
                     graphs[repoid] = head, history.GraphObservation(
-                        graph.groups, graph.retained, clock(), graph.next_eligible_date,
+                        graph.groups, graph.retained, clock(), graph.next_eligible_date, graph.first_parent_start,
                     )
                     continue
                 except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
@@ -727,9 +738,6 @@ def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], targ
             reason = _boundary_reason(source_limit(exc))
             note(repo, "history", reason)
             candidate.failure(target, repo, "history", observed_at=clock(), reason=reason)
-        else:
-            observed = received_at(getattr(client, "last_response", None), clock()) if nodes else stamp
-            graphs[repoid] = head, history.graph_observation(nodes, target, observed)
     return heads, graphs
 
 
@@ -754,7 +762,7 @@ def _pending_control(repoid: str, channel: str, metric: str, basis: str, stamp: 
 
 
 def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict, prior: dict,
-               scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...]):
+               scope_dates: set[str], target: str, membership_key: str, *, normal: bool, optional: tuple[str, ...]):
     jobs = []
     scope_start = min(scope_dates)
     for repo in repos:
@@ -785,13 +793,13 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
                 former = old_membership.get(key, {})
                 retained = graph.retained.get(key)
                 digest = (retained["fingerprint"] if retained else
-                          history.member_fingerprint(scope_key, repoid, day, channel, nodes))
+                          history.member_fingerprint(membership_key, repoid, day, channel, nodes))
                 amount = retained["count"] if retained else len(nodes)
                 counts[channel] = amount
                 same_membership = bool(former) and former["fingerprint"] == digest
                 basis = (former["basis"] if same_membership else None) or (
                     old_basis.get(channel) if amount == old_counts.get(channel) == 0 else None
-                ) or _fresh_basis()
+                ) or _membership_basis(membership_key, digest)
                 measured[channel] = {"fingerprint": digest, "basis": basis, "count": amount}
                 settled = old_controls.get(channel, {})
                 preserve[channel] = (
@@ -858,8 +866,112 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
                              entry["fingerprint"], basis, preserve[channel]))
         memo.update(accepted_head=head.head_oid, accepted_tree=head.tree_oid,
                     reachable_commits=head.total_commits, census_start=first, census_end=target,
-                    next_eligible_date=graph.next_eligible_date, census_membership=accepted)
+                    next_eligible_date=graph.next_eligible_date, census_membership=accepted,
+                    stock_history_start=graph.first_parent_start)
     return sorted(jobs, key=lambda job: job[:5])
+
+
+def _uncovered_ranges(first: str, last: str, covered) -> list[tuple[str, str]]:
+    one_day = dt.timedelta(days=1)
+    remaining = _date(first)
+    end = _date(last)
+    gaps = []
+    for left, right in sorted(covered):
+        if right < remaining.isoformat():
+            continue
+        if left > last:
+            break
+        start = _date(left)
+        if remaining < start:
+            gaps.append((remaining.isoformat(), (start - one_day).isoformat()))
+        if right >= last:
+            return gaps
+        remaining = _date(right) + one_day
+    if remaining <= end:
+        gaps.append((remaining.isoformat(), last))
+    return gaps
+
+
+def _record_empty_history(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict, prior: dict,
+                          ranges: dict, target: str, *, with_text: bool) -> int:
+    """Cover idle history compactly using each successfully reconciled Git graph."""
+    family = "flow" if with_text else "history"
+    written = 0
+    for repo in repos:
+        repoid = repo["id"]
+        if repoid not in graphs:
+            continue
+        _, graph = graphs[repoid]
+        existing = prior.get(repoid, {})
+        members = memos[repoid]["census_membership"]
+        birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else ""
+        activity = [scope.split("/", 1)[0] for scope, entry in members.items() if entry["count"]]
+        first = min(activity + ([birth] if birth else []), default="")
+        if not first or first > target:
+            continue
+        direct = existing.keys() | {scope.split("/", 1)[0] for scope in members}
+        covered = [(day, day) for day in direct]
+        for item in (("flow",) if with_text else ("flow", "history")):
+            covered.extend((row["scope_start_utc"], row["scope_end_utc"])
+                           for row in ranges.get((repoid, item), ()))
+        for first_day, last_day in _uncovered_ranges(first, target, covered):
+            proof = daily.row("coverage.reconstructed_range", repoid, item=family, status="complete",
+                              observed_at=graph.observed_at, time_basis="git_reconstruction",
+                              scope_start_utc=first_day, scope_end_utc=last_day)
+            key = daily.row_key(proof)
+            candidate.rows(last_day)[key] = proof
+            candidate.scopes[last_day][repoid, "reconstructed_range", ""].add(key)
+            candidate.changed.add(last_day)
+            ranges.setdefault((repoid, family), []).append(proof)
+            written += 1
+    return written
+
+
+def _stock_recovery_plan(root: pathlib.Path, repos: list[dict], graphs: dict, ranges: dict,
+                         checks: dict, target: str, max_days: int) -> list[tuple[str, str, str]]:
+    """Find historical dates missing either Git stock vector and bound each repair interval."""
+    jobs = []
+    yesterday = (_date(target) - dt.timedelta(days=1)).isoformat()
+    families = ("stock_tree", "stock_reachable")
+    for repo in repos:
+        repoid = repo["id"]
+        if repoid not in graphs:
+            continue
+        _, graph = graphs[repoid]
+        activity = graph.first_parent_start
+        birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else ""
+        if not activity or max(birth, activity) > yesterday:
+            continue
+        start = max(birth, activity)
+        anchored = {family: set(checks.get((repoid, family), ())) for family in families}
+        intervals = {family: [(row["scope_start_utc"], row["scope_end_utc"])
+                              for row in ranges.get((repoid, family), ())] for family in families}
+        def gaps(family: str) -> list[tuple[str, str]]:
+            return _uncovered_ranges(
+                start, yesterday, intervals[family] + [(day, day) for day in anchored[family]],
+            )
+
+        missing_ranges = {family: gaps(family) for family in families}
+        if not any(missing_ranges.values()):
+            continue
+        starts = {family: [first for first, _ in missing_ranges[family]] for family in families}
+
+        def uncovered(family: str, day: str) -> bool:
+            position = bisect_right(starts[family], day) - 1
+            return position >= 0 and day <= missing_ranges[family][position][1]
+
+        for day in daily.state_dates(root, repoid):
+            if not any(uncovered(family, day) for family in families):
+                continue
+            for _, family in daily.read_state(root, repoid, day):
+                if family in anchored:
+                    anchored[family].add(day)
+        missing = min((gap for family in families for gap in gaps(family)), default=None)
+        if missing:
+            first, last = missing
+            bounded_end = (_date(first) + dt.timedelta(days=max_days - 1)).isoformat()
+            jobs.append((first, min(last, bounded_end), repoid))
+    return sorted(jobs)
 
 
 def _measurement_signature(rows: list[dict]) -> dict:
@@ -868,7 +980,7 @@ def _measurement_signature(rows: list[dict]) -> dict:
 
 
 def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, rows: list[dict], basis: str,
-                *, replacing_unproven: bool, stamp: str) -> bool:
+                *, replacing_unproven: bool, stamp: str, remeasure: bool = False) -> bool:
     repoid = repo["id"]
     proposed = [{**row, "basis": basis}
                 if row["metric"] in COVERAGE["flow"] and not any(row[axis] for axis in MATERIAL_AXES) else row
@@ -877,11 +989,15 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
     previous = _flow_controls(old)
     current = _flow_controls(proposed)
     strength = {"complete": 3, "not_applicable": 3, "partial": 2, "unavailable": 1, "not_observed": 0}
+
+    def weaker(before: dict, after: dict) -> bool:
+        return (strength[before["status"]] > strength[after.get("status", "not_observed")]
+                and not (remeasure and after.get("reason") == "unsupported_encoding"))
+
     if replacing_unproven and previous.get("coverage.flow_operations", {}).get("basis") != basis:
         if not all(current.get(metric, {}).get("status") == "complete" for metric in COVERAGE["flow"][:4]):
             return False
-        if any(strength[control["status"]] > strength[current.get(metric, {}).get("status", "not_observed")]
-               for metric, control in previous.items()):
+        if any(weaker(control, current.get(metric, {})) for metric, control in previous.items()):
             return False
         census_rows = candidate.family(day, repoid, "history")
         replace_metrics = {"coverage.history_channel", "commits"}
@@ -901,7 +1017,7 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
         if not after and before and before["basis"] == basis:
             replacement.extend(old_scope)
         elif before and after and before["basis"] == basis and (
-                strength[before["status"]] > strength[after["status"]]
+                weaker(before, after)
                 or _measurement_signature(old_scope) == _measurement_signature(new_scope)):
             replacement.extend(old_scope)
         else:
@@ -914,14 +1030,16 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
 
 
 def _record_history_refresh(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict,
-                            prior: dict, target: str) -> None:
+                            prior: dict, target: str, ranges: dict) -> None:
     for repo in repos:
         repoid = repo["id"]
         if repoid not in graphs:
             continue
         _, graph = graphs[repoid]
         memo = memos[repoid]
-        first = memo["census_start"]
+        compact_start = min((row["scope_start_utc"] for family in ("history", "flow")
+                             for row in ranges.get((repoid, family), ())), default=memo["census_start"])
+        first = min(memo["census_start"], compact_start)
         unresolved = []
         for key, entry in memo["census_membership"].items():
             day, channel = key.split("/", 1)
@@ -944,7 +1062,7 @@ def _record_history_refresh(candidate: DailyCandidate, repos: list[dict], graphs
         candidate.replace(target, repo, "history_refresh", [result])
 
 
-def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: dict, heads: dict, *, clock) -> None:
+def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: dict, heads: dict, *, clock) -> list[dict]:
     _, _, day, _, channel, repo, nodes, source_stamp, _, basis, replacing_unproven = job
     repoid = repo["id"]
     head = heads[repoid]
@@ -970,7 +1088,8 @@ def _measure_flow(client: Any, candidate: DailyCandidate, job: tuple, context: d
                     limits[metric] = "pending_replay" if context["wants_text"] else "text_disabled"
         rows = _measurement_rows(repoid, "flow", fields, details, observed_at=clock(), channel=channel)
     _admit_flow(candidate, repo, day, channel, rows, basis,
-                replacing_unproven=replacing_unproven, stamp=source_stamp)
+                replacing_unproven=replacing_unproven, stamp=source_stamp, remeasure=bool(context.get("remeasure")))
+    return rows
 
 
 def _attempt_clock(name: str) -> float | None:
@@ -1196,13 +1315,13 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         raise ValueError("Daily collection targets the latest closed date")
     target_date = latest_closed_utc_date(instant)
     target = target_date.isoformat()
-    recent = (target_date - dt.timedelta(days=RECOVERY_DAYS - 1)).isoformat()
+    recent = (target_date - dt.timedelta(days=TRAFFIC_RECOVERY_DAYS - 1)).isoformat()
     scope_dates = _recover_dates(recent, target)
 
     max_days = getattr(args, "max_days", 30)
     max_requests = getattr(args, "max_requests", 5000)
     timeout = getattr(args, "timeout_seconds", MAX_COLLECTION_SECONDS)
-    if not (_bounded_int(max_days, MAX_FLOW_DAYS) and _bounded_int(max_requests, 5000)
+    if not (_bounded_int(max_days, MAX_FLOW_DAYS_PER_RUN) and _bounded_int(max_requests, 5000)
             and _bounded_int(timeout, MAX_COLLECTION_SECONDS) and getattr(args, "git_profile", "auto") in {"auto", "always", "never"}):
         raise ValueError("Invalid collection budget")
     owner = getattr(args, "owner", "ForestTiger-GH")
@@ -1254,6 +1373,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     issues = Counter()
     memos: dict[str, dict] = {}
     native_stats = Counter()
+    inventory = Counter()
+    stock_jobs = []
     pending_count = oldest_pending_days = oldest_pending_runs = 0
 
     def clock() -> str:
@@ -1301,12 +1422,17 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
                                "pending_count": pending_count, "oldest_pending_days": oldest_pending_days,
                                "oldest_pending_runs": oldest_pending_runs,
                                "limitations": {f"{family}.{code}": count for (family, code), count in issues.items()},
+                               **inventory,
                            })
             state.journal_attempt(state_root, runid, {"started_at": iso_z(instant), "status": OUTCOMES[outcome],
                                                       "finished_at": clock(), "publication_id": runid})
         print(f"collection outcome={OUTCOMES[outcome]} target={target} changed_days={len(changed)} "
               f"requests={getattr(client, 'request_count', 0)} pending={pending_count} age_days={oldest_pending_days} "
               f"age_runs={oldest_pending_runs}")
+        if inventory:
+            print("collection_inventory " + " ".join(f"{key}={value}" for key, value in sorted(inventory.items())))
+        for first, last, repoid in stock_jobs:
+            print(f"stock_recovery_plan repository_id={repoid} start={first} end={last}")
         for (family, code), count in sorted(issues.items()):
             print(f"collection_scope={family} code={code} count={count}")
         return outcome
@@ -1319,6 +1445,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         candidate.failure(target, global_scope, "discovery", observed_at=clock(), reason=reason)
         return finish(3)
     scope_key = hashlib.sha256(f"github-owner-all-visible:{actor_id}:{owner.casefold()}".encode()).hexdigest()
+    inventory["accessible_repositories"] = len(repos)
+    inventory["known_repositories"] = len(previous_catalog.keys() | {repo["id"] for repo in repos})
 
     prior_scan = candidate.find(target, "coverage.discovery")
     if prior_scan and prior_scan["status"] == "complete":
@@ -1346,8 +1474,10 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)
 
     optional_flow = () if options["measure_text"] else COVERAGE["flow"][-2:]
+    ranges, checks = {}, {}
     prior = _older_history(
-        root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow,
+        root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow, ranges=ranges,
+        stock_checks=checks,
     )
     for repo in repos:
         repoid = repo["id"]
@@ -1374,12 +1504,17 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         pending_count, oldest_pending_days, oldest_pending_runs = _material_work(
             client, candidate, repos, heads, flow_jobs, memos, options, stock_fingerprint, target,
             target, max_days, heavy_deadline, native, native_stats, clock=clock, note=note)
-        _record_history_refresh(candidate, repos, graphs, memos, prior, target)
+        inventory["complete_history_repositories"] = len(graphs)
+        inventory["new_empty_history_ranges"] = _record_empty_history(
+            candidate, repos, graphs, memos, prior, ranges, target, with_text=not optional_flow)
+        _record_history_refresh(candidate, repos, graphs, memos, prior, target, ranges)
     finally:
         if transport_deadline is not None:
             client.deadline = transport_deadline
         native.close()
 
+    stock_jobs = _stock_recovery_plan(root, repos, graphs, ranges, checks, target, max_days)
+    inventory["stock_recovery_repositories"] = len(stock_jobs)
     required = {"discovery", "history", "stock", "flow", "views", "clones"}
     if any(family in required for family, _ in issues):
         return finish(1)

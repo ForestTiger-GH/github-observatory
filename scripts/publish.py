@@ -14,11 +14,14 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 
+import classification
 import daily
 import metadata
 from metrics import METRICS
@@ -28,6 +31,9 @@ ADMITTED = {0: "complete", 1: "degraded_required", 3: "source_unavailable", 4: "
 OBSERVATORY_REMOTE = "https://github.com/ForestTiger-GH/github-observatory"
 TARGET_REF = "refs/heads/main"
 MANIFEST_NAME = "publication.json"
+RECONSTRUCTION_MANIFEST = "reconstruction.json"
+VERIFICATION_RECEIPT = "verification.json"
+RECONSTRUCTION_FAMILIES = {"history", "flow", "stock"}
 METADATA_PATH = "metadata/repositories.csv"
 MANIFEST_FIELDS = {
     "mode", "publication_id", "run_id",
@@ -37,7 +43,8 @@ MANIFEST_FIELDS = {
 DIAGNOSTIC_MAPS = {"http_requests", "limitations"}
 DIAGNOSTIC_COUNTS = {
     "native_bytes", "native_objects", "elapsed_seconds", "pending_count",
-    "oldest_pending_days", "oldest_pending_runs",
+    "oldest_pending_days", "oldest_pending_runs", "accessible_repositories", "known_repositories",
+    "complete_history_repositories", "new_empty_history_ranges", "stock_recovery_repositories",
 }
 BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows")
 ANALYTICAL_RULES = frozenset(f"classification/{name}.json" for name in (
@@ -574,6 +581,11 @@ def _verify_dated_scope(
     current = _git_blobs(git, checkout, daily_paths, candidate)
     for path in sorted(daily_paths):
         before, after = day_evidence(previous, path), day_evidence(current, path)
+        earlier = {daily.row_key(row) for row in before}
+        after = [row for row in after if not (
+            row["metric"] == "coverage.reconstructed_range" and row["item"] in {"history", "flow"}
+            and row["scope_end_utc"] <= manifest["end_date"] and daily.row_key(row) not in earlier
+        )]
         if path == target_path:
             if ([row for row in before if row["metric"] in independent_state]
                     != [row for row in after if row["metric"] in independent_state]):
@@ -758,6 +770,367 @@ def publish(
             return _confirmed(state_root, checkpoint_root, manifest, "committed", head, repository=repository, git=git)
 
 
+def _reconstruction_path(relative: str) -> tuple[str, str, str]:
+    if relative.startswith("observations/"):
+        path = relative.removeprefix("observations/")
+        if daily.is_body_path(path):
+            parts = path.split("/")
+            return "state", parts[1], _day_from_relative("/".join(parts[2:]))
+        return "day", "", _day_from_relative(path)
+    if relative == METADATA_PATH or metadata.is_history_path(relative):
+        return "metadata", "", ""
+    raise PublicationError("invalid_reconstruction_path")
+
+
+def _candidate_content(candidate: pathlib.Path, relative: str) -> bytes | None:
+    _reconstruction_path(relative)
+    path = candidate / relative
+    if any(item.is_symlink() for item in (path, *path.parents) if item == candidate or item.is_relative_to(candidate)):
+        raise PublicationError("invalid_reconstruction_path")
+    if path.exists():
+        if not path.is_file():
+            raise PublicationError("invalid_reconstruction_path")
+        return path.read_bytes()
+    return None
+
+
+def _reconstruction_changes(candidate: pathlib.Path, repository: pathlib.Path, base: str, *, git=_git) -> dict:
+    tree = git(["ls-tree", "-r", "-z", f"{base}^{{commit}}", "--", "observations", "metadata"], repository)
+    original = {}
+    for record in tree.split(b"\0"):
+        if not record:
+            continue
+        entry, name = record.split(b"\t", 1)
+        mode, kind, oid = entry.decode("ascii").split()
+        relative = os.fsdecode(name)
+        _reconstruction_path(relative)
+        if mode not in {"100644", "100755"} or kind != "blob":
+            raise PublicationError("invalid_reconstruction_base_tree")
+        original[relative] = oid
+    object_format = git(["rev-parse", "--show-object-format"], repository).decode("ascii").strip()
+    changes = {}
+    for directory in ("observations", "metadata"):
+        root = candidate / directory
+        if root.is_symlink() or not root.is_dir():
+            raise PublicationError("invalid_reconstruction_path")
+        for path in sorted(root.rglob("*")):
+            if path.is_symlink():
+                raise PublicationError("invalid_reconstruction_path")
+            if path.is_dir():
+                continue
+            relative = path.relative_to(candidate).as_posix()
+            payload = _candidate_content(candidate, relative)
+            git_digest = hashlib.new(object_format)
+            git_digest.update(f"blob {len(payload)}\0".encode("ascii"))
+            git_digest.update(payload)
+            if git_digest.hexdigest() != original.pop(relative, None):
+                changes[relative] = hashlib.sha256(payload).hexdigest()
+    return {**changes, **dict.fromkeys(original)}
+
+
+def _validate_reconstruction_manifest(manifest: object) -> dict:
+    if not isinstance(manifest, dict) or set(manifest) != {"base_commit", "scopes", "files", "measurement_rules"}:
+        raise PublicationError("invalid_reconstruction_manifest")
+    base, scopes, files, rules = (manifest[name] for name in ("base_commit", "scopes", "files", "measurement_rules"))
+    if (not isinstance(base, str) or not GIT_OID.fullmatch(base) or not isinstance(scopes, list)
+            or not scopes or not isinstance(files, dict) or not isinstance(rules, str) or not DIGEST.fullmatch(rules)):
+        raise PublicationError("invalid_reconstruction_manifest")
+    for scope in scopes:
+        if not isinstance(scope, dict) or set(scope) != {"repository_id", "head_oid", "family", "start", "end"}:
+            raise PublicationError("invalid_reconstruction_scope")
+        if any(not isinstance(value, str) for value in scope.values()):
+            raise PublicationError("invalid_reconstruction_scope")
+        if (not metadata.ID.fullmatch(scope["repository_id"]) or scope["family"] not in RECONSTRUCTION_FAMILIES
+                or scope["head_oid"] and not GIT_OID.fullmatch(scope["head_oid"])
+                or _date(scope["start"]) > _date(scope["end"])
+                or scope["end"] >= dt.datetime.now(dt.timezone.utc).date().isoformat()):
+            raise PublicationError("invalid_reconstruction_scope")
+    if len({tuple(sorted(scope.items())) for scope in scopes}) != len(scopes):
+        raise PublicationError("repeated_reconstruction_scope")
+    for relative, digest in files.items():
+        if not isinstance(relative, str) or _reconstruction_path(relative)[0] == "metadata":
+            raise PublicationError("invalid_reconstruction_path")
+        if digest is not None and (not isinstance(digest, str) or not DIGEST.fullmatch(digest)):
+            raise PublicationError("invalid_reconstruction_digest")
+    return manifest
+
+
+def write_reconstruction_manifest(candidate: pathlib.Path, repository: pathlib.Path,
+                                  base_commit: str, scopes: list[dict], *, measurement_rules: str) -> None:
+    """Record the complete Git-only candidate delta in the protected output."""
+    if not GIT_OID.fullmatch(base_commit) or candidate.is_symlink():
+        raise PublicationError("invalid_reconstruction_base")
+    files = _reconstruction_changes(candidate, repository, base_commit)
+    manifest = _validate_reconstruction_manifest({
+        "base_commit": base_commit, "scopes": scopes, "files": files, "measurement_rules": measurement_rules,
+    })
+    (candidate / VERIFICATION_RECEIPT).unlink(missing_ok=True)
+    _atomic_json(candidate / RECONSTRUCTION_MANIFEST, manifest)
+
+
+def read_reconstruction_manifest(candidate: pathlib.Path, *, repository: pathlib.Path | None = None) -> dict:
+    """Read the reconstruction scope and bind it to the candidate contents."""
+    path = candidate / RECONSTRUCTION_MANIFEST
+    if candidate.is_symlink() or path.is_symlink():
+        raise PublicationError("invalid_reconstruction_manifest")
+    manifest = _validate_reconstruction_manifest(json.loads(path.read_bytes(), object_pairs_hook=_unique))
+    for relative, expected in manifest["files"].items():
+        payload = _candidate_content(candidate, relative)
+        if (hashlib.sha256(payload).hexdigest() if payload is not None else None) != expected:
+            raise PublicationError("candidate_digest_mismatch")
+    if repository is not None and _reconstruction_changes(candidate, repository, manifest["base_commit"]) != manifest["files"]:
+        raise PublicationError("reconstruction_manifest_delta_mismatch")
+    return manifest
+
+
+def _reconstruction_receipt(candidate, manifest):
+    path = candidate / VERIFICATION_RECEIPT
+    if path.is_symlink() or not path.is_file():
+        raise PublicationError("reconstruction_full_verification_required")
+    receipt = json.loads(path.read_bytes(), object_pairs_hook=_unique)
+    digest = hashlib.sha256((candidate / RECONSTRUCTION_MANIFEST).read_bytes()).hexdigest()
+    if receipt != {"manifest_sha256": digest, "level": "full", "issues": [], "verified_scopes": manifest["scopes"]}:
+        raise PublicationError("reconstruction_full_verification_required")
+
+
+def _observed_groups(payload: bytes | None, day: str) -> dict:
+    groups = {}
+    rows = daily.expand_day(daily.decode_day(payload), day) if payload is not None else []
+    for row in rows:
+        metric, rid, item = (row[field] for field in ("metric", "repository_id", "item"))
+        family = METRICS[metric].family
+        if metric == "coverage.discovery" and row["status"] == "not_observed":
+            # The placeholder can coexist with dated evidence but is not a discovery measurement.
+            key = "placeholder", "", ""
+        elif family in {"history", "flow"}:
+            key = "git", rid, ""
+        elif metric in {"coverage.reconstructed_range", "coverage.state_reconstructed"}:
+            key = metric, rid, item
+        else:
+            key = "independent", rid, family
+        groups.setdefault(key, []).append(row)
+    return {key: sorted(rows, key=daily.row_key) for key, rows in groups.items()}
+
+
+def _in_scope(scopes, rid, families, start, end):
+    return any(scope["repository_id"] == rid and scope["family"] in families
+               and scope["start"] <= end and scope["end"] >= start for scope in scopes)
+
+
+def _allowed_day_change(key, before, after, day, scopes):
+    kind, rid, item = key
+    if kind == "placeholder":
+        return any(scope["start"] <= day <= scope["end"] for scope in scopes) or bool(before) and not after
+    if kind == "git":
+        old, new = ({daily.row_key(row): row for row in rows} for rows in (before, after))
+        families = {METRICS[(old.get(key) or new[key])["metric"]].family
+                    for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+        # A Flow census and its population proof are inseparable. History-only work
+        # can retain existing Flow evidence but cannot claim to have measured it.
+        return all(_in_scope(scopes, rid, {"flow"} if family == "flow" else {"flow", "history"}, day, day)
+                   for family in families)
+    if kind == "coverage.state_reconstructed":
+        return _in_scope(scopes, rid, {"stock"}, day, day)
+    if kind == "coverage.reconstructed_range":
+        family = "stock" if item in {"stock_tree", "stock_reachable"} else item
+        if not after and family == "stock":
+            return all(_in_scope(scopes, rid, {family}, row["scope_start_utc"], row["scope_end_utc"])
+                       for row in before)
+        if family == "stock":
+            # A clipped old interval can keep its original proof on an unaffected prefix or suffix.
+            return any(scope["repository_id"] == rid and scope["family"] == family for scope in scopes)
+        return all(_in_scope(scopes, rid, {family}, row["scope_start_utc"], row["scope_end_utc"])
+                   for row in before + after)
+    return False
+
+
+def _merge_reconstruction_file(worktree, relative, before, submitted, remote, scopes):
+    kind, rid, day = _reconstruction_path(relative)
+    destination = worktree / relative
+    if kind == "state":
+        state_path = relative.removeprefix("observations/")
+        decode = lambda content: daily.decode_state(state_path, content) if content is not None else {}
+        base, local, current = (decode(content) for content in (before, submitted, remote))
+        allowed = lambda key: key[0] == "reconstructed" and any(
+            scope["repository_id"] == rid and scope["family"] == "stock" and scope["start"] <= day for scope in scopes
+        )
+    else:
+        base, local, current = (_observed_groups(content, day) for content in (before, submitted, remote))
+        allowed = lambda key: _allowed_day_change(key, base.get(key, []), local.get(key, []), day, scopes)
+    merged = dict(current)
+    for key in base.keys() | local.keys():
+        old, new, head = (entries.get(key) for entries in (base, local, current))
+        if old == new:
+            continue
+        if not allowed(key):
+            raise PublicationError("reconstruction_independent_evidence_changed")
+        if kind == "day" and key[0] == "placeholder" and any(scope[2] == "discovery" for scope in current):
+            continue
+        if head != old and head != new:
+            raise PublicationError("reconstruction_publication_conflict")
+        if new is not None:
+            merged[key] = new
+        else:
+            merged.pop(key, None)
+    if merged == current:
+        return
+    if not merged:
+        destination.unlink(missing_ok=True)
+    elif kind == "state":
+        daily._write_bytes(destination, daily.encode_state(merged))
+    else:
+        daily.write_day(worktree / "observations", day, [row for rows in merged.values() for row in rows])
+
+
+def _check_concurrent_stock(candidate, repository, base, remote, scopes, files, git):
+    stock = {scope["repository_id"] for scope in scopes if scope["family"] == "stock"}
+    if not stock or base == remote:
+        return
+    paths = _git_paths(git(["diff", "--no-renames", "--name-only", "-z", base, remote, "--", "observations"], repository))
+    previous, current = (_git_blobs(git, repository, paths, commit) for commit in (base, remote))
+
+    def stock_groups(relative, content):
+        kind, rid, day = _reconstruction_path(relative)
+        if not content:
+            return {}
+        if kind == "state":
+            return {key: block for key, block in daily.decode_state(relative.removeprefix("observations/"), content).items()
+                    if key[0] == "reconstructed" and rid in stock}
+        return {key: rows for key, rows in _observed_groups(content, day).items() if key[1] in stock
+                and (key[0] == "coverage.state_reconstructed" or key[0] == "coverage.reconstructed_range"
+                     and key[2] in {"stock_tree", "stock_reachable"})}
+
+    for relative in paths:
+        if _reconstruction_path(relative)[0] == "state" and _reconstruction_path(relative)[1] not in stock:
+            continue
+        before, after = (stock_groups(relative, git(["cat-file", "blob", blobs[relative]], repository))
+                         if relative in blobs else {} for blobs in (previous, current))
+        if before != after and (relative not in files or stock_groups(
+                relative, _candidate_content(candidate, relative)) != after):
+            raise PublicationError("reconstruction_concurrent_stock_conflict")
+
+
+def _verify_stock_boundaries(candidate, worktree, files, scopes):
+    """An out-of-scope body can only anchor already confirmed Stock evidence."""
+    root = worktree / "observations"
+    ranges = None
+    for relative in files:
+        kind, rid, day = _reconstruction_path(relative)
+        if kind != "state" or _in_scope(scopes, rid, {"stock"}, day, day):
+            continue
+        state_path = relative.removeprefix("observations/")
+        previous, after = (daily.decode_state(state_path, payload) if payload is not None else {}
+                           for payload in (_candidate_content(worktree, relative), _candidate_content(candidate, relative)))
+        for key in previous.keys() | after.keys():
+            if key[0] != "reconstructed" or previous.get(key) == after.get(key):
+                continue
+            if ranges is None:
+                ranges = daily.reconstruction_ranges(root)
+            known = daily.read_state_at(root, day, rid, source="reconstructed", confirmed=True, family=key[1],
+                                        range_index=ranges)
+            if key in previous or key not in after or key[1] not in known or not daily._matching_state(known[key[1]][1], after[key]):
+                raise PublicationError("reconstruction_stock_boundary_changed")
+
+
+def publish_reconstruction(candidate: pathlib.Path, *, repository: pathlib.Path | None = None, git=None) -> Publication:
+    """Apply a verified reconstruction to the current main and push one direct child."""
+    repository = (repository or pathlib.Path.cwd()).resolve()
+    if candidate.is_symlink():
+        raise PublicationError("invalid_reconstruction_path")
+    candidate = candidate.resolve()
+    if any(candidate.is_relative_to(repository / name) for name in ("observations", "metadata", ".git")):
+        raise PublicationError("invalid_reconstruction_path")
+    git = git or _publishing_git(repository)
+    manifest = read_reconstruction_manifest(candidate)
+    _reconstruction_receipt(candidate, manifest)
+    validate_observations(candidate / "observations")
+    base, scopes, files = (manifest[key] for key in ("base_commit", "scopes", "files"))
+    if _reconstruction_changes(candidate, repository, base, git=git) != files:
+        raise PublicationError("reconstruction_manifest_delta_mismatch")
+    original = _git_blobs(git, repository, files, base)
+    remote = _fetch(git, repository)
+    if not _reachable(git, repository, base, remote):
+        raise PublicationError("reconstruction_base_not_on_main")
+    rule_paths = {name: f"classification/{name}" for name in classification.MEASUREMENT_RULE_FILES}
+    rule_blobs = _git_blobs(git, repository, rule_paths.values(), remote)
+    remote_rules = {name: git(["cat-file", "blob", rule_blobs[path]], repository) if path in rule_blobs else None
+                    for name, path in rule_paths.items()}
+    if classification.measurement_rules_digest(remote_rules) != manifest["measurement_rules"]:
+        raise PublicationError("reconstruction_measurement_rules_changed")
+    _check_concurrent_stock(candidate, repository, base, remote, scopes, files, git)
+    with _publication_worktree(repository, remote, git) as worktree:
+        _verify_stock_boundaries(candidate, worktree, files, scopes)
+        # Write state bodies first so the calendar encoder sees the merged anchors.
+        for relative in sorted(files, key=lambda path: (_reconstruction_path(path)[0] == "day", path)):
+            before = git(["cat-file", "blob", original[relative]], repository) if relative in original else None
+            submitted = _candidate_content(candidate, relative)
+            if (hashlib.sha256(submitted).hexdigest() if submitted is not None else None) != files[relative]:
+                raise PublicationError("candidate_digest_mismatch")
+            current = _candidate_content(worktree, relative)
+            _merge_reconstruction_file(worktree, relative, before, submitted, current, scopes)
+        validate_observations(worktree / "observations")
+        pending = _pending_changes(git, worktree)
+        if not pending <= files.keys():
+            raise PublicationError("unexpected_observation_change")
+        return _push_verified_workspace(repository, worktree, remote, pending, "Publish verified repository history", git)
+
+
+@contextmanager
+def _publication_worktree(repository, remote, git):
+    with tempfile.TemporaryDirectory(prefix="observatory-publish-") as temporary:
+        worktree = pathlib.Path(temporary) / "main"
+        git(["worktree", "add", "--detach", os.fspath(worktree), remote], repository)
+        try:
+            yield worktree
+        finally:
+            git(["worktree", "remove", "--force", os.fspath(worktree)], repository)
+
+
+def _push_verified_workspace(repository, worktree, remote, pending, message, git):
+    if not pending:
+        return Publication("unchanged", remote, "unchanged")
+    git(["add", "-A", "--", "observations", "metadata"], worktree)
+    git(["commit", "--message", message], worktree)
+    head = _checked_ref(git(["rev-parse", "--verify", "HEAD"], worktree))
+    if git(["rev-list", "--parents", "-1", head], worktree).decode("ascii").split() != [head, remote]:
+        raise PublicationError("publication_candidate_commit_invalid")
+    if _fetch(git, repository) != remote:
+        raise PublicationError("observatory_main_advanced_retry_publication")
+    try:
+        git(["push", "origin", f"{head}:{TARGET_REF}"], worktree)
+    except PublicationError:
+        if not _reachable(git, repository, head, _fetch(git, repository)):
+            raise
+        return Publication("already_published", head, "unchanged")
+    return Publication("committed", head, "unchanged")
+
+
+def publish_archive(start: str, end: str, *, repository: pathlib.Path | None = None, git=None) -> Publication:
+    """Regenerate admissible provider evidence from the sealed archive against current main."""
+    from metadata_archive import recover
+
+    repository = (repository or pathlib.Path.cwd()).resolve()
+    git = git or _publishing_git(repository)
+    remote = _fetch(git, repository)
+    with _publication_worktree(repository, remote, git) as worktree:
+        with tempfile.TemporaryDirectory(prefix="observatory-archive-") as temporary:
+            candidate = pathlib.Path(temporary) / "archive"
+            recover(repository, worktree / "observations", candidate, _date(start), _date(end))
+            changes = _reconstruction_changes(candidate, repository, remote, git=git)
+            if METADATA_PATH in changes:
+                raise PublicationError("archive_latest_metadata_changed")
+            for relative, digest in changes.items():
+                contents = _candidate_content(candidate, relative)
+                if contents is None or hashlib.sha256(contents).hexdigest() != digest:
+                    raise PublicationError("invalid_archive_candidate_change")
+                daily._write_bytes(worktree / relative, contents)
+        validate_observations(worktree / "observations")
+        pending = _pending_changes(git, worktree)
+        if pending != changes.keys():
+            raise PublicationError("archive_unexpected_observation_change")
+        return _push_verified_workspace(repository, worktree, remote, pending, "Recover sealed GitHub observations", git)
+
+
 def _write_step_output(values: dict) -> None:
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
@@ -802,6 +1175,9 @@ def _report(state_root: pathlib.Path | None) -> int:
             "native_bytes": "Native bytes read", "native_objects": "Native objects read",
             "elapsed_seconds": "Collection seconds", "pending_count": "Pending flow units",
             "oldest_pending_days": "Oldest pending age in days", "oldest_pending_runs": "Oldest pending age in runs",
+            "accessible_repositories": "Accessible repositories", "known_repositories": "Known repositories",
+            "complete_history_repositories": "Repositories with complete history", "new_empty_history_ranges": "New empty history ranges",
+            "stock_recovery_repositories": "Repositories with historical Stock gaps",
         }
         for key, value in sorted(manifest["diagnostics"].items()):
             text = ", ".join(f"{label}={count}" for label, count in sorted(value.items())) if isinstance(value, dict) else value
@@ -821,16 +1197,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint-root", type=pathlib.Path, default=os.environ.get("OBSERVATORY_CHECKPOINT_ROOT"))
     command = parser.add_mutually_exclusive_group(required=True)
     command.add_argument("--collection-exit", type=int, choices=tuple(ADMITTED))
+    command.add_argument("--reconstruction", type=pathlib.Path)
+    command.add_argument("--archive", action="store_true", help="Recover sealed provider observations into current main")
     command.add_argument("--validate-all", action="store_true")
     command.add_argument("--check-contract", action="store_true")
     command.add_argument("--report", action="store_true")
+    parser.add_argument("--start", help="First archive date, YYYY-MM-DD UTC")
+    parser.add_argument("--end", help="Last archive date, YYYY-MM-DD UTC")
     args = parser.parse_args(argv)
+    if args.archive and not (args.start and args.end) or not args.archive and (args.start or args.end):
+        parser.error("--start and --end are required together with --archive")
     try:
         if args.report:
             return _report(args.state_root)
         if args.validate_all:
             state_files = validate_observations(args.data_root)
             print(f"Observation corpus validated. Dated state files: {state_files}.")
+            return 0
+        if args.reconstruction or args.archive:
+            result = publish_archive(args.start, args.end) if args.archive else publish_reconstruction(args.reconstruction)
+            print(f"publication={result.outcome} commit={result.commit}")
             return 0
         if args.check_contract:
             check_contract(args.data_root)

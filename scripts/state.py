@@ -8,12 +8,15 @@ import json
 import os
 import pathlib
 import re
+import sqlite3
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Mapping
+from contextlib import contextmanager
 from typing import Any
 
 from daily import _LIMIT_REASONS, _material_vocabulary
@@ -22,7 +25,7 @@ from metrics import MATERIAL_AXES, METRICS
 CHECKPOINT_FIELDS = frozenset((
     "repository_id", "authorization_scope", "membership_key_id", "census_membership",
     "accepted_head", "accepted_tree", "reachable_commits", "census_start", "census_end",
-    "next_eligible_date", "pending_flow", "stock_snapshot", "stock_progress", "flow_progress",
+    "next_eligible_date", "pending_flow", "stock_snapshot", "stock_progress", "flow_progress", "stock_history_start",
     "published_commit", "observation_tree", "publication_id",
 ))
 JOURNAL_FIELDS = frozenset(("run_id", "mode", "started_at", "finished_at", "status", "publication_id", "published_commit", "data_date_utc", "limitation_code"))
@@ -143,6 +146,8 @@ def _checkpoint(value: Mapping[str, Any], repoid: str, *, accepted: bool) -> dic
         raise ValueError("Invalid checkpoint census bounds")
     if value.get("next_eligible_date", "") != "":
         _day(value["next_eligible_date"])
+    if value.get("stock_history_start", "") != "":
+        _day(value["stock_history_start"])
     membership = value.get("census_membership", {})
     if not isinstance(membership, dict):
         raise ValueError("Invalid checkpoint census membership")
@@ -218,6 +223,74 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     if len(value) != len(pairs):
         raise ValueError("Duplicate protected object member")
     return value
+
+
+@contextmanager
+def reconstruction_lock(workspace: pathlib.Path):
+    """Release the workspace lock even when the process is interrupted."""
+    path = workspace / "reconstruction.lock"
+    if path.is_symlink():
+        raise ValueError("Symbolic link in reconstruction workspace")
+    with path.open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise ValueError("Another process is using the reconstruction workspace") from None
+        else:
+            import fcntl
+
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("Another process is using the reconstruction workspace") from None
+        yield
+
+
+class ReconstructionCache:
+    """Persist only reusable quantitative summaries and interval checkpoints."""
+
+    def __init__(self, path: pathlib.Path, *, namespace: str = ""):
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if path.is_symlink() or path.parent.is_symlink():
+            raise ValueError("Symbolic link in reconstruction measurement storage")
+        self.namespace = namespace
+        self.lock = threading.Lock()
+        self.connection = sqlite3.connect(path, check_same_thread=False)
+        self.connection.execute("PRAGMA journal_mode=WAL")
+        self.connection.execute("PRAGMA synchronous=NORMAL")
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS measurement (kind TEXT, identity TEXT, result TEXT, "
+            "PRIMARY KEY (kind, identity)) WITHOUT ROWID"
+        )
+
+    def _identity(self, parts: tuple) -> str:
+        return json.dumps([self.namespace, *parts], separators=(",", ":"), ensure_ascii=True)
+
+    def get(self, kind: str, *parts: object) -> Any:
+        with self.lock:
+            row = self.connection.execute(
+                "SELECT result FROM measurement WHERE kind = ? AND identity = ?",
+                (kind, self._identity(parts)),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put(self, kind: str, parts: tuple, value: Any) -> None:
+        with self.lock, self.connection:
+            self.connection.execute(
+                "INSERT INTO measurement VALUES (?, ?, ?) "
+                "ON CONFLICT(kind, identity) DO UPDATE SET result=excluded.result",
+                (kind, self._identity(parts), json.dumps(value, separators=(",", ":"), ensure_ascii=True)),
+            )
+
+    def __enter__(self) -> ReconstructionCache:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.connection.close()
 
 
 def load_checkpoint(root: str | pathlib.Path | None, repoid: str | int) -> dict[str, Any] | None:

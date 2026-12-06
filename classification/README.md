@@ -8,6 +8,7 @@ Classification separates the coordinates recorded during measurement from analyt
 | --- | --- |
 | [file_types.json](file_types.json) | Bounded extension and special-filename types. |
 | [material_roles.json](material_roles.json) | Functional roles selected by repository and path/name/file-type rules. |
+| [text_encodings.json](text_encodings.json) | Confirmed non-default text encodings for specific repository paths. |
 
 The collector stores the joint `file_type`, `role` and `kind` tuple for applicable material measurements. The classifier resolves types and roles from transient Git evidence and uses bounded categories for unknown or other material. Content/object kind distinguishes text, binary, unknown, symlink and gitlink.
 

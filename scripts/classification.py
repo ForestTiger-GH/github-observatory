@@ -21,6 +21,7 @@ _GIT_ENTRY_KINDS = frozenset({"file", "symlink", "gitlink", "unknown"})
 KINDS = _BLOB_KINDS | {"symlink", "gitlink"}
 
 RULES_ROOT = Path(__file__).resolve().parents[1] / "classification"
+MEASUREMENT_RULE_FILES = ("file_types.json", "material_roles.json", "text_encodings.json")
 _FILE_TYPE_SECTIONS = frozenset({"extensions", "names", "name_prefixes"})
 _RULE_FIELDS = frozenset({"repository_ids", "path_globs", "name_globs", "file_types"})
 _CODE = re.compile(r"[a-z0-9][a-z0-9_.-]*", re.ASCII)
@@ -28,7 +29,7 @@ _FILE_TYPE = re.compile(r"\.?[a-z0-9][a-z0-9_.-]{0,62}", re.ASCII)
 _REPOSITORY_ID = re.compile(r"[1-9][0-9]*", re.ASCII)
 
 
-def read_json(path: Path) -> dict:
+def _json_object(contents: bytes) -> dict:
     def unique_object(pairs):
         result = {}
         for key, value in pairs:
@@ -38,7 +39,7 @@ def read_json(path: Path) -> dict:
         return result
 
     try:
-        result = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        result = json.loads(contents.decode("utf-8"), object_pairs_hook=unique_object)
     except (UnicodeError, json.JSONDecodeError):
         raise ValueError("Malformed classification configuration") from None
     if not isinstance(result, dict):
@@ -46,30 +47,54 @@ def read_json(path: Path) -> dict:
     return result
 
 
-ENCODING_MARKS = (b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")
+def read_json(path: Path) -> dict:
+    return _json_object(path.read_bytes())
+
+
+def measurement_rules_digest(contents: dict[str, bytes | None]) -> str:
+    """Identify the loaded files, allowing Git's line-ending conversion on checkout."""
+    digest = hashlib.sha256()
+    for name in MEASUREMENT_RULE_FILES:
+        data = contents[name]
+        if data is not None:
+            data = data.replace(b"\r\n", b"\n")
+        digest.update(name.encode("ascii") + b"\0")
+        if data is not None:
+            digest.update(hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+
+ENCODING_MARKS = (
+    (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
+    (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"), (b"\xef\xbb\xbf", "utf-8"),
+)
 BINARY_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"PK\x03\x04",
                 b"%PDF-", b"\x7fELF", b"\x00asm", b"SQLite format 3\x00", b"Rar!\x1a\x07", b"\x1f\x8b")
 CONTROL_CHARACTERS = re.compile(r"[\x01-\x08\x0b\x0e-\x1f]")
 
 
-def measured_content_kind(prefix: bytes, has_nul: bool, utf8: bool, codepoints: int, controls: int) -> str:
-    if prefix.startswith(ENCODING_MARKS):
-        return "unknown"
-    if has_nul or prefix.startswith(BINARY_MAGIC):
+def text_encoding(prefix: bytes, default: str = "utf-8") -> str:
+    """Use a byte-order mark or an explicit source encoding."""
+    return next((encoding for mark, encoding in ENCODING_MARKS if prefix.startswith(mark)), default)
+
+
+def measured_content_kind(prefix: bytes, has_nul: bool, valid: bool, codepoints: int, controls: int) -> str:
+    if prefix.startswith(BINARY_MAGIC) or has_nul:
         return "binary"
-    if not utf8:
+    if not valid:
         return "unknown"
     return "binary" if controls * 20 > codepoints else "text"
 
 
-def content_kind(content: bytes | None) -> str:
+def content_kind(content: bytes | None, default_encoding: str = "utf-8") -> str:
     """Identify known content from supplied bytes, without interpreting a Git diff flag."""
     if content is None:
         return "unknown"
+    encoding = text_encoding(content, default_encoding)
     try:
-        text = content.decode("utf-8-sig")
+        text = content.decode(encoding).removeprefix("\ufeff")
     except UnicodeDecodeError:
-        return measured_content_kind(content, b"\x00" in content, False, 0, 0)
+        return measured_content_kind(content, encoding in ("utf-8", "cp1251") and b"\x00" in content, False, 0, 0)
     controls = sum(1 for _ in CONTROL_CHARACTERS.finditer(text))
     return measured_content_kind(content, "\x00" in text, True, len(text), controls)
 
@@ -133,7 +158,9 @@ class Rule:
 class Classifier:
     """Resolve bounded formal types and contextual roles for transient Git paths."""
 
-    def __init__(self, file_types: dict, material_roles: dict, overrides: dict | None = None):
+    def __init__(self, file_types: dict, material_roles: dict, overrides: dict | None = None,
+                 text_encodings: dict | None = None, *, rules_digest: str = ""):
+        self.rules_digest = rules_digest
         self._load_file_types(file_types)
         if set(material_roles) != {"roles"}:
             raise ValueError("Unexpected material role rule sections")
@@ -143,8 +170,20 @@ class Classifier:
         seen: set[str] = set()
         self._rules = self._load_rules(material_roles["roles"], False, seen)
         self._rules.extend(self._load_rules(protected.get("roles", []), True, seen))
+        self._text_encodings = {} if text_encodings is None else text_encodings
+        if not isinstance(self._text_encodings, dict):
+            raise ValueError("Invalid source text encoding rules")
+        for repository_id, paths in self._text_encodings.items():
+            if not isinstance(repository_id, str) or not _REPOSITORY_ID.fullmatch(repository_id) or not isinstance(paths, dict):
+                raise ValueError("Invalid source text encoding rule")
+            if any(not isinstance(path, str) or "\0" in path or encoding != "cp1251"
+                   or any(part in ("", ".", "..") for part in path.split("/")) for path, encoding in paths.items()
+            ):
+                raise ValueError("Invalid source text encoding rule")
+        self._text_encodings = {repository_id: paths.copy() for repository_id, paths in self._text_encodings.items()}
         basis = json.dumps(
-            (file_types, material_roles, protected), sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+            (file_types, material_roles, protected, self._text_encodings),
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True,
         )
         policy = hashlib.sha256(Path(__file__).read_bytes())
         policy.update(b"\0")
@@ -232,6 +271,9 @@ class Classifier:
         return next((suffix for suffix in self._suffix_order if name.endswith("." + suffix)),
                     "other" if "." in name.lstrip(".") else "unknown")
 
+    def encoding(self, path: str, repo_id: str = "") -> str:
+        return self._text_encodings.get(str(repo_id), {}).get(path, "utf-8")
+
     def classify(self, path: str, repo_id: str = "", git_entry_kind: str = "file",
                  content: bytes | None = None, *, inspected_kind: str | None = None) -> dict[str, str]:
         if git_entry_kind not in _GIT_ENTRY_KINDS:
@@ -245,7 +287,8 @@ class Classifier:
             raise ValueError("Invalid Git path")
         lower = tuple(segment.lower() for segment in segments)
         file_type = "unknown" if git_entry_kind == "gitlink" else self._file_type(lower[-1])
-        kind = (inspected_kind or content_kind(content)) if git_entry_kind == "file" else git_entry_kind
+        kind = ((inspected_kind or content_kind(content, self.encoding(path, repo_id)))
+                if git_entry_kind == "file" else git_entry_kind)
         return {
             "file_type": file_type,
             "role": self._resolve(segments, lower, file_type, str(repo_id)),
@@ -271,8 +314,12 @@ class Classifier:
 def load_rules(path: str | Path | None = None, overrides_path: str | Path | None = None) -> Classifier:
     directory = Path(path) if path is not None else RULES_ROOT
     overrides = read_json(Path(overrides_path)) if overrides_path is not None else None
+    file_types, roles, encodings = MEASUREMENT_RULE_FILES
+    contents = {name: (directory / name).read_bytes() for name in (file_types, roles)}
+    encoding_path = directory / encodings
+    contents[encodings] = encoding_path.read_bytes() if encoding_path.is_file() else None
     return Classifier(
-        read_json(directory / "file_types.json"),
-        read_json(directory / "material_roles.json"),
-        overrides,
+        _json_object(contents[file_types]), _json_object(contents[roles]), overrides,
+        _json_object(contents[encodings]) if contents[encodings] is not None else None,
+        rules_digest=measurement_rules_digest(contents),
     )

@@ -41,13 +41,19 @@ def received_at(response: Any, fallback: str) -> str:
     return end
 
 
-def list_owned_repositories(client: Any, owner: str) -> tuple[str, list[dict]]:
-    account = client.get("/user").data
+def list_owned_repositories(client: Any, owner: str, *, public_only: bool = False) -> tuple[str, list[dict]]:
+    if not re.fullmatch(r"[A-Za-z0-9-]+", owner):
+        raise ValueError("Invalid repository owner")
+    account = client.get(f"/users/{owner}" if public_only else "/user").data
     if (not isinstance(account, dict) or str(account.get("login", "")).casefold() != owner.casefold()
             or not re.fullmatch(r"[1-9][0-9]*", str(account.get("id", "")))):
         raise GitHubAPIError(None, "permission_denied")
     actor = str(account["id"])
-    response = client.get_paginated("/user/repos", {"affiliation": "owner", "visibility": "all", "sort": "full_name", "direction": "asc", "per_page": 100})
+    parameters = {"sort": "full_name", "direction": "asc", "per_page": 100}
+    if public_only:
+        response = client.get_paginated(f"/users/{owner}/repos", {**parameters, "type": "owner"})
+    else:
+        response = client.get_paginated("/user/repos", {**parameters, "affiliation": "owner", "visibility": "all"})
     found = {}
     for item in response:
         if not isinstance(item, dict) or not isinstance(item.get("owner"), dict):
@@ -67,6 +73,8 @@ def list_owned_repositories(client: Any, owner: str) -> tuple[str, list[dict]]:
             if type(item.get("private")) is not bool:
                 raise ValueError("Unverified repository visibility")
             visibility = "private" if item["private"] else "public"
+        if public_only and (visibility != "public" or item.get("private") is not False):
+            raise ValueError("Public discovery returned an unverified public repository")
         if item.get("created_at"):
             canonical_clock(item["created_at"])
         repo = {**item, "id": repoid, "visibility": visibility}

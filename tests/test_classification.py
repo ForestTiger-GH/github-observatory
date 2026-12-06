@@ -74,7 +74,8 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(content_kind("Привет\n".encode()), "text")
         self.assertEqual(content_kind(b"\x89PNG\r\n\x1a\n"), "binary")
         self.assertEqual(content_kind(b"a\x00b"), "binary")
-        self.assertEqual(content_kind(b"\xff\xfea\x00"), "unknown")
+        self.assertEqual(content_kind(b"\xff\xfea\x00"), "text")
+        self.assertEqual(content_kind(b"\xff\xfea"), "unknown")
         self.assertEqual(content_kind(b"\xff"), "unknown")
         self.assertEqual(content_kind(None), "unknown")
 

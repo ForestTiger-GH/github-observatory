@@ -1,4 +1,6 @@
+import contextlib
 import datetime as dt
+import io
 import os
 import pathlib
 import subprocess
@@ -14,6 +16,8 @@ import daily
 import history
 import materials
 import metadata
+import observatory
+import publish
 import reconstruct
 from classification import load_rules
 from native_work import GIB
@@ -73,6 +77,82 @@ class ReconstructionTests(unittest.TestCase):
 
     def stock_proof(self, root, day):
         return daily.reconstruction_range(daily.reconstruction_ranges(root), REPO["id"], "stock_tree", day)
+
+    def test_workspace_reuses_pinned_objects_after_interrupted_measurement(self):
+        first_oid = self.commit("main.txt", "a\n", "2021-01-02")
+        first_tree = self.git("rev-parse", "HEAD^{tree}")
+        source = self.archive.parent
+        daily.write_day(self.archive, "2021-01-02", [daily.row("coverage.discovery", status="not_observed")])
+        metadata.write(metadata.path_for(self.archive), [])
+        subprocess.run(["git", "init", "-q", str(source)], check=True)
+        git = ["git", "-C", str(source)]
+        subprocess.run([*git, "add", "observations", "metadata"], check=True)
+        subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-qm", "Observation base"], check=True)
+        workspace = self.workspace / "protected"
+        objects = workspace / "git" / REPO["id"]
+        objects.parent.mkdir(parents=True, mode=0o700)
+        workspace.chmod(0o700)
+        subprocess.run(["git", "clone", "-q", "--bare", str(self.repository), str(objects)], check=True)
+        head = history.HeadResolution(first_oid, 1, False, tree_oid=first_tree)
+        repo = {**REPO, "name": REPO["full_name"].split("/")[1],
+                "created_at": "2021-01-02T09:00:00Z", "visibility": "public"}
+        arguments = [
+            "--all", "--full-history", "--end", "2021-01-03", "--disk-reserve-gib", "1",
+            "--workspace", str(workspace), "--output", str(self.output), "--data-root", str(self.archive),
+        ]
+        with (mock.patch.dict(os.environ, {"OBSERVATORY_TOKEN": "fixture",
+                                           "OBSERVATORY_MEMBERSHIP_KEY": "fixture-key"}),
+              mock.patch.object(reconstruct, "list_owned_repositories", return_value=("1", [repo])),
+              mock.patch.object(history, "resolve_head", return_value=head) as resolve,
+              mock.patch.object(reconstruct.NativeWork, "_fetch") as fetch,
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(reconstruct.main([*arguments, "--plan"]), 0)
+            self.commit("main.txt", "new\n", "2021-01-03")
+            with mock.patch.object(reconstruct, "_reconstruct_repository", return_value=False):
+                self.assertEqual(reconstruct.main(arguments), 1)
+            self.assertFalse(self.output.exists())
+            self.assertEqual(reconstruct.main(arguments), 0)
+            resolve.assert_called_once()
+            fetch.assert_not_called()
+        manifest = publish.read_reconstruction_manifest(self.output, repository=source)
+        self.assertEqual({scope["head_oid"] for scope in manifest["scopes"]}, {first_oid})
+        self.assertTrue((objects / "refs" / "observatory" / "pins" / first_oid).exists())
+        self.assertFalse(any(row["metric"] == "commits" and row["value"] == "1"
+                             for row in daily.read_day(self.output / "observations", "2021-01-03")))
+
+    def test_graph_replacement_removes_superseded_stock_without_changing_later_coverage(self):
+        self.commit("main.txt", "a\n", "2021-01-02")
+        daily.write_day(self.archive, "2021-01-02", [daily.row("coverage.discovery", status="not_observed")])
+        metadata.write(metadata.path_for(self.archive), [])
+        original = self.reconstruct(self.archive, self.output, "2021-01-02", "2021-01-06", "2021-01-08T00:00:00Z")
+        later = daily.read_state_at(original, "2021-01-05", REPO["id"], source="reconstructed", confirmed=True)
+        self.git("switch", "--orphan", "rewound")
+        self.commit("other.txt", "first\nsecond\n", "2021-01-04")
+        result = self.reconstruct(original, self.workspace / "rewound", "2021-01-02", "2021-01-04", "2021-01-09T00:00:00Z")
+        for day in ("2021-01-02", "2021-01-03"):
+            self.assertEqual(daily.read_state_at(result, day, REPO["id"], source="reconstructed", confirmed=True), {})
+        self.assertEqual(self.stock_text(result, "2021-01-04")["status"], "complete")
+        preserved = daily.read_state_at(result, "2021-01-05", REPO["id"], source="reconstructed", confirmed=True)
+        self.assertEqual({key: value[1] for key, value in preserved.items()},
+                         {key: value[1] for key, value in later.items()})
+
+    def test_intrinsic_coverage_limit_ends_work_without_converting_unknown_to_zero(self):
+        family = "stock"
+        stats = reconstruct.Counter()
+        rows = [daily.row(metric, REPO["id"], status="complete") for metric in observatory.COVERAGE[family]]
+        old = [row.copy() for row in rows]
+        limited = next(row for row in rows if row["metric"] == "coverage.stock_text")
+        limited.update(status="partial", reason="unsupported_encoding")
+        reconstruct._count_limits(stats, family, rows, "limited_stock_trees")
+        self.assertEqual(stats["stock_limit_unsupported_encoding"], 1)
+        self.assertEqual(stats["pending_measurements"], 0)
+        self.assertTrue(reconstruct._weaker_stock(rows, old, same_tree=True))
+        self.assertFalse(reconstruct._weaker_stock(rows, old, same_tree=True, remeasure=True))
+        limited["reason"] = "run_budget"
+        reconstruct._count_limits(stats, family, rows, "limited_stock_trees")
+        self.assertEqual(stats["pending_measurements"], 1)
+        self.assertTrue(reconstruct._weaker_stock(rows, old, same_tree=True, remeasure=True))
 
     def test_distinguishes_merged_activity_from_first_parent_states(self):
         root_commit = self.commit("main.txt", "a\n", "2021-01-02")

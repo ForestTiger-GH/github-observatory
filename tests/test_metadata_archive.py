@@ -18,12 +18,12 @@ PUSH_B = "2025-11-01T16:20:00Z"
 PUSH_C = "2025-11-02T16:20:00Z"
 
 
-def archive_bytes(day, acquired, *, name="demo/first", push=PUSH_A, rid="1"):
+def archive_bytes(day, acquired, *, name="demo/first", push=PUSH_A, rid="1", traffic=False):
     fields = sorted(metadata_archive.ARCHIVE_FIELDS)
     stream = io.StringIO(newline="")
     writer = csv.DictWriter(stream, fields, lineterminator="\n")
     writer.writeheader()
-    writer.writerow({"record_type": "traffic_daily"})
+    writer.writerow({"record_type": "day"})
     shared = {"schema_version": "daily-v2", "date_utc": day, "repository_id": rid}
     writer.writerow({
         **shared, "record_type": "metadata", "repository_full_name": name, "visibility": "private",
@@ -36,6 +36,15 @@ def archive_bytes(day, acquired, *, name="demo/first", push=PUSH_A, rid="1"):
                      "metric_profile": "legacy_github_languages", "observation_basis": "legacy_run_start",
                      "observed_at": f"{acquired}T03:00:00Z"})
     writer.writerow({**shared, "record_type": "github_language", "language": "Python", "github_language_bytes": 13})
+    if traffic:
+        proxy = {"observation_basis": "legacy_run_start", "observed_at": f"{acquired}T03:00:00Z"}
+        writer.writerow({**shared, **proxy, "record_type": "traffic_daily", "family": "views",
+                         "status": "complete", "metric_profile": "legacy_github_daily_traffic", "count": 4, "uniques": 3})
+        writer.writerow({**shared, **proxy, "record_type": "traffic_top", "family": "paths", "status": "complete",
+                         "metric_profile": "legacy_github_rolling_traffic", "visibility": "public", "returned_count": 1,
+                         "top_n_limit": 10, "window_basis": "source_rolling_window", "repository_full_name": name})
+        writer.writerow({**shared, "record_type": "traffic_path", "traffic_path": f"/{name}/tree/main", "count": 4,
+                         "uniques": 3, "rank": 1})
     return stream.getvalue().encode()
 
 
@@ -116,6 +125,28 @@ class MetadataArchiveTests(unittest.TestCase):
             self.assertEqual(metadata_archive.recover(repository, candidate, second, D1, D3, commit=commit),
                              {"descriptions": 0, "github_push": 0, "languages": 0, "metadata": 0})
             self.assertEqual(metadata.read_history(second / "observations")["1"], history)
+
+    def test_traffic_recovers_missing_scopes_without_replacing_admitted_buckets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            repository = base / "source"
+            commit = make_archive(repository, {D1: archive_bytes(D1, D2, traffic=True),
+                                                D2: archive_bytes(D2, D3, traffic=True)})
+            root = base / "current" / "observations"
+            metadata.write(metadata.path_for(root), [])
+            daily.write_day(root, D1, [daily.row("coverage.traffic_views", "1", status="complete",
+                                                  observed_at=f"{D2}T04:30:00Z"),
+                                      daily.row("views", "1", value=19), daily.row("unique_views", "1", value=5)])
+            output = base / "candidate"
+            counts = metadata_archive.recover(repository, root, output, D1, D2, commit=commit)
+            self.assertEqual((counts["views"], counts["paths"]), (1, 2))
+            result = output / "observations"
+            self.assertEqual(daily.family_rows(daily.read_day(result, D1), "1", "views"), daily.read_day(root, D1))
+            filled = {row["metric"]: row for row in daily.read_day(result, D2)}
+            self.assertEqual(filled["coverage.traffic_views"]["time_basis"], "run_start_proxy")
+            self.assertEqual(filled["views"]["value"], "4")
+            self.assertEqual(filled["path_views"]["item"], "/demo/first/tree/main")
+            self.assertEqual(filled["path_rank"]["value"], "1")
 
     def test_live_records_capture_changes_and_keep_archive_evidence(self):
         with tempfile.TemporaryDirectory() as directory:

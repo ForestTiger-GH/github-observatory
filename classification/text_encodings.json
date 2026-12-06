@@ -1,0 +1,14 @@
+{
+  "344921764": {
+    "Stat_wheat_alldates516_trend20.27.1_nonfilter.txt": "cp1251",
+    "Stat_wheat_alldates538_coefdyn0.27.1_nonfilter.txt": "cp1251"
+  },
+  "1144531837": {
+    "src/stratbox/registries/_resources/rosstat_okved2/data-20251101T1411-structure-20180402T1704.csv": "cp1251",
+    "src/stratbox/registries/_resources/rosstat_okved2/meta.csv": "cp1251",
+    "src/stratbox/shared/reference/okved2/_resources/data/data-20251101T1411-structure-20180402T1704.csv": "cp1251",
+    "src/stratbox/shared/reference/okved2/_resources/data/meta.csv": "cp1251",
+    "src/stratbox/shared/registries/_resources/rosstat_okved2/data-20251101T1411-structure-20180402T1704.csv": "cp1251",
+    "src/stratbox/shared/registries/_resources/rosstat_okved2/meta.csv": "cp1251"
+  }
+}

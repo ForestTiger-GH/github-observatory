@@ -321,9 +321,12 @@ def _history_clock(
     direct = proof.get("observed_at") or census["observed_at"]
     if not basis:
         return direct
-    clocks = [direct, *(row["observed_at"] for row in ranges
-                         if row["scope_start_utc"] <= day <= row["scope_end_utc"])]
-    return max(clocks, key=_instant)
+    return _latest_verification(day, direct, ranges)
+
+
+def _latest_verification(day: str, direct: str, ranges: Iterable[Row]) -> str:
+    return max((direct, *(row["observed_at"] for row in ranges
+                          if row["scope_start_utc"] <= day <= row["scope_end_utc"])), key=_instant)
 
 
 def _evaluate(
@@ -589,7 +592,7 @@ def query(
             for scope_channel in channels:
                 common = evidence.control(repository, descriptor.coverage, scope_channel)
                 if interval is not None and not common:
-                    verified = interval["observed_at"]
+                    verified = _latest_verification(day, interval["observed_at"], refresh.get(repository, ()))
                     eligible = watermark is None or _instant(verified) >= watermark
                     scope = _scope(day, repository, scope_channel, interval, value=0 if eligible else None,
                                    status="complete" if eligible else "not_observed",
