@@ -57,6 +57,7 @@ def _catalog() -> dict[str, Metric]:
 
     add("coverage.metadata", "metadata", "repository", "snapshot", "control", "status")
     add("github_repository_size_kb", "metadata", "repository", "snapshot", "selection", "github_kb", "coverage.metadata")
+    add("github_pushed_at", "github_push", "repository", "snapshot", "selection", "instant")
     for metric, unit in (("stars", "stars"), ("forks", "forks"), ("subscribers", "subscribers")):
         add(metric, "metadata", "repository", "snapshot", "selection", unit, "coverage.metadata")
 
@@ -103,8 +104,8 @@ def _catalog() -> dict[str, Metric]:
 
     add("coverage.github_languages", "languages", "repository", "snapshot", "control", "items")
     add("github_language_bytes", "languages", "language", "snapshot", "selection", "bytes", "coverage.github_languages")
-    add("snapshot.stock_tree", "stock", "repository", "snapshot", "form", "reference")
-    add("snapshot.languages", "languages", "repository", "snapshot", "form", "reference")
+    add(("coverage.state", "coverage.state_reconstructed"), "state_check", "state_family",
+        "snapshot", "control", "status")
     for family in ("views", "clones"):
         control = f"coverage.traffic_{family}"
         add(control, family, "repository", "event", "control", "status")

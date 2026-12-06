@@ -1,0 +1,9 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/AppDock,forks,,,,,0,complete,2026-11-23T09:58:48Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,16791,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/AppDock,reachable_commits,,,,,611,complete,2026-11-23T09:58:48Z,run_start_proxy,,
+observed,ForestTiger-GH/AppDock,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,2038,complete,2026-11-23T09:58:48Z,run_start_proxy,,

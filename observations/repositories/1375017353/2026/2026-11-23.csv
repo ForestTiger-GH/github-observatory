@@ -1,0 +1,9 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/tabularium,forks,,,,,0,complete,2026-11-24T11:47:33Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,112115,complete,=,=,,
+observed,=,stars,,,,,1,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/tabularium,reachable_commits,,,,,534,complete,2026-11-24T11:47:33Z,run_start_proxy,,
+observed,ForestTiger-GH/tabularium,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,1464,complete,2026-11-24T11:47:33Z,run_start_proxy,,

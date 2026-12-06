@@ -1,0 +1,12 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/Lepilot,coverage.github_languages,,,,,2,complete,2026-11-24T11:47:33Z,run_start_proxy,,
+observed,=,github_language_bytes,,,,PowerShell,8359,,,,,
+observed,=,github_language_bytes,,,,Python,184783,,,,,
+observed,ForestTiger-GH/Lepilot,forks,,,,,0,complete,2026-11-24T11:47:33Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,4057,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/Lepilot,reachable_commits,,,,,11,complete,2026-11-24T11:47:33Z,run_start_proxy,,
+observed,ForestTiger-GH/Lepilot,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,54,complete,2026-11-24T11:47:33Z,run_start_proxy,,

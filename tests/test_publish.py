@@ -1,3 +1,4 @@
+import csv
 import json
 import pathlib
 import sys
@@ -58,21 +59,44 @@ class PublicationTests(unittest.TestCase):
             metadata.row("1", repository="owner/repo", visibility="private", description=description),
         ])
 
-    def stage(self, outcome=1, days=(DAY,), metadata_path=None, mode="collect", start=DAY):
+    def stage(self, outcome=1, days=(DAY,), metadata_path=None, *, states=(), history=()):
         publish.write_manifest(
-            self.data, self.state, publication_id=PUBLICATION, run_id=ATTEMPT, mode=mode,
-            outcome=outcome, changed_days=days, base_commit=self.base, start_date=start, end_date=DAY,
-            metadata_path=metadata_path,
+            self.data, self.state, publication_id=PUBLICATION, run_id=ATTEMPT, mode="collect",
+            outcome=outcome, changed_days=days, changed_states=states, base_commit=self.base, start_date=DAY, end_date=DAY,
+            metadata_path=metadata_path, changed_metadata_history=history,
         )
         state.stage_checkpoint(self.state, "1", {}, PUBLICATION)
 
-    def write_languages(self, day=DAY, value=123, *, hour="02", extra=(), root=None, previous=None):
+    def write_languages(self, day=DAY, value=123, *, hour="02", extra=(), root=None):
         next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
-        return daily.write_day(root or self.data, day, [
+        root = root or self.data
+        daily.merge_state(root, day, [
             daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=f"{next_day}T{hour}:00:00Z"),
             daily.row("github_language_bytes", "1", item="Python", value=value),
             *extra,
-        ], previous=previous)
+        ])
+        return daily.body_path("", "1", day).as_posix()
+
+    def write_language_check(self, day, *, hour="03"):
+        next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
+        return daily.write_day(self.data, day, [
+            daily.row("coverage.state", "1", item="languages", status="complete", observed_at=f"{next_day}T{hour}:00:00Z"),
+        ])
+
+    def write_description_history(self, *entries):
+        relative = f"metadata/history/1/{DAY[:4]}.csv"
+        path = self.repository / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, metadata.HISTORY_FIELDS, lineterminator="\n", quoting=csv.QUOTE_ALL)
+            writer.writeheader()
+            for day, description, commit in entries:
+                next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
+                row = metadata.row("1", repository="owner/repo", visibility="private", description=description,
+                                   observed_at=f"{next_day}T03:00:00Z",
+                                   time_basis="run_start_proxy" if commit else "source_observation")
+                writer.writerow({"date_utc": day, **row, "source_commit": commit})
+        return relative
 
     def stock(self):
         return [
@@ -250,9 +274,10 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(result.commit, self.remote_tip())
         self.assertIsNone(state.load_checkpoint(self.state, "1"))
 
-    def test_snapshot_body_and_reference_publish_together(self):
-        self.write_languages()
-        self.stage()
+    def test_collection_admits_independent_dated_state(self):
+        path = self.write_languages()
+        self.write()
+        self.stage(states=(path,))
         summary = self.root / "summary.md"
         with mock.patch.dict(publish.os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
             publish._report(self.state)
@@ -263,105 +288,107 @@ class PublicationTests(unittest.TestCase):
         changes = self.git(["diff", "--name-only", self.base, result.commit]).decode().splitlines()
         self.assertEqual(len(changes), 2)
         self.assertEqual(changes[0], f"observations/{DAY[:4]}/{DAY}.csv")
-        self.assertEqual(changes[1], f"observations/repositories/1/{DAY}.csv")
-        language = daily.read_day(self.data, DAY)[-1]
+        self.assertEqual(changes[1], f"observations/{path}")
+        self.assertEqual({row["metric"] for row in daily.read_day(self.data, DAY)}, {"coverage.discovery"})
+        _, rows = daily.read_state_at(self.data, DAY, "1", confirmed=True)["languages"]
+        language = next(row for row in rows if row["metric"] == "github_language_bytes")
         self.assertEqual((language["item"], language["value"]), ("Python", "123"))
 
-    def test_existing_dated_file_accepts_a_second_referenced_family(self):
+    def test_existing_dated_file_accepts_a_second_family_without_a_daily_partition(self):
         self.write_languages()
         self.include_in_base()
-        self.write_languages(extra=self.stock())
-        self.stage()
+        path = self.write_languages(extra=self.stock())
+        self.stage(days=(), states=(path,))
         result = self.result()
         self.assertEqual(self.result().outcome, "already_published")
         self.assertEqual(self.remote_tip(), result.commit)
-        path = f"repositories/1/{DAY}.csv"
         self.assertEqual(daily.decode_state(path, (self.data / path).read_bytes()).keys(),
-                         {"languages", "stock_tree"})
+                         {("observed", "languages"), ("observed", "stock_tree")})
 
-    def test_rejects_orphan_snapshot_body_even_if_hash_is_admitted(self):
-        self.write()
-        self.stage()
-        manifest_path = self.state / publish.MANIFEST_NAME
-        document = json.loads(manifest_path.read_text(encoding="utf-8"))
-        relative = f"repositories/1/{DAY}.csv"
-        body = self.data / relative
-        body.parent.mkdir(parents=True)
+    def test_rejects_invalid_state_even_if_hash_is_admitted(self):
+        body = daily.body_path(self.data, "1", DAY)
+        body.parent.mkdir(parents=True, exist_ok=True)
         body.write_bytes(b"made up")
-        document["files"][relative] = {"size": 7, "sha256": publish.hashlib.sha256(b"made up").hexdigest()}
-        manifest_path.write_text(json.dumps(document), encoding="utf-8")
-        with self.assertRaisesRegex(publish.PublicationError, "unreferenced_candidate_body"):
+        self.stage(days=(), states=(body.relative_to(self.data),))
+        with self.assertRaises(ValueError):
             self.invoke()
 
-    def test_rejects_an_extra_block_in_a_referenced_file(self):
+    def test_rejects_unadmitted_state_file(self):
         self.write_languages()
-        other = self.root / "other"
-        self.write_languages(extra=self.stock(), root=other)
-        relative = f"repositories/1/{DAY}.csv"
-        (self.data / relative).write_bytes((other / relative).read_bytes())
-        self.assertEqual(publish.validate_observations(self.data), 1)
+        self.write()
         self.stage()
-        with self.assertRaisesRegex(publish.PublicationError, "unreferenced_candidate_block"):
+        with self.assertRaisesRegex(publish.PublicationError, "unexpected_observation_change"):
             self.invoke()
         self.assertEqual(self.remote_tip(), self.base)
 
-    def test_rejects_removing_an_existing_block_from_a_referenced_file(self):
+    def test_rejects_removing_an_existing_state_family(self):
         self.write_languages(extra=self.stock())
         self.include_in_base()
         other = self.root / "other"
-        self.write_languages(root=other)
-        for relative in (f"repositories/1/{DAY}.csv", f"{DAY[:4]}/{DAY}.csv"):
-            (self.data / relative).write_bytes((other / relative).read_bytes())
-        self.stage()
-        with self.assertRaisesRegex(publish.PublicationError, "candidate_body_removed"):
+        relative = self.write_languages(root=other)
+        (self.data / relative).write_bytes((other / relative).read_bytes())
+        self.stage(days=(), states=(relative,))
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_state_family_removed"):
             self.invoke()
         self.assertEqual(self.remote_tip(), self.base)
 
-    def test_publisher_rejects_a_replacement_with_an_unchanged_shared_reference(self):
-        self.write_languages()
-        later = "2026-12-02"
-        reference = daily.read_physical(self.data, DAY)[0]["item"]
-        self.write_languages(later, previous={("1", "languages"): reference})
+    def test_collection_rejects_reconstructed_state_changes(self):
+        paths, _ = daily.merge_state(self.data, DAY, self.stock(), source="reconstructed")
+        self.stage(days=(), states=[path.relative_to(self.data) for path in paths])
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_independent_state_changed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_publisher_rejects_a_check_without_prior_state(self):
+        self.write_language_check(DAY)
+        self.stage()
+        with self.assertRaises(ValueError):
+            self.invoke()
+        with self.assertRaisesRegex(publish.PublicationError, "state_check_has_no_prior_state"):
+            publish.validate_observations(self.data)
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_publisher_accepts_a_compact_check_with_prior_state(self):
+        path = self.write_languages(OLD_DAY)
         self.include_in_base()
-        other = self.root / "other"
-        self.write_languages(value=456, root=other)
-        for relative in (f"repositories/1/{DAY}.csv", f"{DAY[:4]}/{DAY}.csv"):
-            (self.data / relative).write_bytes((other / relative).read_bytes())
+        self.write_language_check(DAY)
         self.stage()
-        with self.assertRaisesRegex(publish.PublicationError, "retired_snapshot_still_referenced"):
-            self.invoke()
-        self.assertEqual(self.remote_tip(), self.base)
-
-    def test_corpus_checks_invalid_unreferenced_block(self):
-        self.write_languages()
-        other = self.root / "other"
-        self.write_languages(OLD_DAY, root=other)
-        relative = f"repositories/1/{OLD_DAY}.csv"
-        path = self.data / relative
-        path.write_bytes((other / relative).read_bytes())
         self.assertEqual(publish.validate_observations(self.data), 1)
-        path.write_bytes(path.read_bytes().replace(b",123,", b",124,"))
+        result = self.result()
+        self.assertEqual(self.git(["diff", "--name-only", self.base, result.commit]).decode().splitlines(),
+                         [f"observations/{DAY[:4]}/{DAY}.csv"])
+        (self.data / path).write_bytes(b"malformed data")
         with self.assertRaises(ValueError):
             publish.validate_observations(self.data)
 
-    def test_collect_and_backfill_protect_existing_historical_evidence(self):
+    def test_corpus_accepts_materialized_check_with_its_original_clock(self):
         self.write_languages(OLD_DAY)
-        self.include_in_base()
-        for mode, start in (("collect", DAY), ("backfill", OLD_DAY)):
-            with self.subTest(mode=mode):
-                self.write_languages(OLD_DAY, hour="03")
-                self.stage(days=(OLD_DAY,), mode=mode, start=start)
-                with self.assertRaisesRegex(publish.PublicationError, "historical_snapshot_changed"):
-                    self.invoke()
-                self.assertEqual(self.remote_tip(), self.base)
-                self.git(["reset", "--hard", self.base])
+        self.write_language_check(DAY)
+        paths, _ = daily.merge_state(self.data, "2026-11-01", [
+            daily.row("coverage.github_languages", "1", status="complete", value=1,
+                      observed_at="2026-11-02T02:00:00Z"),
+            daily.row("github_language_bytes", "1", item="Python", value=456),
+        ])
+        self.assertIn(daily.body_path(self.data, "1", DAY), paths)
+        self.assertEqual(publish.validate_observations(self.data), 3)
+        self.write_language_check(DAY, hour="04")
+        with self.assertRaisesRegex(ValueError, "same-day acquisition"):
+            publish.validate_observations(self.data)
 
-    def test_collect_and_backfill_reject_state_writes_outside_their_authority(self):
-        self.write_languages(OLD_DAY)
+    def test_collection_protects_existing_historical_check(self):
+        self.write_languages("2026-10-22")
+        self.write_language_check(OLD_DAY)
+        self.include_in_base()
+        self.write_language_check(OLD_DAY, hour="04")
+        self.stage(days=(OLD_DAY,))
+        with self.assertRaisesRegex(publish.PublicationError, "historical_dated_evidence_changed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_collection_rejects_state_writes_outside_the_target_date(self):
+        relative = self.write_languages(OLD_DAY)
         with self.assertRaisesRegex(publish.PublicationError, "candidate_state_outside_scope"):
-            self.stage(days=(OLD_DAY,))
-        with self.assertRaisesRegex(publish.PublicationError, "backfill_state_change"):
-            self.stage(days=(OLD_DAY,), mode="backfill", start=OLD_DAY)
+            self.stage(days=(), states=(relative,))
 
     def test_rejects_modified_candidate_and_unlisted_observation_file(self):
         path = self.write()
@@ -412,19 +439,32 @@ class PublicationTests(unittest.TestCase):
     def test_metadata_and_observations_are_published_in_the_same_commit(self):
         self.write()
         path = self.write_metadata("Revised, quoted \"description\"\r\nwith two lines")
-        self.stage(metadata_path=path)
+        history = self.write_description_history((DAY, "Revised description", ""))
+        self.stage(metadata_path=path, history=(history,))
         commit = self.invoke()
         self.assertEqual(self.git(["diff", "--name-only", self.base, commit]).decode().splitlines(), [
-            "metadata/repositories.csv", "observations/2026/2026-12-01.csv",
+            history, "metadata/repositories.csv", "observations/2026/2026-12-01.csv",
         ])
         self.assertEqual(metadata.read(path)[0]["description"], "Revised, quoted \"description\"\r\nwith two lines")
+        publish.validate_metadata(self.data)
 
-    def test_backfill_rejects_partitions_outside_the_range_and_metadata(self):
-        self.write()
+    def test_collection_preserves_archived_descriptive_history(self):
+        archive = "a" * 40
+        path = self.write_description_history((OLD_DAY, "Archived description", archive))
+        self.git(["add", "--", path])
+        self.include_in_base()
+
+        self.write_description_history((OLD_DAY, "Changed archive evidence", archive), (DAY, "Live description", ""))
+        self.stage(days=(), history=(path,))
+        with self.assertRaisesRegex(publish.PublicationError, "candidate_independent_metadata_history_changed"):
+            self.invoke()
+        self.assertEqual(self.remote_tip(), self.base)
+
+    def test_collection_rejects_future_daily_partitions(self):
+        future = "2026-12-02"
+        self.write(future)
         with self.assertRaisesRegex(publish.PublicationError, "candidate_partition_outside_scope"):
-            self.stage(days=(OLD_DAY,), mode="backfill")
-        with self.assertRaisesRegex(publish.PublicationError, "backfill_metadata_change"):
-            self.stage(metadata_path=metadata.path_for(self.data), mode="backfill")
+            self.stage(days=(future,))
 
     def test_retry_reuses_completed_candidate_and_refuses_mismatched_attempt(self):
         self.write()

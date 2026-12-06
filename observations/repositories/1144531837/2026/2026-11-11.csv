@@ -1,0 +1,5 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/stratbox,reachable_commits,,,,,1353,complete,2026-11-12T08:57:10Z,run_start_proxy,,
+observed,ForestTiger-GH/stratbox,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,910,complete,2026-11-12T08:57:10Z,run_start_proxy,,

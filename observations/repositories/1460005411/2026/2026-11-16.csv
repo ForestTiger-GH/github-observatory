@@ -1,0 +1,10 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/ForestTiger-GH,coverage.github_languages,,,,,0,complete,2026-11-17T09:53:19Z,run_start_proxy,,
+observed,ForestTiger-GH/ForestTiger-GH,forks,,,,,0,complete,2026-11-17T09:53:19Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,7,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/ForestTiger-GH,reachable_commits,,,,,7,complete,2026-11-17T09:53:19Z,run_start_proxy,,
+observed,ForestTiger-GH/ForestTiger-GH,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,2,complete,2026-11-17T09:53:19Z,run_start_proxy,,

@@ -1,0 +1,9 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/PROTOS,forks,,,,,0,complete,2026-09-24T06:55:48Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,1235,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/PROTOS,reachable_commits,,,,,77,complete,2026-09-24T06:55:48Z,run_start_proxy,,
+observed,ForestTiger-GH/PROTOS,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,157,complete,2026-09-24T06:55:48Z,run_start_proxy,,

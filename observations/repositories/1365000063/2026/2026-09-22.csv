@@ -1,0 +1,11 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/madaraii-pilot-2,coverage.github_languages,,,,,1,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,=,github_language_bytes,,,,Python,299779,,,,,
+observed,ForestTiger-GH/madaraii-pilot-2,forks,,,,,0,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,1724,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/madaraii-pilot-2,reachable_commits,,,,,203,complete,2026-09-23T06:57:33Z,run_start_proxy,,
+observed,ForestTiger-GH/madaraii-pilot-2,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,163,complete,2026-09-23T06:57:33Z,run_start_proxy,,

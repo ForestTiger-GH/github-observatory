@@ -55,7 +55,11 @@ class AnalyticsTests(unittest.TestCase):
         return self.row(metric, clock=clock, value=value, channel="non_merge", basis=self.basis)
 
     def write(self, day, *rows):
-        daily.write_day(self.root, day, rows)
+        states, events = [], []
+        for row in rows:
+            (states if daily.state_family(row) else events).append(row)
+        _, checks = daily.merge_state(self.root, day, states) if states else ((), ())
+        daily.write_day(self.root, day, [*events, *checks])
 
     def test_strict_scope_does_not_skip_missing_days(self):
         self.write(DAY, *self.scope("1"), *self.census(count=7))
@@ -139,6 +143,77 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual((exact.exact, exact.status), (0, "complete"))
         self.assertEqual((missing.exact, missing.subtotal, missing.status), (None, None, "unavailable"))
         self.assertEqual((total.exact, total.subtotal, total.status), (None, 0, "partial"))
+
+    def test_snapshot_confirmation_and_last_known_state_are_distinct(self):
+        for day, clock in ((DAY, WHEN), (NEXT, LATER)):
+            self.write(day, *self.scope("1", clock=clock),
+                       self.row("coverage.github_languages", clock=clock, value=1),
+                       daily.row("github_language_bytes", "1", item="Rust", value=93))
+        missed = "2026-01-05"
+        self.write(missed, *self.scope("1", clock="2026-01-06T02:03:00Z"))
+
+        confirmed = analytics.query(self.root, "github_language_bytes", NEXT)
+        strict = analytics.query(self.root, "github_language_bytes", missed)
+        carried = analytics.query(self.root, "github_language_bytes", missed, snapshot="as_of")
+        self.assertEqual((confirmed.exact, confirmed.scopes[0].observed_at), (93, LATER))
+        self.assertEqual(confirmed.scopes[0].state_day, DAY)
+        self.assertFalse(confirmed.scopes[0].state_carried)
+        self.assertEqual((strict.exact, strict.subtotal, strict.status), (None, None, "not_observed"))
+        self.assertEqual((carried.exact, carried.subtotal, carried.status), (None, 93, "last_known"))
+        self.assertEqual((carried.scopes[0].state_day, carried.scopes[0].provenance), (DAY, "observed"))
+        self.assertTrue(carried.scopes[0].state_carried)
+
+    def test_as_of_uses_the_selected_family_and_skips_a_wholly_failed_attempt(self):
+        self.write(DAY, *self.scope("1"), self.row("coverage.github_languages", value=1),
+                   daily.row("github_language_bytes", "1", item="Rust", value=93))
+        self.write(NEXT, *self.scope("1", clock=LATER),
+                   self.row("coverage.github_languages", clock=LATER, status="unavailable"),
+                   self.row("stars", clock=LATER, value=2))
+
+        strict = analytics.query(self.root, "github_language_bytes", NEXT)
+        carried = analytics.query(self.root, "github_language_bytes", NEXT, snapshot="as_of")
+        self.assertEqual(strict.status, "unavailable")
+        self.assertEqual((carried.subtotal, carried.status), (93, "last_known"))
+        self.assertEqual(analytics.query(self.root, "stars", NEXT).exact, 2)
+
+    def test_as_of_does_not_fill_missing_text_from_an_older_tree_measurement(self):
+        self.write(DAY, *self.scope("1"), self.row("coverage.stock_text", value=1),
+                   daily.row("text_lines_present", "1", value=93, **PYTHON))
+        self.write(NEXT, *self.scope("1", clock=LATER),
+                   self.row("coverage.stock_files_detail", clock=LATER, value=2),
+                   self.row("coverage.stock_text", clock=LATER, status="unavailable"),
+                   daily.row("files_present", "1", value=2, **PYTHON))
+
+        result = analytics.query(self.root, "text_lines_present", NEXT, snapshot="as_of")
+        self.assertEqual((result.exact, result.subtotal, result.status), (None, None, "unavailable"))
+        self.assertEqual(result.scopes[0].state_day, NEXT)
+        self.assertFalse(result.scopes[0].state_carried)
+
+    def test_reconstructed_and_observed_tree_states_are_selected_independently(self):
+        self.write(DAY, *self.scope("1"), self.row("coverage.stock_files_detail", value=3),
+                   daily.row("files_present", "1", value=3, **PYTHON))
+        _, checks = daily.merge_state(
+            self.root, DAY, [self.row("coverage.stock_files_detail", value=5),
+                             daily.row("files_present", "1", value=5, **PYTHON)],
+            source="reconstructed",
+        )
+        if checks:
+            daily.write_day(self.root, DAY, [*daily.read_day(self.root, DAY), *checks])
+
+        observed = analytics.query(self.root, "files_present", DAY)
+        rebuilt = analytics.query(self.root, "files_present", DAY, snapshot_source="reconstructed")
+        self.assertEqual((observed.exact, observed.scopes[0].provenance), (3, "observed"))
+        self.assertEqual((rebuilt.exact, rebuilt.scopes[0].provenance), (5, "reconstructed"))
+
+    def test_last_push_is_a_single_repository_timestamp(self):
+        pushed = "2026-01-02T18:00:00Z"
+        self.write(DAY, *self.scope("1"), self.row("github_pushed_at", value=pushed))
+        with self.assertRaises(ValueError):
+            analytics.query(self.root, "github_pushed_at", DAY)
+        exact = analytics.query(self.root, "github_pushed_at", DAY, repository_ids=[1])
+        carried = analytics.query(self.root, "github_pushed_at", NEXT, repository_ids=[1], snapshot="as_of")
+        self.assertEqual(exact.exact, pushed)
+        self.assertEqual((carried.exact, carried.subtotal, carried.status), (None, pushed, "last_known"))
 
     def test_independent_stock_scalar_and_partial_vector(self):
         self.write(

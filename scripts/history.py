@@ -13,7 +13,6 @@ from github_api import GitHubAPIError
 from metrics import CHANNELS
 
 UTC = dt.timezone.utc
-ARCHIVE_START = "2021-03-05"
 _OID = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
 HEAD_FIELDS = """
@@ -116,7 +115,7 @@ def native_groups(objects: Any, head: HeadResolution, previous: Mapping[str, Any
     return GraphObservation(dict(groups), retained, "", next_eligible)
 
 
-def _native_nodes(objects: Any, revision: str) -> list[dict[str, Any]]:
+def _native_nodes(objects: Any, revision: str, *, all_parents: bool = False) -> list[dict[str, Any]]:
     output = objects.run(["log", "--no-notes", "--no-show-signature",
                           "--format=%H%x00%cI%x00%T%x00%P", revision, "--"])
     result = []
@@ -126,7 +125,7 @@ def _native_nodes(objects: Any, revision: str) -> list[dict[str, Any]]:
         if any(not _OID.fullmatch(value) for value in (oid, tree, *parents)):
             raise ValueError("Invalid native graph entry")
         result.append({"oid": oid, "committedDate": stamp, "tree_oid": tree,
-                       "parents": parents[:1], "parent_count": len(parents),
+                       "parents": parents if all_parents else parents[:1], "parent_count": len(parents),
                        "parent_tree_oid": None, "changedFilesIfAvailable": None})
     return result
 

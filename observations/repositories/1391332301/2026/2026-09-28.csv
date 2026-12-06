@@ -1,0 +1,9 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/mandat-evaluation-challenge,forks,,,,,0,complete,2026-09-29T07:39:41Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,660,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/mandat-evaluation-challenge,reachable_commits,,,,,21,complete,2026-09-29T07:39:41Z,run_start_proxy,,
+observed,ForestTiger-GH/mandat-evaluation-challenge,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,27,complete,2026-09-29T07:39:41Z,run_start_proxy,,

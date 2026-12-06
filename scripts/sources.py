@@ -97,9 +97,13 @@ def repository_metadata(data: Any, repo: dict) -> tuple[dict, str]:
         if value is not None and type(value) is not bool:
             raise ValueError("Invalid source flag")
         fields[name] = value
-    for name in ("created_at",):
-        value = data.get(name)
-        fields[name] = canonical_clock(value) if value is not None else None
+    created = data.get("created_at")
+    fields["created_at"] = canonical_clock(created) if created is not None else None
+    pushed = data.get("pushed_at")
+    try:
+        fields["github_pushed_at"] = canonical_clock(pushed) if pushed is not None else None
+    except ValueError:
+        fields["github_pushed_at"] = None
     if data.get("description") is not None:
         description = data["description"]
         if (not isinstance(description, str) or len(description) > 2048 or "\x00" in description

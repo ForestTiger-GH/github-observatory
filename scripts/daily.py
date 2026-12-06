@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import hashlib
 import io
 import os
 import re
@@ -33,20 +32,18 @@ _INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:
 _CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
 _REFERRER = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .-]{0,252}\Z")
 _PROVIDER_LANGUAGE = re.compile(r"[\w+.#*' /()&!$@,:-]{1,100}\Z")
-_TIME_BASES = ("source_observation", "run_start_proxy")
+_TIME_BASES = ("source_observation", "run_start_proxy", "git_reconstruction")
 _MEASURED = ("complete", "partial")
 _REQUIRED_SCOPES = frozenset(("discovery", "history", "languages", "paths", "referrers"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_STATE_PATH = re.compile(r"repositories/([1-9][0-9]*)/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
-_BODY_FIELDS = ("metric", *MATERIAL_AXES, "item", "value", "status", "reason", "expected")
-_BLOCK_FIELDS = ("family", "payload_sha256")
-_STATE_FIELDS = (*_BLOCK_FIELDS, *_BODY_FIELDS)
+_STATE_PATH = re.compile(r"repositories/([1-9][0-9]*)/([0-9]{4})/([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv\Z")
+_STATE_FIELDS = ("source", "repository", "metric", *MATERIAL_AXES, "item", "value", "status",
+                 "observed_at", "time_basis", "reason", "expected")
 _REPEAT_FIELDS = ("repository", "observed_at", "time_basis")
 _REPEAT = "="
-_BODY_SPEC = {
-    "stock_tree": ("stock", "coverage.stock_tree"),
-    "languages": ("languages", "coverage.github_languages"),
-}
+STATE_FAMILIES = frozenset({"stock_tree", "stock_reachable", "languages", "metadata", "github_push", "legacy_reachable"})
+_STATE_CHECK = {"observed": "coverage.state", "reconstructed": "coverage.state_reconstructed"}
+_RECONSTRUCTED = frozenset({"stock_tree", "stock_reachable"})
 _STOCK_REACHABILITY = frozenset({"reachable_commits", "coverage.stock_reachable"})
 _FLOW_CONTROLS = tuple(name for name, descriptor in METRICS.items()
                        if descriptor.family == "flow" and descriptor.control)
@@ -216,10 +213,9 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
         valid = safe_traffic_path(item, label) if metric.family == "paths" else safe_referrer_label(item)
         if not valid:
             raise ValueError("Unsafe Traffic item")
-    elif metric.unit == "reference":
-        anchor, _ = _snapshot_address(item)
-        if anchor > day:
-            raise ValueError("Snapshot reference cannot use a future anchor date")
+    elif metric.grain == "state_family":
+        if item not in STATE_FAMILIES or name == _STATE_CHECK["reconstructed"] and item not in _RECONSTRUCTED:
+            raise ValueError("Invalid state confirmation family")
     elif item:
         raise ValueError("Item coordinate is inapplicable to this metric")
     _validate_time(observation, day, metric.temporal)
@@ -228,8 +224,17 @@ def _validate_row(observation: dict[str, str], day: dt.date) -> None:
     value, status = observation["value"], observation["status"]
     if status and status not in STATUSES:
         raise ValueError("Invalid observation status")
-    if value and not _NUMBER.fullmatch(value):
+    if value and metric.unit == "instant":
+        value_clock = _clock(value)
+        if observation["time_basis"] == "source_observation" and value_clock > _clock(observation["observed_at"]):
+            raise ValueError("Provider timestamp follows its source observation")
+    elif value and not _NUMBER.fullmatch(value):
         raise ValueError("Observation values must be nonnegative decimal integers")
+    if metric.family == "state_check":
+        clock = observation["time_basis"]
+        if (status != "complete" or not clock or
+                (clock == "git_reconstruction") != (name == _STATE_CHECK["reconstructed"])):
+            raise ValueError("State confirmation requires its source acquisition clock")
     if value and status and status not in _MEASURED:
         raise ValueError("An unmeasured observation cannot carry a numeric value")
     expected = observation["expected"]
@@ -543,11 +548,21 @@ def _check_regular_path(path: Path) -> None:
         raise ValueError("Observation paths must point to regular files")
 
 
-def body_path(root: str | Path, repository_id: str | int, anchor_day: str | dt.date) -> Path:
-    repository_id = str(repository_id)
-    if not _REPOSITORY_ID.fullmatch(repository_id):
-        raise ValueError("Invalid snapshot repository identity")
-    return Path(root) / "repositories" / repository_id / f"{_day(anchor_day).isoformat()}.csv"
+def state_family(value: Mapping[str, str] | str) -> str | None:
+    metric = value if isinstance(value, str) else value["metric"]
+    family = METRICS[metric].family
+    if family == "stock":
+        return "stock_reachable" if metric in _STOCK_REACHABILITY else "stock_tree"
+    if metric == "legacy_reachable_commits":
+        return "legacy_reachable"
+    return family if family in STATE_FAMILIES else None
+
+
+def body_path(root: str | Path, repository_id: str | int, day: str | dt.date) -> Path:
+    rid = str(repository_id)
+    if not _REPOSITORY_ID.fullmatch(rid):
+        raise ValueError("Invalid state repository identity")
+    return day_path(Path(root) / "repositories" / rid, day)
 
 
 def is_body_path(path: str | Path) -> bool:
@@ -555,152 +570,225 @@ def is_body_path(path: str | Path) -> bool:
     if not match:
         return False
     try:
-        _day(match[2])
+        return match[2] == f"{_day(match[3]).year:04d}"
     except ValueError:
         return False
-    return True
 
 
-def _snapshot_address(item: str) -> tuple[dt.date, str]:
-    anchor, separator, digest = item.partition("@")
-    if not separator or not _DIGEST.fullmatch(digest):
-        raise ValueError("Snapshot reference requires a date and a content digest")
-    return _day(anchor), digest
+def state_repositories(root: str | Path, through: str | dt.date | None = None) -> set[str]:
+    end = _day(through).isoformat() if through is not None else "9999-12-31"
+    return {path.name for path in (Path(root) / "repositories").glob("*")
+            if _REPOSITORY_ID.fullmatch(path.name) and any(day <= end for day in list_days(path))}
 
 
-def snapshot_digest(reference: Mapping[str, str], payload: bytes) -> str:
-    identity = "\0".join(("observatory-state", reference["metric"], reference["repository_id"], ""))
-    return hashlib.sha256(identity.encode("ascii") + payload).hexdigest()
-
-
-def _snapshot_family(reference: Mapping[str, str]) -> str:
-    return reference["metric"].removeprefix("snapshot.")
-
-
-def _tree_family(candidate: Mapping[str, str], family: str) -> bool:
-    return (METRICS[candidate["metric"]].family == _BODY_SPEC[family][0]
-            and candidate["metric"] not in _STOCK_REACHABILITY
-            and METRICS[candidate["metric"]].reduction != "form")
-
-
-def snapshot_evidence(physical_rows: Iterable[dict[str, str]]) -> dict[tuple[str, str], list[dict[str, str]]]:
-    """Group the stored reference or inline evidence for each snapshot scope."""
-    scopes: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
-    for observation in physical_rows:
-        metric = observation["metric"]
-        descriptor = METRICS.get(metric)
-        if not descriptor or descriptor.family not in ("stock", "languages") or metric in _STOCK_REACHABILITY:
-            continue
-        family = "stock_tree" if descriptor.family == "stock" else "languages"
-        scopes[observation["repository_id"], family].append(observation)
-    return {key: sorted(scope, key=row_key) for key, scope in scopes.items()}
-
-
-def _snapshot_rows(reference: Mapping[str, str], entries: list[dict[str, str]]) -> list[dict[str, str]]:
-    family = _snapshot_family(reference)
-    control = _BODY_SPEC[family][1]
-    if any(entry["metric"] not in METRICS or not _tree_family(entry, family) for entry in entries):
-        raise ValueError("Snapshot body includes an observation outside its family")
-    complete = {entry["metric"] for entry in entries if entry["status"] == "complete" and not _is_material(entry)}
-    if control not in complete or family == "stock_tree" and not {
-        "coverage.stock_files_detail", "coverage.stock_bytes",
-    }.issubset(complete):
-        raise ValueError("Snapshot body lacks the complete family controls")
-    result = []
-    for entry in entries:
-        name = entry["metric"]
-        clock = {} if METRICS[name].grain == "language" or _is_material(entry) else {
-            field: reference[field] for field in ("repository", "observed_at", "time_basis")
-        }
-        result.append(row(name, reference["repository_id"], **{
-            field: entry[field] for field in _BODY_FIELDS if field != "metric"
-        }, **clock))
-    return result
-
-
-def _body_entries(payload: bytes) -> list[dict[str, str]]:
-    return list(_csv_rows(io.StringIO(payload.decode("utf-8"), newline=""), _BODY_FIELDS))
-
-
-def state_bytes(blocks: Mapping[str, tuple[str, bytes]]) -> bytes:
-    """Serialize one complete block per family, in canonical family order."""
-    rows = []
-    for family, (digest, payload) in sorted(blocks.items()):
-        entries = _body_entries(payload)
-        if not entries:
-            raise ValueError("Empty snapshot block")
-        entries[0].update(zip(_BLOCK_FIELDS, (family, digest)))
-        rows.extend(entries)
-    if not rows:
-        raise ValueError("Empty dated state file")
+def _state_bytes(blocks: Mapping[tuple[str, str], list[dict[str, str]]]) -> bytes:
+    if not blocks:
+        raise ValueError("A stored state date must contain observation evidence")
+    rows = ({**item, "source": source} for (source, _), block in sorted(blocks.items())
+            for item in _daily_cells(block, encode=True))
     return _csv_bytes(_STATE_FIELDS, rows)
 
 
-def decode_state(relative_path: str | Path, content: bytes) -> dict[str, tuple[str, bytes]]:
-    """Validate every block using the repository identity and date from its path."""
-    path = relative_path.as_posix() if isinstance(relative_path, Path) else relative_path
-    match = _STATE_PATH.fullmatch(path)
-    if not match:
+def _validate_state(rows, day: dt.date, source: str, family: str) -> list[dict[str, str]]:
+    block = validate_day(rows, day)
+    if source not in _STATE_CHECK or family not in STATE_FAMILIES:
+        raise ValueError("Invalid state source or family")
+    if source == "reconstructed" and family not in _RECONSTRUCTED:
+        raise ValueError("Only Git state can be reconstructed")
+    clocks = {item["time_basis"] for item in block if item["time_basis"]}
+    if (source == "reconstructed" and clocks != {"git_reconstruction"} or
+            source == "observed" and "git_reconstruction" in clocks):
+        raise ValueError("State source disagrees with its evidence clock")
+    if any(state_family(item) != family or item["channel"] or item["window_start_utc"] or item["window_end_utc"]
+           for item in block):
+        raise ValueError("Dated state block includes rows outside its family")
+    return block
+
+
+def decode_state(relative: str | Path, content: bytes) -> dict[tuple[str, str], list[dict[str, str]]]:
+    """Validate state using repository identity and date from its path."""
+    if not is_body_path(relative):
         raise ValueError("Invalid dated state path")
-    rid, date = match[1], _day(match[2])
-    stream = io.StringIO(content.decode("utf-8"), newline="")
-    blocks = {}
-    entries = None
-    for item in _csv_rows(stream, _STATE_FIELDS):
-        family, digest = (item[field] for field in _BLOCK_FIELDS)
-        if family or digest:
-            if family not in _BODY_SPEC or not _DIGEST.fullmatch(digest):
-                raise ValueError("Invalid dated state block header")
-            if family in blocks:
-                raise ValueError("Duplicate dated state family")
-            entries = []
-            blocks[family] = digest, entries
-        if entries is None:
-            raise ValueError("Dated state continuation requires a block header")
-        entries.append({field: item[field] for field in _BODY_FIELDS})
-
-    admitted = {}
-    for family, (digest, entries) in blocks.items():
-        reference = row(f"snapshot.{family}", rid)
-        body = _csv_bytes(_BODY_FIELDS, entries)
-        if snapshot_digest(reference, body) != digest:
-            raise ValueError("Snapshot block digest does not match its body and scope")
-        validated = validate_day(_snapshot_rows(reference, entries), date)
-        if _csv_bytes(_BODY_FIELDS, validated) != body:
-            raise ValueError("Snapshot body is outside canonical encoding")
-        admitted[family] = digest, body
-    if state_bytes(admitted) != content:
-        raise ValueError("Dated state file is outside canonical encoding")
-    return admitted
+    match = _STATE_PATH.fullmatch(Path(relative).as_posix())
+    rid, date = match[1], _day(match[3])
+    raw = defaultdict(list)
+    for item in _csv_rows(io.StringIO(content.decode("utf-8"), newline=""), _STATE_FIELDS):
+        source = item.pop("source")
+        if item["metric"] not in METRICS:
+            raise ValueError("Unknown state metric")
+        raw[source, state_family(item)].append(row(item.pop("metric"), rid, **item))
+    blocks = {key: _validate_state(_daily_cells(items, encode=False), date, *key) for key, items in raw.items()}
+    if _state_bytes(blocks) != content:
+        raise ValueError("Dated state is outside canonical encoding")
+    return blocks
 
 
-def _read_state(root: str | Path, relative: Path) -> dict[str, tuple[str, bytes]]:
-    path = Path(root) / relative
+def read_state(root: str | Path, repository_id: str | int, day: str | dt.date):
+    path = body_path(root, repository_id, day)
     _check_regular_path(path)
     try:
         content = path.read_bytes()
-    except FileNotFoundError as exc:
-        raise ValueError("Referenced dated state file is missing") from exc
-    return decode_state(relative.as_posix(), content)
+    except FileNotFoundError:
+        return {}
+    return decode_state(path.relative_to(root), content)
 
 
-def _reference_key(reference: Mapping[str, str]) -> tuple[str, str, str]:
-    anchor, digest = _snapshot_address(reference["item"])
-    path = body_path("", reference["repository_id"], anchor)
-    return path.as_posix(), _snapshot_family(reference), digest
+def state_dates(root, rid: str) -> list[str]:
+    return list_days(body_path(root, rid, "2000-01-01").parent.parent)
 
 
-def _referenced_body(root: str | Path, reference: Mapping[str, str], states: dict) -> bytes:
-    path, family, digest = _reference_key(reference)
-    if path not in states:
-        states[path] = _read_state(root, Path(path))
-    block = states[path].get(family)
-    if block is None:
-        raise ValueError("Referenced dated state block is missing")
-    stored_digest, payload = block
-    if stored_digest != digest:
-        raise ValueError("Snapshot block digest does not match its daily reference")
-    return payload
+def _check_clock(rows, field):
+    values = {item[field] for item in rows if item[field]}
+    return next(iter(values)) if len(values) == 1 else ""
+
+
+def validate_state_confirmation(check, anchor_day: str, day: str, rows) -> list[dict[str, str]]:
+    """Project a confirmed unchanged block with its own acquisition clock."""
+    if anchor_day > day or any(not _check_clock(rows, field) for field in ("observed_at", "time_basis")):
+        raise ValueError("State confirmation requires an admissible dated block")
+    if anchor_day == day and any(_check_clock(rows, field) != check[field] for field in _REPEAT_FIELDS):
+        raise ValueError("State confirmation disagrees with the same-day acquisition")
+    return [{**item, **{field: check[field] for field in _REPEAT_FIELDS if item[field]}} for item in rows]
+
+
+def read_state_at(root, day, rid, *, source: str = "observed", confirmed: bool = False,
+                  daily_rows=None, state_cache=None, dates=None, family=None):
+    """Select latest blocks by family, with same-day confirmation when available."""
+    date = _day(day).isoformat()
+    rid = str(rid)
+    check_metric = _STATE_CHECK[source]
+    physical = read_physical(root, date) if daily_rows is None else daily_rows
+    requested = {family} if isinstance(family, str) else family
+    checks = {item["item"]: item for item in physical
+              if item["metric"] == check_metric and item["repository_id"] == rid
+              and (requested is None or item["item"] in requested)}
+    for check in checks.values():
+        _validate_row(check, _day(date))
+    if state_cache is None:
+        state_cache = {}
+
+    def load(anchor):
+        key = rid, anchor
+        if key not in state_cache:
+            state_cache[key] = read_state(root, rid, anchor)
+        return state_cache[key]
+
+    allowed = _RECONSTRUCTED if source == "reconstructed" else STATE_FAMILIES
+    if requested is not None:
+        allowed = allowed & requested
+
+    def select(anchor, family, block):
+        if family in checks:
+            block = validate_state_confirmation(checks[family], anchor, date, block)
+        return anchor, block
+
+    result = {name: select(date, name, block) for (origin, name), block in load(date).items()
+              if origin == source and name in allowed}
+    needed = (checks.keys() if confirmed else allowed) - result.keys()
+    if needed:
+        for anchor in reversed(state_dates(root, rid) if dates is None else dates):
+            if anchor >= date:
+                continue
+            for (origin, family), block in load(anchor).items():
+                if origin == source and family in needed:
+                    result[family] = select(anchor, family, block)
+                    needed.remove(family)
+            if not needed:
+                break
+    if set(checks) - result.keys():
+        raise ValueError("State confirmation has no earlier block")
+    return result
+
+
+def _matching_state(prior, new) -> bool:
+    fields = tuple(field for field in DAILY_FIELDS if field not in _REPEAT_FIELDS)
+    return len(prior) == len(new) and all(
+        all(before[field] == after[field] for field in fields)
+        and all(bool(before[field]) == bool(after[field]) for field in _REPEAT_FIELDS)
+        for before, after in zip(prior, new)
+    )
+
+
+def state_confirmations(root, *, source: str, after: str = "") -> dict:
+    """Index compact confirmations once for a chronological repair."""
+    metric = _STATE_CHECK[source]
+    result = defaultdict(list)
+    for day in list_days(root):
+        if day > after:
+            for item in read_physical(root, day):
+                if item["metric"] == metric:
+                    result[item["repository_id"], item["item"]].append((day, item))
+    return result
+
+
+def merge_state(root, day, rows, *, source: str = "observed",
+                confirmation_index=None) -> tuple[list[Path], list[dict[str, str]]]:
+    """Merge entire submitted state families and return their unchanged confirmations."""
+    date = _day(day)
+    iso = date.isoformat()
+    check_metric = _STATE_CHECK[source]
+    by_repository = defaultdict(lambda: defaultdict(list))
+    for item in rows:
+        if source == "reconstructed" and item["observed_at"]:
+            item = {**item, "time_basis": "git_reconstruction"}
+        by_repository[item["repository_id"]][state_family(item)].append(item)
+    writes = {}
+    checks = []
+    later_days = None
+    for rid, families in by_repository.items():
+        admitted = {family: _validate_state(block, date, source, family) for family, block in families.items()}
+        dates = state_dates(root, rid)
+        base = read_state(root, rid, iso)
+        blocks = dict(base)
+        earlier = [anchor for anchor in dates if anchor < iso]
+        prior = (read_state_at(root, earlier[-1], rid, source=source, daily_rows=[], dates=earlier,
+                               family=admitted.keys())
+                 if earlier else {})
+        for family, block in admitted.items():
+            key = source, family
+            previous = prior.get(family)
+            label, clock, time_basis = (_check_clock(block, field) for field in _REPEAT_FIELDS)
+            compatible_label = len({item["repository"] for item in block if item["repository"]}) <= 1
+            if (key not in base and previous and clock and time_basis and compatible_label
+                    and _matching_state(previous[1], block)
+                    and _check_clock(previous[1], "observed_at") and _check_clock(previous[1], "time_basis")):
+                checks.append(row(check_metric, rid, item=family, status="complete", repository=label,
+                                  observed_at=clock, time_basis=time_basis))
+                continue
+            blocks[key] = block
+            old = base.get(key) or (previous[1] if previous else None)
+            if old and not _matching_state(old, block):
+                if confirmation_index is not None:
+                    future_checks = ((later, check) for later, check in confirmation_index.get((rid, family), ())
+                                     if later > iso)
+                else:
+                    if later_days is None:
+                        later_days = [later for later in list_days(root) if later > iso]
+                    future_checks = ((later, check) for later in later_days for check in read_physical(root, later)
+                                     if (check["metric"], check["repository_id"], check["item"])
+                                     == (check_metric, rid, family))
+                next_check = next(future_checks, None)
+                if next_check is not None:
+                    later, check = next_check
+                    _preserve_confirmation(root, iso, later, check, rid, key, old, dates, writes)
+        if blocks != base:
+            writes[body_path(root, rid, iso)] = blocks
+    changed = []
+    for path, blocks in sorted(writes.items()):
+        _write_bytes(path, _state_bytes(blocks))
+        changed.append(path)
+    return changed, checks
+
+
+def _preserve_confirmation(root, day, later, check, rid, key, old, state_days, writes):
+    # Keep a later confirmation tied to its previous value after an earlier correction.
+    if any(key in read_state(root, rid, anchor) for anchor in state_days if day < anchor <= later):
+        return
+    path = body_path(root, rid, later)
+    if path not in writes:
+        writes[path] = read_state(root, rid, later)
+    writes[path][key] = _validate_state(validate_state_confirmation(check, day, later, old),
+                                        _day(later), *key)
 
 
 def _empty_rows(marker: Mapping[str, str]) -> list[dict[str, str]]:
@@ -726,23 +814,6 @@ def _check_empty_census(marker: Mapping[str, str], index: Mapping[tuple[str, ...
         raise ValueError("Empty flow marker requires matching zero census evidence")
 
 
-def snapshot_candidate(scope: list[dict[str, str]], family: str) -> tuple[dict[str, str], bytes] | None:
-    """Project a canonically ordered scope only when its logical rows round-trip exactly."""
-    control = next((item for item in scope if item["metric"] == _BODY_SPEC[family][1]), None)
-    if not control or not control["observed_at"] or control["status"] != "complete":
-        return None
-    reference = row(f"snapshot.{family}", control["repository_id"], repository=control["repository"],
-                    status="complete", observed_at=control["observed_at"], time_basis=control["time_basis"])
-    entries = [{field: item[field] for field in _BODY_FIELDS} for item in scope]
-    try:
-        expanded = _snapshot_rows(reference, entries)
-    except ValueError:
-        return None
-    if expanded != scope:
-        return None
-    return reference, _csv_bytes(_BODY_FIELDS, scope)
-
-
 def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...], dict[str, str]]):
     if {item["metric"] for item in scope} != {*_FLOW_CONTROLS, "unique_changed_paths"}:
         return None
@@ -759,122 +830,26 @@ def _empty_candidate(scope: list[dict[str, str]], index: Mapping[tuple[str, ...]
     return marker if sorted(_empty_rows(marker), key=row_key) == scope else None
 
 
-def same_snapshot_evidence(current: list[dict[str, str]], prior: list[dict[str, str]]) -> bool:
-    """Compare ordered logical rows independently from their labels and clocks."""
-    fields = tuple(field for field in DAILY_FIELDS if field not in _REPEAT_FIELDS)
-    return len(current) == len(prior) and all(
-        all(new[field] == old[field] for field in fields) for new, old in zip(current, prior)
-    )
-
-
-def _compact(
-    root: str | Path, day: dt.date, rows: list[dict[str, str]],
-    previous: Mapping[tuple[str, str], str], allow_new_snapshots: bool,
-) -> tuple[list[dict[str, str]], list[tuple[dict[str, str], bytes]]]:
-    candidates: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
+def _compact(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    flow = defaultdict(list)
     inline = []
     for item in rows:
-        metric = item["metric"]
-        family = METRICS[metric].family
-        if family in ("stock", "languages") and metric not in _STOCK_REACHABILITY:
-            candidates[(item["repository_id"], "stock_tree" if family == "stock" else family, "")].append(item)
-        elif family == "flow":
-            candidates[(item["repository_id"], family, item["channel"])].append(item)
+        if METRICS[item["metric"]].family == "flow":
+            flow[item["repository_id"], item["channel"]].append(item)
         else:
             inline.append(item)
     index = {row_key(item): item for item in rows}
-    prior = snapshot_evidence(read_physical(root, day))
-    bodies = []
-    states: dict = {}
-    for (rid, family, _), scope in candidates.items():
-        if family == "flow":
-            marker = _empty_candidate(scope, index)
-            inline.extend([marker] if marker else scope)
-            continue
-
-        snapshot = snapshot_candidate(scope, family)
-        scope_key = rid, family
-        old_scope = prior.get(scope_key, [])
-        old_reference = next((item for item in old_scope if item["metric"] == f"snapshot.{family}"), None)
-        if old_reference:
-            if len(old_scope) != 1:
-                raise ValueError("Conflicting prior snapshot scope")
-            _validate_row(old_reference, day)
-            old_payload = _referenced_body(root, old_reference, states)
-            if snapshot:
-                reference, payload = snapshot
-                _, old_digest = _snapshot_address(old_reference["item"])
-                if snapshot_digest(reference, payload) == old_digest:
-                    if payload != old_payload:
-                        raise ValueError("Snapshot block digest resolves to different content")
-                    inline.append({**reference, "item": old_reference["item"]})
-                    continue
-
-        if not snapshot or not allow_new_snapshots or same_snapshot_evidence(scope, old_scope):
-            inline.extend(scope)
-            continue
-        reference, payload = snapshot
-        digest = snapshot_digest(reference, payload)
-        old_complete = any(item["metric"] == _BODY_SPEC[family][1] and item["status"] == "complete"
-                           for item in old_scope)
-        earlier = previous.get(scope_key)
-        if earlier and not old_reference and not old_complete:
-            earlier_anchor, earlier_digest = _snapshot_address(earlier)
-            if earlier_anchor >= day:
-                raise ValueError("Prior snapshot reference requires an earlier anchor date")
-            if earlier_digest == digest:
-                reference["item"] = earlier
-                if _referenced_body(root, reference, states) != payload:
-                    raise ValueError("Snapshot block digest resolves to different content")
-                inline.append(reference)
-                continue
-        reference["item"] = f"{day.isoformat()}@{digest}"
-        inline.append(reference)
-        bodies.append((reference, payload))
-    return inline, bodies
-
-
-def _expand(root: str | Path, rows: list[dict[str, str]], day: dt.date) -> list[dict[str, str]]:
-    references = {}
-    markers = {}
-    inline = []
-    for item in rows:
-        metric = METRICS.get(item["metric"])
-        if not metric or metric.reduction != "form":
-            inline.append(item)
-            continue
-        _validate_row(item, day)
-        if metric.unit == "marker":
-            members = markers
-            key = item["repository_id"], item["channel"]
-        else:
-            members = references
-            key = item["repository_id"], _snapshot_family(item)
-        if key in members:
-            raise ValueError("Duplicate compact observation scope")
-        members[key] = item
-
-    for item in inline:
-        name = item["metric"]
-        descriptor = METRICS.get(name)
-        if not descriptor:
-            continue
-        rid, family = item["repository_id"], descriptor.family
-        snapshot_family = "stock_tree" if family == "stock" else family
-        if (rid, snapshot_family) in references and _tree_family(item, snapshot_family):
-            raise ValueError("Inline scope conflicts with a snapshot reference")
-        if family == "flow" and (rid, item["channel"]) in markers:
-            raise ValueError("Inline flow conflicts with an empty marker")
-
-    index = {row_key(item): item for item in inline}
-    for marker in markers.values():
-        _check_empty_census(marker, index)
-        inline.extend(_empty_rows(marker))
-    states: dict = {}
-    for reference in references.values():
-        payload = _referenced_body(root, reference, states)
-        inline.extend(_snapshot_rows(reference, _body_entries(payload)))
+    for scope in flow.values():
+        marker = _empty_candidate(scope, index)
+        inline.extend([marker] if marker else scope)
     return inline
+
+
+def _validate_daily(rows, day: dt.date) -> list[dict[str, str]]:
+    admitted = validate_day(rows, day)
+    if any(state_family(item) for item in admitted):
+        raise ValueError("State facts belong in dated repository partitions")
+    return admitted
 
 
 def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
@@ -882,22 +857,18 @@ def read_day(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
     rows = read_physical(root, date)
     if not rows and not day_path(root, date).exists():
         return []
-    return validate_day(_expand(root, rows, date), date)
-
-
-def body_references(root: str | Path, day: str | dt.date) -> set[tuple[str, str, str]]:
-    """List exact dated state path, family and digest keys used by a partition."""
-    date = _day(day)
-    keys = set()
-    for scope in snapshot_evidence(read_physical(root, date)).values():
-        for item in scope:
-            if not item["metric"].startswith("snapshot."):
-                continue
-            _validate_row(item, date)
-            if len(scope) != 1:
-                raise ValueError("Conflicting snapshot reference scope")
-            keys.add(_reference_key(item))
-    return keys
+    inline = [item for item in rows if item["metric"] != "flow.empty"]
+    index = {row_key(item): item for item in inline}
+    for marker in rows:
+        if marker["metric"] != "flow.empty":
+            continue
+        _validate_row(marker, date)
+        _check_empty_census(marker, index)
+        if any(METRICS[item["metric"]].family == "flow" and item["repository_id"] == marker["repository_id"]
+               and item["channel"] == marker["channel"] for item in inline):
+            raise ValueError("Duplicate compact flow scope")
+        inline.extend(_empty_rows(marker))
+    return _validate_daily(inline, date)
 
 
 def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, str]]:
@@ -909,7 +880,7 @@ def read_planning_rows(root: str | Path, day: str | dt.date) -> list[dict[str, s
         metric = item["metric"]
         if metric not in (
             "coverage.history", "coverage.history_channel", "coverage.history_refresh", "commits",
-            "snapshot.stock_tree", "snapshot.languages", "flow.empty",
+            "flow.empty",
         ) and (metric not in _FLOW_CONTROLS or _is_material(item)):
             continue
         _validate_row(item, date)
@@ -938,58 +909,15 @@ def _write_bytes(path: Path, payload: bytes) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def write_day(
-    root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]], *,
-    previous: Mapping[tuple[str, str], str] | None = None,
-    allow_new_snapshots: bool = True,
-) -> Path:
-    """Write verified state blocks before publishing their physical daily addresses."""
+def write_day(root: str | Path, day: str | dt.date, rows: Iterable[Mapping[str, Any]]) -> Path:
+    """Write admitted calendar evidence, independently of repository state."""
     date = _day(day)
-    validated = validate_day(rows, date)
-    physical, bodies = _compact(root, date, validated, previous or {}, allow_new_snapshots)
-    path = day_path(root, day)
+    physical = _compact(_validate_daily(rows, date))
+    path = day_path(root, date)
     payload = encode_day(physical)
-    staged = {}
-    references = {_reference_key(item) for item in physical if item["metric"].startswith("snapshot.")}
-    retired = {address for address in body_references(root, date) - references
-               if Path(address[0]).stem == date.isoformat()}
-    current_scopes = {(relative, family) for relative, family, _ in references}
-    if any((relative, family) not in current_scopes for relative, family, _ in retired):
-        raise ValueError("Removing an anchored snapshot requires an explicit correction")
-    if retired and any(
-        body_references(root, later) & retired for later in list_days(root) if later > date.isoformat()
-    ):
-        raise ValueError("Shared snapshot replacement requires an explicit correction")
-    for reference, body in bodies:
-        relative, family, digest = _reference_key(reference)
-        if relative not in staged:
-            state_path = Path(root) / relative
-            _check_regular_path(state_path)
-            base = state_path.read_bytes() if state_path.exists() else None
-            staged[relative] = base, decode_state(relative, base) if base is not None else {}
-        _, blocks = staged[relative]
-        previous_block = blocks.get(family)
-        if previous_block is not None and previous_block != (digest, body):
-            if (relative, family, previous_block[0]) not in retired:
-                raise ValueError("Existing snapshot block requires an explicit correction")
-        blocks[family] = digest, body
-    written = {}
-    try:
-        for relative, (base, blocks) in staged.items():
-            state_payload = state_bytes(blocks)
-            if state_payload != base:
-                body = Path(root) / relative
-                _write_bytes(body, state_payload)
-                written[body] = base
-        if not path.exists() or path.read_bytes() != payload:
-            _write_bytes(path, payload)
-    except (OSError, ValueError):
-        for body, base in written.items():
-            if base is None:
-                body.unlink(missing_ok=True)
-            else:
-                _write_bytes(body, base)
-        raise
+    _check_regular_path(path)
+    if not path.exists() or path.read_bytes() != payload:
+        _write_bytes(path, payload)
     return path
 
 

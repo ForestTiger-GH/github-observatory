@@ -1,0 +1,10 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/Meray,coverage.github_languages,,,,,0,complete,2026-11-14T08:17:30Z,run_start_proxy,,
+observed,ForestTiger-GH/Meray,forks,,,,,0,complete,2026-11-14T08:17:30Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,380,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/Meray,reachable_commits,,,,,30,complete,2026-11-14T08:17:30Z,run_start_proxy,,
+observed,ForestTiger-GH/Meray,coverage.stock_bytes,,,,,,not_observed,,,,
+observed,=,coverage.stock_files_detail,,,,,,not_observed,,,,
+observed,=,files_present,,,,,17,complete,2026-11-14T08:17:30Z,run_start_proxy,,

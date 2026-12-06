@@ -160,13 +160,42 @@ def _stock_tree(client: Any, repo: Any, head_oid: str | None, context: dict) -> 
         cache = context.setdefault("tree_cache", {})
         if tree_oid in cache:
             return cache[tree_oid]
-        result = read_complete_tree(client, repo, tree_oid, max_entries=context.get("max_tree_entries", 1_000_000))
+        limit = context.get("max_tree_entries", 1_000_000)
+        if tree_oid and context.get("native_stock"):
+            try:
+                result = _native_tree(_open_git(repo, context, head_oid), tree_oid, limit)
+            except (RuntimeError, ValueError):
+                if client is None:
+                    return TreeResult((), False, "tree_truncated")
+                result = read_complete_tree(client, repo, tree_oid, max_entries=limit)
+        else:
+            result = read_complete_tree(client, repo, tree_oid, max_entries=limit)
         if result.complete:
             cache.clear()
             cache[tree_oid] = result
         return result
     except GitHubAPIError as error:
         return TreeResult((), False, _source_reason(error, "tree_truncated"))
+
+
+def _native_tree(objects: GitObjects, oid: str, limit: int) -> TreeResult:
+    if not OID.fullmatch(oid):
+        raise ValueError("Invalid native tree identity")
+    output = objects.run(["ls-tree", "-r", "-t", "-z", "--full-tree", oid, "--"])
+    records = output.split(b"\0")
+    if records.pop():
+        raise ValueError("Invalid native tree structure")
+    entries = []
+    expected_type = {**dict.fromkeys(FILE_MODES, "blob"), "040000": "tree", "160000": "commit"}
+    for record in records[:limit]:
+        header, path = record.split(b"\t", 1)
+        mode, kind, object_id = header.decode("ascii").split()
+        if expected_type.get(mode) != kind or not OID.fullmatch(object_id) or not path:
+            raise ValueError("Invalid native tree entry")
+        entries.append({"mode": mode, "type": kind, "sha": object_id,
+                        "path": path.decode("utf-8", "surrogateescape")})
+    complete = len(records) <= limit
+    return TreeResult(tuple(entries), complete, "" if complete else "tree_truncated")
 
 
 def _size(entry: dict) -> int | None:
@@ -345,7 +374,8 @@ class GitObjects:
             received = {}
             try:
                 if self.promisor:
-                    missing = [oid for oid in batch if oid not in self.sizes(batch)]
+                    local = self.sizes(batch)
+                    missing = [oid for oid in batch if oid not in local]
                     if missing:
                         self.run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
                                   "--no-filter", "origin", *missing], seconds=FETCH_SECONDS)
@@ -462,9 +492,13 @@ def _contents(client: Any, repo: Any, objects: GitObjects | None, entries: Itera
     stats = context.setdefault("native_stats", {})
     requested, limitations = {}, {}
     selected_bytes = 0
+    cached = context.get("stock_blob_cache") if storage is None else None
+    reused = {}
     for entry in entries:
         oid, size = entry["sha"], _size(entry)
-        if oid in requested:
+        if cached is not None and oid in cached:
+            reused[oid] = cached[oid]
+        elif oid in requested:
             continue
         elif size is None:
             limitations[oid] = "blob_fetch_failed"
@@ -503,7 +537,9 @@ def _contents(client: Any, repo: Any, objects: GitObjects | None, entries: Itera
                     limitations[oid] = "disk_budget"
     budget["used"] += sum(reading.size for reading in fetched.values())
     budget["objects"] = budget.get("objects", 0) + len(fetched)
-    return fetched, {
+    if cached is not None:
+        cached.update(fetched)
+    return {**reused, **fetched}, {
         **{oid: limitations.get(oid, "blob_fetch_failed") for oid in requested if oid not in fetched},
         **{oid: reason for oid, reason in limitations.items() if oid not in fetched},
     }
@@ -614,7 +650,12 @@ def collect_stock(client: Any, repo: Any, head_oid: str | None, context: dict) -
     blobs = sorted((entry.copy() for entry in tree.entries if entry["type"] == "blob"), key=lambda entry: entry["path"])
     sizes = context.setdefault("blob_sizes", {})
     need_size = {entry["sha"] for entry in blobs if _size(entry) is None and entry["sha"] not in sizes}
-    sizes.update(_remote_blob_sizes(client, repo, need_size))
+    if need_size and context.get("native_stock"):
+        try:
+            sizes.update(_open_git(repo, context, head_oid).sizes(need_size))
+        except RuntimeError:
+            pass
+    sizes.update(_remote_blob_sizes(client, repo, need_size - sizes.keys()))
     for entry in blobs:
         if _size(entry) is None and entry["sha"] in sizes:
             entry["size"] = sizes[entry["sha"]]

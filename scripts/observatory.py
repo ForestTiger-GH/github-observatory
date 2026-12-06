@@ -33,7 +33,7 @@ from sources import (
 
 UTC = dt.timezone.utc
 RECOVERY_DAYS = 14
-MAX_BACKFILL_DAYS = 366
+MAX_FLOW_DAYS = 366
 MAX_COLLECTION_SECONDS = 12_600
 PUBLICATION_RESERVE_SECONDS = 1_200
 FINALIZATION_RESERVE_SECONDS = 900
@@ -108,10 +108,9 @@ def _date_arg(value: str) -> dt.date:
 
 
 def arguments(mode: str, argv: list[str] | None = None) -> argparse.Namespace:
+    if mode != "collect":
+        raise ValueError("Invalid collection mode")
     parser = argparse.ArgumentParser(description=__doc__)
-    if mode == "backfill":
-        parser.add_argument("--start", type=_date_arg, required=True)
-        parser.add_argument("--end", type=_date_arg, required=True)
     parser.add_argument("--max-days", type=int, default=30, help="Maximum nonempty material-flow days measured per repository")
     parser.add_argument("--max-requests", type=int, default=5000)
     parser.add_argument("--timeout-seconds", type=int, default=MAX_COLLECTION_SECONDS)
@@ -155,6 +154,9 @@ class DailyCandidate:
         self.labels: dict[str, dict[str, str]] = {}
         self.scopes: dict[str, dict[tuple[str, str, str], set[tuple]]] = {}
         self.changed: set[str] = set()
+        self.observed_state: dict[tuple[str, str], dict[str, list[dict]]] = {}
+        self.pending_state: dict[tuple[str, str], dict[str, list[dict]]] = defaultdict(dict)
+        self.descriptive_evidence: dict[str, dict] = {}
 
     def rows(self, day: str) -> dict[tuple, dict]:
         if day not in self.loaded:
@@ -175,9 +177,24 @@ class DailyCandidate:
 
     def find(self, day: str, metric: str, repoid: str = "", *, channel: str = "") -> dict | None:
         key = daily.row_key(daily.row(metric, repoid, channel=channel))
+        state_family = daily.state_family(metric)
+        if state_family:
+            state_rows = self._state(day, repoid).get(state_family, ())
+            return next((row for row in state_rows if daily.row_key(row) == key), None)
         return self.rows(day).get(key)
 
+    def _state(self, day: str, repoid: str) -> dict[str, list[dict]]:
+        scope = day, repoid
+        if scope not in self.observed_state:
+            observed = daily.read_state_at(self.root, day, repoid, confirmed=True,
+                                           daily_rows=self.rows(day).values())
+            self.observed_state[scope] = {family: rows for family, (_, rows) in observed.items()}
+        return {**self.observed_state[scope], **self.pending_state.get(scope, {})}
+
     def family(self, day: str, repoid: str, family: str, *, channel: str = "") -> list[dict]:
+        if family in {"stock", "metadata", "languages", "github_push"}:
+            return [row for rows in self._state(day, repoid).values() for row in rows
+                    if METRICS[row["metric"]].family == family]
         rows = self.rows(day)
         return [rows[key] for key in self.scopes[day].get((repoid, family, channel), ())]
 
@@ -193,6 +210,16 @@ class DailyCandidate:
             replacement[key] = {**row, "repository": "" if detail else label}
         if len(replacement) != len(rows):
             raise ValueError("Invalid replacement in source scope")
+        if family in {"stock", "metadata", "languages", "github_push"}:
+            submitted = defaultdict(list)
+            for row in replacement.values():
+                submitted[daily.state_family(row)].append(row)
+            admitted = self._state(day, repoid)
+            for state_family, block in submitted.items():
+                old = {daily.row_key(row): row for row in admitted.get(state_family, ())}
+                if old != {daily.row_key(row): row for row in block}:
+                    self.pending_state[day, repoid][state_family] = block
+            return
         scope = repoid, family, channel
         prior_keys = self.scopes[day].get(scope, set())
         if replacement != {key: existing[key] for key in prior_keys}:
@@ -201,6 +228,29 @@ class DailyCandidate:
             existing.update(replacement)
             self.scopes[day][scope] = set(replacement)
             self.changed.add(day)
+
+    def write_state(self) -> set[pathlib.Path]:
+        changed_states = set()
+        for (day, repoid), families in sorted(self.pending_state.items()):
+            rows = [row for block in families.values() for row in block]
+            paths, checks = daily.merge_state(self.root, day, rows)
+            changed_states.update(path.relative_to(self.root) for path in paths)
+            current = self.rows(day)
+            confirmations = {daily.row_key(check): check for check in checks}
+            scope = self.scopes[day][repoid, "state_check", ""]
+            for family in families:
+                key = daily.row_key(daily.row("coverage.state", repoid, item=family))
+                check = confirmations.get(key)
+                if current.get(key) == check:
+                    continue
+                if check is None:
+                    current.pop(key)
+                    scope.discard(key)
+                else:
+                    current[key] = check
+                    scope.add(key)
+                self.changed.add(day)
+        return changed_states
 
     def failure(self, day: str, repo: dict, family: str, *, channel: str = "",
                 status: str = "unavailable", observed_at: str = "", reason: str = "") -> None:
@@ -279,14 +329,18 @@ def _record_repository_snapshot(candidate: DailyCandidate, catalog: dict, day: s
                       if row["metric"] in REPOSITORY_METRICS}
     observations = {metric: daily.row(metric, repoid, value=fields[metric], status="complete", observed_at=stamp)
                     for metric in REPOSITORY_METRICS if fields[metric] is not None}
-    compatible = all(previous["value"] == observations[metric]["value"]
-                     for metric, previous in previous_facts.items() if metric in observations)
+    compatible = all(metric in observations and previous["value"] == observations[metric]["value"]
+                     for metric, previous in previous_facts.items())
     if compatible and (not prior or prior["status"] != "complete"):
-        facts = {**observations, **previous_facts}
-        if not prior or len(facts) > len(previous_facts):
-            admitted = "complete" if len(facts) == len(REPOSITORY_METRICS) else "partial"
-            rows = [daily.row("coverage.metadata", repoid, status=admitted, observed_at=stamp), *facts.values()]
+        if not prior or len(observations) > len(previous_facts):
+            admitted = "complete" if len(observations) == len(REPOSITORY_METRICS) else "partial"
+            rows = [daily.row("coverage.metadata", repoid, status=admitted, observed_at=stamp), *observations.values()]
             candidate.replace(day, repo, "metadata", rows)
+    pushed = fields.get("github_pushed_at")
+    if pushed and pushed <= stamp and candidate.find(day, "github_pushed_at", repoid) is None:
+        candidate.replace(day, repo, "github_push", [
+            daily.row("github_pushed_at", repoid, value=pushed, status="complete", observed_at=stamp),
+        ])
     if all(fields.get(field) is not None for field in ("created_at", "archived", "fork")):
         entry = metadata.row(
             repoid, repository=fields["repository"], description=fields.get("description"),
@@ -294,10 +348,10 @@ def _record_repository_snapshot(candidate: DailyCandidate, catalog: dict, day: s
             fork=fields["fork"], observed_at=stamp, time_basis="source_observation",
         )
         previous = catalog.get(repoid)
-        comparison = ("repository", "description", "created_at", "visibility", "archived", "fork")
-        changed = previous is None or any(previous[key] != entry[key] for key in comparison)
-        if changed and (previous is None or not previous["observed_at"] or stamp >= previous["observed_at"]):
-            catalog[repoid] = entry
+        if previous is None or not previous["observed_at"] or stamp >= previous["observed_at"]:
+            candidate.descriptive_evidence[repoid] = entry
+            if previous is None or any(previous[key] != entry[key] for key in metadata.DESCRIPTIVE_FIELDS):
+                catalog[repoid] = entry
     admitted = candidate.find(day, "coverage.metadata", repoid)
     return admitted["status"] if admitted else status
 
@@ -474,22 +528,19 @@ def _provider_snapshot(client: Any, candidate: DailyCandidate, catalog: dict, re
 
 def _older_history(
     root: pathlib.Path, before: str, *, optional: tuple[str, ...],
-    start: str = history.ARCHIVE_START, snapshot_target: str = "",
-) -> tuple[dict[str, dict[str, dict]], dict[tuple[str, str], str]]:
-    """Read planning evidence, with snapshot history independent of the census start."""
+    start: str = "",
+) -> dict[str, dict[str, dict]]:
+    """Read dated census and flow controls for reconciliation."""
     index: dict[str, dict[str, dict]] = defaultdict(dict)
-    previous_snapshots: dict[tuple[str, str], str] = {}
     for day in daily.list_days(root):
         if day >= before:
             break
-        if day < start and day >= snapshot_target:
+        if day < start:
             continue
         for row in daily.read_planning_rows(root, day):
             repoid = row["repository_id"]
             metric, channel = row["metric"], row["channel"]
-            if day < snapshot_target and metric in ("snapshot.stock_tree", "snapshot.languages"):
-                previous_snapshots[repoid, metric.removeprefix("snapshot.")] = row["item"]
-            if day < start or metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
+            if metric not in {"coverage.history", "coverage.history_channel", "commits", *COVERAGE["flow"]}:
                 continue
             source = index[repoid].setdefault(day, {"counts": {}, "basis": {}, "flow": {}, "pending": False})
             if row["metric"] == "commits" and row["value"] and row["status"] == "complete":
@@ -500,7 +551,7 @@ def _older_history(
                 source["flow"].setdefault(channel, {})[metric] = row
                 if metric not in optional and row["status"] in CHANGES_OUTSIDE_RECOVERY:
                     source["pending"] = True
-    return index, previous_snapshots
+    return index
 
 
 def _history_rows(repoid: str, counts: dict[str, int], stamp: str) -> list[dict]:
@@ -635,8 +686,7 @@ def _native_history(native: NativeWork, repo: dict, head: Any, memo: dict, targe
 
 
 def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], target: str, *, clock, note,
-                 memos: dict, prior: dict, scope_dates: set[str], native: NativeWork | None, optional: tuple[str, ...],
-                 normal: bool = True):
+                 memos: dict, prior: dict, scope_dates: set[str], native: NativeWork | None, optional: tuple[str, ...]):
     heads, graphs = {}, {}
     for repo in repos:
         try:
@@ -645,13 +695,14 @@ def _graph_phase(client: Any, candidate: DailyCandidate, repos: list[dict], targ
             reason = _boundary_reason(source_limit(exc))
             note(repo, "history", reason)
             candidate.failure(target, repo, "history", observed_at=clock(), reason=reason)
-    first_day = min(history.ARCHIVE_START, min(scope_dates)) if normal else min(scope_dates)
+    scope_start = min(scope_dates)
     for repo in repos:
         repoid = repo["id"]
         if repoid not in heads:
             continue
         head = heads[repoid]
         memo = memos[repoid]
+        first_day = min(scope_start, min(prior.get(repoid, {}), default=scope_start))
         checkpoint = memo.get("census_membership", {})
         eligible = memo.get("next_eligible_date", "")
         scoped_checkpoint = (memo.get("census_start", target) <= first_day
@@ -718,7 +769,7 @@ def _pending_control(repoid: str, channel: str, metric: str, basis: str, stamp: 
 def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict, prior: dict,
                scope_dates: set[str], target: str, scope_key: str, *, normal: bool, optional: tuple[str, ...]):
     jobs = []
-    first = min(history.ARCHIVE_START, min(scope_dates)) if normal else min(scope_dates)
+    scope_start = min(scope_dates)
     for repo in repos:
         repoid = repo["id"]
         if repoid not in graphs:
@@ -731,6 +782,7 @@ def _plan_flow(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos
         dated = set(scope_dates) | set(existing) | set(graph.groups) | {
             key.split("/", 1)[0] for key in old_membership
         }
+        first = min(dated) if normal else scope_start
         accepted = {}
         birth = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else ""
         for day in sorted(dated):
@@ -875,10 +927,7 @@ def _admit_flow(candidate: DailyCandidate, repo: dict, day: str, channel: str, r
 
 
 def _record_history_refresh(candidate: DailyCandidate, repos: list[dict], graphs: dict, memos: dict,
-                            prior: dict, scope_dates: set[str], target: str, *, normal: bool,
-                            optional: tuple[str, ...]) -> None:
-    if not normal:
-        return
+                            prior: dict, target: str) -> None:
     for repo in repos:
         repoid = repo["id"]
         if repoid not in graphs:
@@ -995,10 +1044,10 @@ def _pending_order(job: tuple, memos: dict, target: str) -> tuple:
 def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], heads: dict,
                    jobs: list, memos: dict, options: dict, stock_fingerprint: str,
                    target: str, run_day: str, max_days: int, deadline: float, native: NativeWork, stats: Counter,
-                   *, normal: bool, clock, note) -> tuple[int, int, int]:
+                   *, clock, note) -> tuple[int, int, int]:
     current, recovered = defaultdict(list), []
     for job in jobs:
-        if not job[6] or normal and job[2] == target:
+        if not job[6] or job[2] == target:
             current[job[5]["id"]].append(job)
         else:
             recovered.append(job)
@@ -1028,23 +1077,21 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
         repoid = repo["id"]
         context = context_for(repo, deadline, text=False, lfs=False)
         try:
-            if normal:
-                _stock_phase(client, candidate, repo, heads.get(repoid), target, context, memos[repoid],
-                             clock=clock)
+            _stock_phase(client, candidate, repo, heads.get(repoid), target, context, memos[repoid], clock=clock)
             for job in current[repoid]:
                 if job[-1] and _complete(_coverage_status(candidate.family(job[2], repoid, "flow", channel=job[4])),
                                          "flow", optional=COVERAGE["flow"][-2:]):
                     continue
                 if available(job, deadline):
                     _measure_flow(client, candidate, job, context, heads, clock=clock)
-            if normal and (wants_text or wants_lfs):
+            if wants_text or wants_lfs:
                 prepared[repoid], entries, path_bytes = _prepared_scope(context, entry_capacity, path_capacity)
                 entry_capacity -= entries
                 path_capacity -= path_bytes
         finally:
             native.release(repo)
 
-    if normal and (wants_text or wants_lfs):
+    if wants_text or wants_lfs:
         remaining = max(0, deadline - time.monotonic())
         text_deadline = deadline - remaining * 0.15 if recovered else deadline
         original_deadline = getattr(client, "deadline", None)
@@ -1086,27 +1133,24 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
         if active_repo is not None:
             native.release(active_repo)
 
-    if normal:
-        for repo in repos:
-            for row in candidate.family(target, repo["id"], "stock"):
-                metric, status = row["metric"], row["status"]
-                if not metric.startswith("coverage.") or status in {"complete", "not_applicable"}:
-                    continue
-                if metric in {"coverage.stock_text", "coverage.stock_lfs"}:
-                    if (metric.endswith("text") and wants_text) or (metric.endswith("lfs") and wants_lfs):
-                        note(repo, "stock_text", row.get("reason") or "pending_replay")
-                else:
-                    note(repo, "stock", row.get("reason") or "source_unavailable")
+    for repo in repos:
+        for row in candidate.family(target, repo["id"], "stock"):
+            metric, status = row["metric"], row["status"]
+            if not metric.startswith("coverage.") or status in {"complete", "not_applicable"}:
+                continue
+            if metric in {"coverage.stock_text", "coverage.stock_lfs"}:
+                if (metric.endswith("text") and wants_text) or (metric.endswith("lfs") and wants_lfs):
+                    note(repo, "stock_text", row.get("reason") or "pending_replay")
+            else:
+                note(repo, "stock", row.get("reason") or "source_unavailable")
 
     optional = () if wants_text else COVERAGE["flow"][-2:]
     processed, largest_age, largest_runs = 0, 0, 0
-    requested_units = defaultdict(set)
     for job in jobs:
         day, channel, repo = job[2], job[4], job[5]
         repoid = repo["id"]
         pending = memos[repoid].setdefault("pending_flow", {})
         unit = history.membership_key(day, channel)
-        requested_units[repoid].add(unit)
         rows = candidate.family(day, repoid, "flow", channel=channel)
         controls = _flow_controls(rows)
         if _linked_flow(controls, job[9], optional):
@@ -1114,7 +1158,7 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
             continue
         core_complete = _linked_flow(controls, job[9], COVERAGE["flow"][-2:])
         family = "flow" if day == target and not core_complete else "replay"
-        if family == "flow" or not normal and not core_complete:
+        if family == "flow":
             note(repo, "flow", next((row["reason"] for row in rows if row.get("reason") and row["metric"] in COVERAGE["flow"][:-2]), "pending_replay"))
         else:
             note(repo, family, "pending_replay")
@@ -1127,8 +1171,6 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
         membership = memos[repoid].get("census_membership", {})
         for unit, item in list(pending.items()):
             pending_day, channel = unit.split("/")
-            if not normal and unit not in requested_units[repoid]:
-                continue
             rows = candidate.family(pending_day, repoid, "flow", channel=channel)
             controls = _flow_controls(rows)
             basis = membership.get(unit, {}).get("basis", "")
@@ -1136,13 +1178,13 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
                 pending.pop(unit)
                 continue
             required = not _linked_flow(controls, basis, COVERAGE["flow"][-2:])
-            if normal and item.get("counted_on", "") < run_day and item["since"] < run_day and heads.get(repoid) is not None:
+            if item.get("counted_on", "") < run_day and item["since"] < run_day and heads.get(repoid) is not None:
                 item["runs"] += 1
                 item["counted_on"] = run_day
             processed += 1
             age = max(0, (_date(run_day) - _date(item["since"])).days)
             largest_age, largest_runs = max(largest_age, age), max(largest_runs, item["runs"])
-            if normal and required and item["runs"] >= 7:
+            if required and item["runs"] >= 7:
                 note(repo, "flow", "pending_replay")
         if not memos[repoid].get("stock_progress"):
             memos[repoid].pop("stock_progress", None)
@@ -1156,33 +1198,24 @@ def _material_work(client: Any, candidate: DailyCandidate, repos: list[dict], he
 
 
 def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetime | None = None) -> int:
-    if mode not in ("collect", "backfill"):
+    if mode != "collect":
         raise ValueError("Invalid collection mode")
     if instant is None:
         job_start = _attempt_clock("OBSERVATORY_JOB_START_UNIX")
         instant = dt.datetime.fromtimestamp(job_start, UTC) if job_start is not None else utc_now()
     if instant.tzinfo is None:
         raise ValueError("Run time requires timezone")
-    latest = latest_closed_utc_date(instant)
-    normal = mode == "collect"
-    first_arg, end_arg = getattr(args, "start", None), getattr(args, "end", None)
-    if normal:
-        if first_arg is not None or end_arg is not None:
-            raise ValueError("Daily collection targets the latest closed date")
-        first_date = target_date = latest
-    else:
-        first_date, target_date = _date(first_arg), _date(end_arg)
-        if first_date > target_date or target_date > latest or (target_date - first_date).days >= MAX_BACKFILL_DAYS:
-            raise ValueError("Invalid closed UTC backfill range")
-    first, target = first_date.isoformat(), target_date.isoformat()
-    recent = (latest - dt.timedelta(days=RECOVERY_DAYS - 1)).isoformat()
-    traffic_first = recent if normal else max(first, recent)
-    scope_dates = _recover_dates(recent if normal else first, target)
+    if getattr(args, "start", None) is not None or getattr(args, "end", None) is not None:
+        raise ValueError("Daily collection targets the latest closed date")
+    target_date = latest_closed_utc_date(instant)
+    target = target_date.isoformat()
+    recent = (target_date - dt.timedelta(days=RECOVERY_DAYS - 1)).isoformat()
+    scope_dates = _recover_dates(recent, target)
 
     max_days = getattr(args, "max_days", 30)
     max_requests = getattr(args, "max_requests", 5000)
     timeout = getattr(args, "timeout_seconds", MAX_COLLECTION_SECONDS)
-    if not (_bounded_int(max_days, MAX_BACKFILL_DAYS) and _bounded_int(max_requests, 5000)
+    if not (_bounded_int(max_days, MAX_FLOW_DAYS) and _bounded_int(max_requests, 5000)
             and _bounded_int(timeout, MAX_COLLECTION_SECONDS) and getattr(args, "git_profile", "auto") in {"auto", "always", "never"}):
         raise ValueError("Invalid collection budget")
     owner = getattr(args, "owner", "ForestTiger-GH")
@@ -1202,7 +1235,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     if state_root is not None:
         state_root.mkdir(parents=True, mode=0o700, exist_ok=True)
         resumed = resume_candidate(root, state_root, run_id=runid, mode=mode, base_commit=base_commit,
-                                   start_date=first, end_date=target)
+                                   start_date=target, end_date=target)
         if resumed is not None:
             return resumed
         base_observations = observation_tree(base_commit, root.resolve().parent)
@@ -1229,13 +1262,12 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     stock_fingerprint = materials.stock_fingerprint(options)
     candidate = DailyCandidate(root)
     global_scope = {"id": "", "full_name": ""}
-    catalog = {row["repository_id"]: row for row in metadata.read(catalog_path)} if normal else {}
+    catalog = {row["repository_id"]: row for row in metadata.read(catalog_path)}
     previous_catalog = dict(catalog)
     issues = Counter()
     memos: dict[str, dict] = {}
     native_stats = Counter()
     pending_count = oldest_pending_days = oldest_pending_runs = 0
-    previous_snapshots: dict[tuple[str, str], str] = {}
 
     def clock() -> str:
         return iso_z(max(instant, utc_now()))
@@ -1244,22 +1276,22 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         issues[family, code] += 1
 
     def finish(outcome: int) -> int:
-        for day in candidate.changed | {target}:
+        for day in candidate.changed | {target, *(day for day, _ in candidate.pending_state)}:
             if candidate.find(day, "coverage.discovery") is None:
                 marker = _controls("", "discovery", "not_observed")
                 candidate.replace(day, global_scope, "discovery", marker)
+        for day in candidate.changed:
+            daily.validate_day(candidate.rows(day).values(), day)
+        catalog_changes = [row for rid, row in catalog.items() if previous_catalog.get(rid) != row]
+        if catalog_changes:
+            metadata.validate(catalog.values())
+        changed_states = candidate.write_state()
         changed = sorted(candidate.changed)
         for day in changed:
-            daily.validate_day(candidate.rows(day).values(), day)
-        catalog_changed = catalog != previous_catalog
-        if catalog_changed:
-            metadata.validate(catalog.values())
-        for day in sorted(changed, key=lambda day: not normal or day != target):
-            current_collect = normal and day == target
-            daily.write_day(root, day, candidate.rows(day).values(),
-                            previous=previous_snapshots if current_collect else None,
-                            allow_new_snapshots=current_collect)
-        if catalog_changed:
+            daily.write_day(root, day, candidate.rows(day).values())
+        metadata_history = (metadata.record_history(root, target, candidate.descriptive_evidence.values())
+                            if candidate.descriptive_evidence else [])
+        if catalog_changes:
             metadata.write(catalog_path, catalog.values())
         if state_root is not None:
             for repoid, memo in memos.items():
@@ -1270,8 +1302,10 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
                     checkpoint.pop(field, None)
                 state.stage_checkpoint(state_root, repoid, checkpoint, runid)
             write_manifest(root, state_root, publication_id=runid, run_id=runid, mode=mode, outcome=outcome,
-                           changed_days=changed, base_commit=base_commit, start_date=first, end_date=target,
-                           metadata_path=catalog_path if catalog_changed else None,
+                           changed_days=changed, changed_states=changed_states, base_commit=base_commit,
+                           start_date=target, end_date=target,
+                           metadata_path=catalog_path if catalog_changes else None,
+                           changed_metadata_history=[path.relative_to(root.parent) for path in metadata_history],
                            diagnostics={
                                "http_requests": dict(getattr(client, "requests_by_resource", {})),
                                "native_bytes": native_stats["native_blob_bytes"],
@@ -1299,39 +1333,34 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         return finish(3)
     scope_key = hashlib.sha256(f"github-owner-all-visible:{actor_id}:{owner.casefold()}".encode()).hexdigest()
 
-    if normal:
-        prior_scan = candidate.find(target, "coverage.discovery")
-        if prior_scan and prior_scan["status"] == "complete":
-            observed_ids = {row["repository_id"] for row in candidate.rows(target).values()
-                            if row["metric"] == "repository_present" and row["value"] == "1"}
-            visible_ids = {repo["id"] for repo in repos}
-            if observed_ids != visible_ids:
-                note(global_scope, "discovery", "source_scope_changed")
-                repos = [repo for repo in repos if repo["id"] in observed_ids]
-        else:
-            stamp = received_at(getattr(client, "last_response", None), clock())
-            candidate.replace(target, global_scope, "discovery",
-                              [daily.row("coverage.discovery", status="complete", observed_at=stamp, value=len(repos))])
-            for repo in repos:
-                rows = [daily.row("repository_present", repo["id"], status="complete", value=1, observed_at=stamp)]
-                candidate.replace(target, repo, "discovery", rows)
-
-    if normal:
-        for day in sorted(scope_dates - {target}):
-            previous = candidate.find(day, "coverage.discovery")
-            if previous is None or previous["status"] != "complete":
-                note(global_scope, "calendar", "discovery_gap")
-    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, traffic_first, target, clock=clock, note=note)
-                  for repo in repos}
-    if normal:
+    prior_scan = candidate.find(target, "coverage.discovery")
+    if prior_scan and prior_scan["status"] == "complete":
+        observed_ids = {row["repository_id"] for row in candidate.rows(target).values()
+                        if row["metric"] == "repository_present" and row["value"] == "1"}
+        visible_ids = {repo["id"] for repo in repos}
+        if observed_ids != visible_ids:
+            note(global_scope, "discovery", "source_scope_changed")
+            repos = [repo for repo in repos if repo["id"] in observed_ids]
+    else:
+        stamp = received_at(getattr(client, "last_response", None), clock())
+        candidate.replace(target, global_scope, "discovery",
+                          [daily.row("coverage.discovery", status="complete", observed_at=stamp, value=len(repos))])
         for repo in repos:
-            _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)
+            rows = [daily.row("repository_present", repo["id"], status="complete", value=1, observed_at=stamp)]
+            candidate.replace(target, repo, "discovery", rows)
+
+    for day in sorted(scope_dates - {target}):
+        previous = candidate.find(day, "coverage.discovery")
+        if previous is None or previous["status"] != "complete":
+            note(global_scope, "calendar", "discovery_gap")
+    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, recent, target, clock=clock, note=note)
+                  for repo in repos}
+    for repo in repos:
+        _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)
 
     optional_flow = () if options["measure_text"] else COVERAGE["flow"][-2:]
-    start_history = history.ARCHIVE_START if normal else first
-    prior, previous_snapshots = _older_history(
+    prior = _older_history(
         root, (target_date + dt.timedelta(days=1)).isoformat(), optional=optional_flow,
-        start=start_history, snapshot_target=target if normal else "",
     )
     for repo in repos:
         repoid = repo["id"]
@@ -1352,27 +1381,18 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
     try:
         heads, graphs = _graph_phase(client, candidate, repos, target, clock=clock, note=note, memos=memos,
                                      prior=prior, scope_dates=scope_dates, optional=optional_flow,
-                                     normal=normal,
                                      native=None if options["git_profile"] == "never" else native)
         flow_jobs = _plan_flow(candidate, repos, graphs, memos, prior, scope_dates, target, membership_key,
-                               normal=normal, optional=optional_flow)
+                               normal=True, optional=optional_flow)
         pending_count, oldest_pending_days, oldest_pending_runs = _material_work(
             client, candidate, repos, heads, flow_jobs, memos, options, stock_fingerprint, target,
-            latest.isoformat(), max_days, heavy_deadline, native, native_stats, normal=normal, clock=clock, note=note)
-        _record_history_refresh(candidate, repos, graphs, memos, prior, scope_dates, target,
-                                normal=normal, optional=optional_flow)
+            target, max_days, heavy_deadline, native, native_stats, clock=clock, note=note)
+        _record_history_refresh(candidate, repos, graphs, memos, prior, target)
     finally:
         if transport_deadline is not None:
             client.deadline = transport_deadline
         native.close()
 
-    if not normal and first < traffic_first:
-        expired_through = min(target_date, _date(traffic_first) - dt.timedelta(days=1)).isoformat()
-        for day in sorted(_recover_dates(first, expired_through)):
-            for repo in repos:
-                if candidate.find(day, "coverage.history", repo["id"]) or candidate.find(day, "repository_present", repo["id"]):
-                    for family in ("views", "clones"):
-                        candidate.failure(day, repo, family, reason="bucket_expired")
     required = {"discovery", "history", "stock", "flow", "views", "clones"}
     if any(family in required for family, _ in issues):
         return finish(1)

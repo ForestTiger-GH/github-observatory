@@ -1,0 +1,6 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/github-observatory,forks,,,,,0,complete,2026-10-08T08:09:52Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,667,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/github-observatory,reachable_commits,,,,,86,complete,2026-10-08T08:09:52Z,run_start_proxy,,

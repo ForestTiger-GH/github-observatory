@@ -1,6 +1,6 @@
-# Daily observation contract
+# Observation contract
 
-`observations/YYYY/YYYY-MM-DD.csv` is the canonical quantitative partition for one closed UTC day across the observed portfolio. The partition date comes from its path. New measurements extend the metric catalog in `scripts/metrics.py`.
+`observations/YYYY/YYYY-MM-DD.csv` holds calendar evidence for one closed UTC day across the portfolio. `observations/repositories/<repository_id>/YYYY/YYYY-MM-DD.csv` holds quantitative repository state. Both dates come from their paths. `scripts/metrics.py` defines the metric catalog.
 
 ## Identity and fields
 
@@ -8,7 +8,7 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 ```
 
-Files use UTF-8, standard CSV quoting, LF record termination and stable order. Numeric values are nonnegative decimal integers. The key is stable GitHub repository ID, metric and applicable coordinates. The portfolio discovery control has an empty ID. The optional qualified repository label is outside the key. In a daily CSV, `=` in `repository`, `observed_at` or `time_basis` repeats the preceding nonblank value in that field for the same repository ID and day. A blank cell remains blank. An absent partition carries no observation.
+Files use UTF-8, standard CSV quoting, LF record termination and stable order. Counts and sizes are nonnegative decimal integers. The provider push instant uses UTC Z notation. The key is stable GitHub repository ID, metric and applicable coordinates. The portfolio discovery control has an empty ID. The optional qualified repository label is outside the key. In a daily CSV, `=` in `repository`, `observed_at` or `time_basis` repeats the preceding nonblank value in that field for the same repository ID and day. A blank cell remains blank. An absent partition carries no observation.
 
 | Fields | Meaning |
 | --- | --- |
@@ -16,36 +16,39 @@ Files use UTF-8, standard CSV quoting, LF record termination and stable order. N
 | `metric` | Quantitative fact or coverage control. The catalog defines its unit, grain, temporal meaning and legal reduction. |
 | `file_type`, `role`, `kind` | One joint material tuple for a participating Git endpoint. All three are present on a material detail, and all three are blank when the tuple is inapplicable. |
 | `channel` | `non_merge` or `merge_first_parent` for activity. The commit census uses the same labels for the disjoint parent-count classes. |
-| `item` | A GitHub Linguist label, admitted source referrer, public repository-owned Traffic path, or dated snapshot reference, as defined by the metric. |
-| `value`, `status` | Exact integer when available and evidence status. Eligible detail may inherit status from its declared control. |
-| `observed_at`, `time_basis` | UTC instant, with `source_observation` for a source clock or `run_start_proxy` for a historical acquisition proxy. Eligible detail may inherit the control clock. |
+| `item` | A GitHub Linguist label, admitted source referrer, public repository-owned Traffic path, or state confirmation family, as defined by the metric. |
+| `value`, `status` | Admitted observation value and evidence status. Eligible detail may inherit status from its declared control. |
+| `observed_at`, `time_basis` | UTC instant, with `source_observation` for a source clock `run_start_proxy` for a collection start used as an acquisition proxy, or `git_reconstruction` for the time of a reconstructed state measurement. Eligible detail may inherit the control clock. |
 | `window_start_utc`, `window_end_utc` | Optional ascertained source bounds for a rolling observation. Both are blank when unknown. |
 | `basis` | Opaque membership identity of one repository, UTC day and Git activity channel. Its meaning is scoped to the census and flow controls for that channel. |
 | `scope_start_utc`, `scope_end_utc` | Inclusive closed UTC date range of a history refresh control. |
 | `reason` | Admitted limitation code, such as a deferred replay, an incomplete source or an exhausted measurement budget. On a compact empty-flow marker, `text_disabled` applies only to its two text controls. |
 | `expected` | Known denominator for a counted coverage scope. A measured subtotal can be smaller than its denominator under partial coverage. |
 
-Each persisted partition includes `coverage.discovery`. A complete owner scan defines the credential-visible cohort and its denominator. Historical facts can be admitted independently of contemporaneous discovery. Incomplete scans do not establish owner-wide absence. `repository_present` is 1 or 0 only for an evidenced presence or absence in the defined scope.
+A complete `coverage.discovery` owner scan defines the credential-visible cohort and its denominator. Historical facts can be admitted independently of contemporaneous discovery. Incomplete scans do not establish owner-wide absence. `repository_present` is 1 or 0 only for an evidenced presence or absence in the defined scope.
 
-`metadata/repositories.csv` is a separate latest descriptive view keyed by repository ID. It contains the qualified label, description, creation time, visibility, archive and fork flags, observation time and clock basis. The timestamp identifies the retained descriptive state. The file cannot establish historic visibility, historic cohort membership, or the time of a past Traffic response.
+`metadata/repositories.csv` is a separate latest descriptive view keyed by repository ID. It contains the qualified label, description, creation time, visibility, archive and fork flags, observation time and clock basis. The timestamp identifies the retained descriptive state. `metadata/history/<repository_id>/YYYY.csv` records dated changes in the descriptive vector. The `date_utc` and `observed_at` record the reporting day and its acquisition clock. Archived observations also carry the source Git commit. Description history records observed values. Calendar discovery still defines the credential-visible cohort.
 
-## Dated snapshot blocks
+## Dated repository state
 
-A daily `snapshot.stock_tree` or `snapshot.languages` row carries the repository ID, display label and acquisition clock. Its `item` is `YYYY-MM-DD@<sha256>` with a real ISO date and 64 lowercase hexadecimal digits. The date and positive decimal repository ID identify `observations/repositories/<repository_id>/YYYY-MM-DD.csv`. The ID has no leading zeros. The metric identifies the family. The digest verifies the current block for that family. One partition can admit one reference per repository and family.
-
-The address date is the closed UTC reporting date of the anchor observation. It is at or before every referring partition date. The daily row supplies the historical label and its own acquisition clock, which can fall after that partition date. The state file alone establishes neither the repository state at midnight nor the active evidence for a later day.
-
-State files use UTF-8, LF record termination and standard CSV quoting. The exact header follows.
+State files contain complete submitted vectors by family and evidence source. A vector records absolute values and their coverage, which can include partial, unobserved, or unavailable measurements. The repository ID and date come from the file path. Family is determined by the metric.
 
 ```csv
-family,payload_sha256,metric,file_type,role,kind,item,value,status,reason,expected
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
 ```
 
-Every file has at least one block and at most one block per family. The first two fields are filled only on the first row of each block. Each record contains one body row. Blocks are ordered by family and body rows by the daily metric key within each block. Repeated keys and partial block headers are invalid.
+| Family | Scope |
+| --- | --- |
+| `stock_tree` | Tree topology, file types and roles, tracked bytes, text, and LFS coverage. |
+| `stock_reachable` | Commits reachable from the selected head. |
+| `metadata` | GitHub repository size, stars, forks, and subscribers. |
+| `github_push` | GitHub's last reported push instant, `github_pushed_at`. |
+| `languages` | Official GitHub Linguist snapshot. |
+| `legacy_reachable` | Retained reachability with its original population, when available. |
 
-The digest covers the UTF-8 encoding of `observatory-state`, `snapshot.<family>` and repository ID, each terminated by a NUL byte, followed by the canonical UTF-8 body CSV including its own header. Body rows contain the metric, coordinates, value, status and coverage qualifiers. `stock_tree` represents tree and material measurements, including available text and LFS coverage. `languages` represents a separate GitHub Linguist response, including a complete empty result. Reachable-commit counts, provider state scalars and evidence that cannot round-trip through a block stay inline.
+The `observed` source contains actual acquisitions. The `reconstructed` source contains Git-derived stock. The two sources coexist independently on the same date. Within a source and family the writer stores a changed vector as a new dated block. Unchanged vectors can use a compact `coverage.state` or `coverage.state_reconstructed` calendar row with the family in `item` and the check's acquisition clock. The check confirms the preceding vector, including its limitations. The state file alone supplies the evidence for its own date. `=` repeats a nonblank field within its block.
 
-For a new compact observation, collection compares its digest with the latest preceding admitted daily reference for that repository and family. Equal content reuses that reference's anchor date. A changed vector opens a new block at the current reporting date, even if its digest occurred in an earlier episode. Days with no compact reference supply no candidate for reuse. Every referring day has independent evidence and coverage. Readers resolve the exact reference, verify the block's digest and expand its rows. An unresolved reference is an integrity error.
+As-of selection resolves each family and source on its own timeline. A missing check or state block at the requested date leaves the preceding vector as last known. A historical correction that would affect a later confirmation materializes that confirmation's original vector at the later date, preserving its acquisition clock and evidence.
 
 ### Empty flow channels
 
@@ -61,13 +64,13 @@ A `flow.empty` row compacts the recorded zero quantities of an empty channel. Th
 | Daily Traffic | Date of the UTC bucket returned by GitHub. Each views or clones pair has one acquisition clock and its own control. The bucket date can precede that clock. |
 | Rolling audience | One admitted GitHub top list associated with the normal collection day. Source windows overlap. A nominal 14-day basis does not establish exact endpoints. |
 
-Backfill targets explicit inclusive closed UTC dates. It can restate canonical Git events and recover available dated Traffic. It preserves independent prior snapshots and creates no retrospective acquisition of repository state, tree stock, Linguist or rolling audience.
+Git reconstruction uses inclusive closed UTC dates. It reconciles commits and file flow against the graph currently reachable from the verified default head. For dated stock it walks the first-parent chain of that head and selects the nearest-to-tip commit whose UTC committer date is on or before the reporting day. A reconstructed tree represents that selected commit. Git cannot independently establish the deployed default head, historical force-pushed commits, or the GitHub-visible stock on that date. File-type language mapping can be applied to reconstructed material tuples. Official Linguist bytes and provider statistics require independently preserved source observations. Archive recovery imports available provider and descriptive evidence from saved Observatory observations. Daily and rolling Traffic remain the responsibility of collection.
 
 ## Metric populations and reducers
 
 | Population | Metric semantics |
 | --- | --- |
-| GitHub state | `github_repository_size_kb` in the provider's reported unit, plus `stars`, `forks`, `subscribers`. Select one source snapshot. |
+| GitHub state | `github_repository_size_kb` in the provider's reported unit, plus `stars`, `forks`, `subscribers`, and the separately clocked `github_pushed_at`. Select each source family independently. |
 | Git head and tree | `reachable_commits` is the count at the selected head. `files_present` counts tracked blob paths, including symlink blobs. `file_bytes_present` sums exact stored blob bytes per path. `directories_present` excludes the root. `gitlinks_present` is a separate count of submodule references. `symlinks_present` can be derived from complete file tuples. |
 | Stock text and LFS | `text_lines_present` counts LF logical segments, including a final nonempty segment without newline. `text_characters_present` counts Unicode code points in eligible UTF-8 content. `lfs_declared_payload_bytes_present` sums valid pointer declarations when enabled. Stored blob bytes and declared payload bytes have distinct units of observation. |
 | Linguist | `github_language_bytes` records GitHub's filtered, potentially lagged byte snapshot. It is independent of pinned Observatory material quantities. |
@@ -104,11 +107,11 @@ The collection fingerprint includes the file-type rules and material-role rules,
 
 Coverage controls carry a reusable scope status and, where established, its defined count. Tree enumeration, byte measurement, text and LFS have separate coverage. The side-specific flow controls distinguish operations, distinct paths, before/after bytes and removed/inserted text. An allowed material-bucket control can express a narrower exception. The descriptor connects a fact to its scope.
 
-A zero must be measured or derivable from complete applicable exhaustive coverage. Missing, suppressed and expired buckets carry no numeric value. A returned list that omits an eligible bucket gives `bucket_omitted`. A historical repair beyond the retention window gives `bucket_expired`. Latest valid daily Traffic may replace the same admitted bucket. Omission, access failure and window expiry leave previously admitted evidence intact. Rolling paths and referrers require verified public visibility and disclose only admitted navigation labels. Private aggregate views and clones may be recorded when authorized.
+A zero must be measured or derivable from complete applicable exhaustive coverage. Missing, suppressed and expired buckets carry no numeric value. A returned list that omits an eligible bucket gives `bucket_omitted`. A missing bucket outside the provider window can retain `bucket_expired` as an evidence status. Latest valid daily Traffic may replace the same admitted bucket. Omission, access failure and window expiry leave previously admitted evidence intact. Rolling paths and referrers require verified public visibility and disclose only admitted navigation labels. Private aggregate views and clones may be recorded when authorized.
 
 Each complete Git census reports both channels. A matching `basis` between the channel census and flow establishes membership equivalence. Equal counts and equal clocks are insufficient to establish equivalence. Equivalent measurements retain their acquisition clock. A verified membership change replaces the census and withdraws superseded flow quantities. A deferred replacement carries explicit pending coverage. Archived flow without a basis retains its measured amounts, clocks and coverage. It can contribute to ordinary queries and has no verification time for a query with a reconciliation watermark.
 
-In normal collection, `coverage.history_refresh` records a subsequent verification in its `observed_at` field. The inclusive range attests to already admitted census areas and newly identified events reconciled in the same candidate, including pending replacements. It cannot supply observations for missing days. Set `history_after` to require sufficient acquisition or verification evidence. A failed graph acquisition leaves prior evidence and verification time intact. Manual backfill records new evidence inside its declared dates.
+In normal collection, `coverage.history_refresh` records a subsequent verification in its `observed_at` field. The inclusive range attests to already admitted census areas and newly identified events reconciled in the same candidate, including pending replacements. It cannot supply observations for missing days. Set `history_after` to require sufficient acquisition or verification evidence. A failed graph acquisition leaves prior evidence and verification time intact. Manual Git reconstruction records new event evidence inside its declared dates.
 
 ## Reading and publication
 
@@ -118,20 +121,8 @@ In normal collection, `coverage.history_refresh` records a subsequent verificati
 PYTHONPATH=scripts python -c "from analytics import query; print(query('observations', 'files_present', '2026-11-30').exact)"
 ```
 
-The publisher validates the candidate against the protected manifest and remote base. Each updated partition and its exact referenced blocks must resolve together. Each added or replaced block requires a matching reference in its changed anchor partition. Normal collection may add blocks for its target day or refine a block anchored there if no later partition still refers to the previous contents. It may also update descriptive metadata. Reconciliation of earlier days preserves their snapshot evidence and references. Backfill is restricted to partitions inside its requested dates, preserves their snapshot evidence and references, and leaves state files intact. Git publication advances the branch in one fast-forward.
+For state, `snapshot="partition"` requires a confirmed block for the requested date. `snapshot="as_of"` can return a `last_known` result for previously measured state and exposes the chosen date and source. `snapshot_source="reconstructed"` selects the Git-derived stock timeline. The default source is `observed`.
 
-An explicit historical correction identifies the base commit, repository, family, affected days, expected old evidence and correction basis. A corrected compact vector anchors at the earliest corrected day that supports it. If replacing a block would break other dates that still admit its former contents, the command anchors those contents at the earliest remaining day that needs them and rewrites their references. Their logical rows are preserved. The correction updates the affected state files and references together in one commit. A stale base or mismatched prior evidence invalidates the correction. Git retains prior archive contents.
-
-The local correction command accepts a JSON request with these fields.
-
-| Field | Value |
-| --- | --- |
-| `base_commit` | Full Git commit ID of the clean checkout to correct. |
-| `repository_id` | Stable decimal ID as a string. |
-| `family` | `stock_tree` or `languages`. |
-| `evidence` | One-line reason or evidence reference suitable for the public commit history. |
-| `days` | Object keyed by ISO date. Each entry contains `expected`, the old dated reference or an array of exact decoded inline rows, and `rows`, an array of corrected logical rows. Supply all daily fields on each row as strings. |
-
-The reporting dates and acquisition clocks describe the corrected evidence. The commit records when the correction was applied.
+The publisher validates the manifest, state blocks, calendar confirmations and remote base. Normal collection stages its changed paths, including dated repository state and descriptive metadata. Reconciliation of earlier calendar files preserves independent observations. Git publication advances the branch in one fast-forward. The historical commands write separately validated local candidates.
 
 Operational state and raw source material stay out of public data. The optional protected checkpoint records its confirmed publication commit and observation tree. Reuse requires the same observation tree and authorization scope. Analytical rule edits leave that tree intact. The checkpoint retains only permitted aggregate progress, private fingerprints and the minimal pinned Git references needed for renewal. The per-channel public basis and the private membership fingerprint have separate uses. A cold collection rebuilds the required Git evidence when the checkpoint is missing, damaged or incompatible with the active structure. A checkpoint advances after remote confirmation, with a conditional write against the observed object ETag or confirmed absence.

@@ -126,8 +126,10 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scope"):
             daily.replace_family(result, "1", "flow", [metadata], channel="non_merge")
         with tempfile.TemporaryDirectory() as root:
-            daily.write_day(root, DAY, result)
+            daily.merge_state(root, DAY, [metadata])
+            daily.write_day(root, DAY, [ordinary, pending])
             self.assertEqual(daily.read_planning_rows(root, DAY), [pending, ordinary])
+            self.assertEqual(daily.read_state_at(root, DAY, "1", confirmed=True)["metadata"][1], [metadata])
 
     def test_bad_input_preserves_previously_written_observations(self):
         control = daily.row("coverage.discovery", status="complete", value=0)

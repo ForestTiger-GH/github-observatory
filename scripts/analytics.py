@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from portfolio import RepositoryGroups
 
 Row = Mapping[str, str]
+Value = int | str
 _MATERIAL_GROUP_FILES = {"language": "languages.json", "format_group": "format_groups.json"}
 _MATERIAL_GROUP_AXES = {**dict.fromkeys(_MATERIAL_GROUP_FILES, "file_type"), "role_group": "role"}
 _ROLE_GROUPS = {"data": "Data", "collected_data": "Data"}
@@ -26,7 +27,7 @@ class Scope:
     day: str
     repository_id: str
     channel: str
-    value: int | None
+    value: Value | None
     status: str
     observed_at: str = ""
     time_basis: str = ""
@@ -34,14 +35,17 @@ class Scope:
     verified_at: str = ""
     coverage_measured: int | None = None
     coverage_expected: int | None = None
+    state_day: str = ""
+    provenance: str = ""
+    state_carried: bool = False
 
 
 @dataclass(frozen=True)
 class Result:
     """An exact answer or known subtotal, with explicit denominator and evidence scopes."""
 
-    exact: int | None
-    subtotal: int | None
+    exact: Value | None
+    subtotal: Value | None
     status: str
     measured_scopes: int
     expected_scopes: int | None
@@ -172,7 +176,7 @@ def _choices(
 
 def _scope(
     day: str, repository: str, channel: str, source: Row | None = None, *,
-    status: str | None = None, value: int | None = None, reason: str = "",
+    status: str | None = None, value: Value | None = None, reason: str = "",
 ) -> Scope:
     source = source or {}
     return Scope(
@@ -377,7 +381,7 @@ def _evaluate(
     if rows:
         row = rows[0]
         status = row["status"] or shared.get("status", "not_observed")
-        value = _number(row)
+        value = (row["value"] or None) if descriptor.unit == "instant" else _number(row)
         if descriptor.reduction == "path_days" and shared.get("status") == "partial" and value is not None:
             status = "partial"
         source = row if row["observed_at"] else shared
@@ -401,17 +405,47 @@ def _aggregation(scopes: list[Scope], *, known_population: bool) -> Result:
     measured = [scope for scope in applicable if scope.value is not None]
     count = len(measured)
     expected = len(applicable) if known_population else None
-    total = sum(scope.value for scope in measured if scope.value is not None)
+    total = measured[0].value if count == 1 else sum(
+        scope.value for scope in measured if isinstance(scope.value, int)
+    )
 
     if scopes and not applicable:
         return Result(None, None, "not_applicable", 0, 0, tuple(scopes))
     if known_population and count == expected and all(scope.status == "complete" for scope in applicable):
         return Result(total, None, "complete", count, expected, tuple(scopes))
     if count:
-        return Result(None, total, "partial", count, expected, tuple(scopes))
+        status = "last_known" if known_population and count == expected and all(
+            scope.status == "last_known" for scope in applicable
+        ) else "partial"
+        return Result(None, total, status, count, expected, tuple(scopes))
     states = {scope.status for scope in applicable}
     status = states.pop() if len(states) == 1 else "not_observed"
     return Result(None, None, status, count, expected, tuple(scopes))
+
+
+def _measured_state(rows: list[Row]) -> bool:
+    return any(row["value"] or row["status"] == "complete" for row in rows)
+
+
+def _state_evidence(root, day: str, repository: str, family: str, source: str, *,
+                    last_known: bool, daily_rows, state_cache, dates):
+    options = dict(source=source, family=family, state_cache=state_cache, dates=dates)
+    anchor, rows = daily.read_state_at(
+        root, day, repository, confirmed=True, daily_rows=daily_rows, **options,
+    ).get(family, ("", []))
+    if not last_known or _measured_state(rows):
+        return anchor, rows, False
+
+    before = day
+    while before > "0001-01-01":
+        prior = (_day(before) - dt.timedelta(days=1)).isoformat()
+        old_anchor, old_rows = daily.read_state_at(root, prior, repository, **options).get(family, ("", []))
+        if not old_anchor:
+            break
+        if _measured_state(old_rows):
+            return old_anchor, old_rows, True
+        before = old_anchor
+    return anchor, rows, False
 
 
 def query(
@@ -419,17 +453,24 @@ def query(
     repository_ids: Iterable[str | int] | None = None, channel: str | None = None,
     dimensions: Mapping[str, str] | None = None, sectors: Iterable[str] = (),
     cohorts: Iterable[str] = (), taxonomy: RepositoryGroups | None = None,
-    snapshot: str = "partition", operator: str | None = None,
+    snapshot: str = "partition", snapshot_source: str = "observed", operator: str | None = None,
     history_after: str | dt.datetime | None = None, require_resolved: bool = False,
 ) -> Result:
     """Query inclusive UTC partitions, binding the expected scope before reducing.
 
     An omitted repository list requests the discovery cohort of each partition.
     Use an explicit repository list to query reconstructed history independently
-    of discovery. Snapshot ranges require an explicit first or latest
-    per-repository policy. A history watermark requests verification at or after
-    a known reconciliation instant. Flow quantities without a membership basis
-    can be read without a watermark if they have recorded coverage.
+    of discovery. By default a stock query requires confirmed observed evidence
+    on the requested reporting date. Select `snapshot_source="reconstructed"`
+    to query the corresponding reconstruction. `snapshot="as_of"` admits a
+    prior state as last known on a single date. A wholly failed attempt leaves
+    the previous measured family available to this explicit policy. A partially
+    measured family keeps its own coverage. An interval requires an explicit
+    first or latest per-repository policy over confirmed states.
+
+    A history watermark requests verification at or after a known reconciliation
+    instant. Flow quantities without a membership basis can be read without a
+    watermark if they have recorded coverage.
 
     Material queries can filter by file_type, role and kind or by the read-time
     language, format_group and role_group labels. GitHub Linguist uses its own item labels.
@@ -438,11 +479,14 @@ def query(
     first, last = _day(start), _day(end if end is not None else start)
     if first > last:
         raise ValueError("Query range must be ordered")
-    if snapshot not in ("partition", "first_per_repository", "latest_per_repository"):
+    if snapshot not in ("partition", "as_of", "first_per_repository", "latest_per_repository"):
         raise ValueError("Unknown snapshot selection")
-    if snapshot != "partition" and descriptor.temporal != "snapshot":
-        raise ValueError("Snapshot selection only applies to stocks")
-    if descriptor.temporal == "snapshot" and first != last and snapshot == "partition":
+    if snapshot_source not in ("observed", "reconstructed"):
+        raise ValueError("Unknown snapshot source")
+    state_family = daily.state_family(metric) if descriptor.temporal == "snapshot" else None
+    if not state_family and (snapshot != "partition" or snapshot_source != "observed"):
+        raise ValueError("Snapshot selection and provenance only apply to stocks")
+    if state_family and first != last and snapshot in ("partition", "as_of"):
         raise ValueError("Select a common partition or an explicit per-repository stock policy")
     if descriptor.temporal == "rolling" and (first != last or operator is not None):
         raise ValueError("Select one rolling source observation without aggregation")
@@ -468,6 +512,8 @@ def query(
         raise ValueError("Supply repository IDs as an iterable of separate IDs")
     explicit = None if repository_ids is None else {_repository_id(value) for value in repository_ids}
     one_repository = explicit is not None and len(explicit) == 1
+    if descriptor.unit == "instant" and (first != last or not one_repository or operator is not None):
+        raise ValueError("A timestamp requires one explicit repository and day without aggregation")
     if (descriptor.reduction == "unique" or descriptor.grain == "item") and (first != last or not one_repository):
         raise ValueError("Audience uniques and rolling items require one explicit repository and day")
     if descriptor.reduction == "path_days" and operator is None and (first != last or not one_repository):
@@ -495,12 +541,16 @@ def query(
 
     scopes = []
     known_population = True
-    latest = defaultdict(list)
+    state_choices = defaultdict(list)
+    state_dates = {}
+    state_cache = {}
+    select_range_state = snapshot in ("first_per_repository", "latest_per_repository")
     is_history = descriptor.family in ("history", "flow")
     refresh = _refresh_ranges(root, first.isoformat(), last.isoformat()) if watermark is not None else {}
     for offset in range((last - first).days + 1):
         day = (first + dt.timedelta(days=offset)).isoformat()
-        index = _Partition(daily.read_day(root, day))
+        daily_rows = daily.read_day(root, day)
+        index = _Partition(daily_rows)
         repositories = explicit
         if repositories is None:
             discovery = index.control("", "coverage.discovery")
@@ -515,39 +565,50 @@ def query(
         for repository in sorted(repositories, key=int):
             if not included(repository):
                 continue
+            evidence = index
+            state_day = ""
+            carried = False
+            if state_family:
+                if repository not in state_dates:
+                    state_dates[repository] = daily.state_dates(root, repository)
+                state_day, state_rows, carried = _state_evidence(
+                    root, day, repository, state_family, snapshot_source, last_known=snapshot == "as_of",
+                    daily_rows=daily_rows, state_cache=state_cache, dates=state_dates[repository],
+                )
+                if len(state_cache) > 256:
+                    for cached_key in tuple(state_cache)[:-128]:
+                        del state_cache[cached_key]
+                evidence = _Partition(state_rows)
             for scope_channel in channels:
-                common = index.control(repository, descriptor.coverage, scope_channel)
+                common = evidence.control(repository, descriptor.coverage, scope_channel)
                 verified = _history_clock(
                     index, day, repository, scope_channel, refresh.get(repository, []),
                     flow_evidence=common if descriptor.family == "flow" else None,
                 ) if is_history else ""
                 scope = _evaluate(
-                    index, day, repository, metric, descriptor, scope_channel,
+                    evidence, day, repository, metric, descriptor, scope_channel,
                     dimensions, watermark, require_resolved, material_groups, verified,
                 )
                 coordinate = {"metric": metric, "repository_id": repository, "channel": scope_channel, **dimensions}
-                detail = index.coverage(coordinate, material=True) if dimensions.keys() == set(MATERIAL_AXES) else {}
+                detail = evidence.coverage(coordinate, material=True) if dimensions.keys() == set(MATERIAL_AXES) else {}
                 coverage = detail or common
                 expected = coverage.get("expected")
-                scope = replace(scope, verified_at=verified,
-                                reason=scope.reason or coverage.get("reason", ""),
-                                coverage_measured=_number(coverage),
-                                coverage_expected=int(expected) if expected else None)
-                if snapshot != "partition":
-                    latest[repository].append(scope)
+                scope = replace(
+                    scope, verified_at=verified,
+                    reason=scope.reason or coverage.get("reason", "") or ("state_not_confirmed" if carried else ""),
+                    coverage_measured=_number(coverage),
+                    coverage_expected=int(expected) if expected else None,
+                    status="last_known" if carried and scope.status == "complete" else scope.status,
+                    state_day=state_day, provenance=snapshot_source if state_day else "", state_carried=carried,
+                )
+                if select_range_state:
+                    state_choices[repository].append((_measured_state(state_rows), scope))
                 else:
                     scopes.append(scope)
     select = min if snapshot == "first_per_repository" else max
-    for candidates in latest.values():
-        observed = [
-            scope for scope in candidates
-            if scope.observed_at and scope.status in ("complete", "partial")
-        ]
-        if observed:
-            selected = select(observed, key=lambda scope: (_instant(scope.observed_at), scope.day))
-        else:
-            selected = select(candidates, key=lambda scope: scope.day)
-        scopes.append(selected)
+    for candidates in state_choices.values():
+        observed = [scope for measured, scope in candidates if measured]
+        scopes.append(select(observed or [scope for _, scope in candidates], key=lambda scope: scope.day))
 
     if not scopes and (descriptor.reduction == "unique" or descriptor.grain == "item"):
         return Result(None, None, "not_applicable", 0, 0, ())

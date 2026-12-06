@@ -1,0 +1,6 @@
+source,repository,metric,file_type,role,kind,item,value,status,observed_at,time_basis,reason,expected
+observed,ForestTiger-GH/stratbox,forks,,,,,0,complete,2026-10-19T07:06:09Z,run_start_proxy,,
+observed,=,github_repository_size_kb,,,,,8967,complete,=,=,,
+observed,=,stars,,,,,0,complete,=,=,,
+observed,=,subscribers,,,,,0,complete,=,=,,
+observed,ForestTiger-GH/stratbox,reachable_commits,,,,,1352,complete,2026-10-19T07:06:09Z,run_start_proxy,,

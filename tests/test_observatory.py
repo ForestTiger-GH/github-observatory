@@ -1,6 +1,5 @@
 import argparse
 import datetime as dt
-import json
 import os
 import subprocess
 import tempfile
@@ -21,7 +20,7 @@ INSTANT = dt.datetime.fromisoformat(STAMP)
 TARGET = "2026-12-01"
 REPO = {"id": 1, "name": "demo", "full_name": "example/demo", "owner": {"login": "example", "id": 77},
         "visibility": "private", "archived": False, "fork": False, "created_at": "2026-11-25T00:00:00Z",
-        "size": 1, "stargazers_count": 0, "forks_count": 0, "subscribers_count": 0}
+        "pushed_at": "2026-11-26T14:00:00Z", "size": 1, "stargazers_count": 0, "forks_count": 0, "subscribers_count": 0}
 
 
 class FakeClient:
@@ -123,6 +122,10 @@ def find(rows, metric, **key):
     return candidates[0]
 
 
+def observed_state(root, day):
+    return [row for _, rows in daily.read_state_at(root, day, "1", confirmed=True).values() for row in rows]
+
+
 class CollectionContracts(unittest.TestCase):
     def args(self, directory, **overrides):
         fields = dict(data_root=Path(directory) / "observations", state_root=None, owner="example",
@@ -146,15 +149,31 @@ class CollectionContracts(unittest.TestCase):
                 self.assertEqual((day["status"], day["value"]), (status, seen))
                 self.assertFalse(any(row["repository_id"] for row in rows))
 
+    def test_metadata_history_admits_first_observation_of_known_description(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.args(directory)
+            previous = metadata.row("1", repository=REPO["full_name"], created_at=REPO["created_at"],
+                                    visibility="private", archived=False, fork=False,
+                                    observed_at="2026-11-30T03:00:00Z", time_basis="run_start_proxy")
+            metadata.write(metadata.path_for(args.data_root), [previous])
+            self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
+            self.assertEqual(metadata.read(metadata.path_for(args.data_root)), [previous])
+            history = metadata.read_history(args.data_root)["1"]
+            self.assertEqual(history[TARGET]["observed_at"], STAMP)
+            self.assertEqual(history[TARGET]["time_basis"], "source_observation")
+
     def test_empty_repository_admits_exact_zero_without_native_acquisition(self):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(directory, git_profile="always")
             with mock.patch("observatory.NativeWork.__call__", side_effect=AssertionError("empty native acquisition")):
                 self.assertEqual(self.run_fixed("collect", args, FakeClient()), 0)
             rows = daily.read_day(args.data_root, TARGET)
+            state = observed_state(args.data_root, TARGET)
             self.assertEqual(find(rows, "coverage.history")["value"], "0")
-            self.assertEqual(find(rows, "coverage.stock_files_detail")["value"], "0")
-            self.assertEqual(find(rows, "coverage.stock_bytes")["value"], "0")
+            self.assertEqual(find(state, "coverage.stock_files_detail")["value"], "0")
+            self.assertEqual(find(state, "coverage.stock_bytes")["value"], "0")
+            self.assertEqual(find(state, "github_pushed_at")["value"], REPO["pushed_at"])
+            self.assertFalse(any(daily.state_family(row) for row in rows))
             self.assertEqual(find(rows, "coverage.flow_operations", channel="non_merge")["value"], "0")
             self.assertEqual(find(rows, "coverage.traffic_paths")["status"], "not_applicable")
             self.assertEqual(find(rows, "repository_present")["value"], "1")
@@ -163,6 +182,8 @@ class CollectionContracts(unittest.TestCase):
             self.assertFalse(daily.day_path(args.data_root, "2026-12-02").exists())
             self.assertNotIn("schema_version", rows[0])
             self.assertEqual(metadata.read(metadata.path_for(args.data_root))[0]["visibility"], "private")
+            descriptive = metadata.read_history(args.data_root)["1"][TARGET]
+            self.assertEqual((descriptive["visibility"], descriptive["observed_at"]), ("private", STAMP))
 
     def test_late_start_freezes_closed_target_but_not_acquisition_clock(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -202,7 +223,7 @@ class CollectionContracts(unittest.TestCase):
             args = self.args(directory)
             client = ReplacedRepo(repos=[{**REPO, "visibility": "public"}])
             self.assertEqual(self.run_fixed("collect", args, client), 1)
-            rows = daily.read_day(args.data_root, TARGET)
+            rows = daily.read_day(args.data_root, TARGET) + observed_state(args.data_root, TARGET)
             for family in ("coverage.traffic_views", "coverage.traffic_paths", "coverage.github_languages"):
                 self.assertEqual(find(rows, family)["status"], "unavailable")
             self.assertEqual(find(rows, "stars")["value"], "0")
@@ -217,16 +238,22 @@ class CollectionContracts(unittest.TestCase):
             self.assertEqual(find(rows, "views")["value"], "2")
             self.assertEqual(find(rows, "clones")["value"], "0")
 
-    def test_backfill_is_bounded_and_does_not_create_snapshot_catalog(self):
+    def test_partial_provider_state_is_refined_at_one_acquisition_clock(self):
         with tempfile.TemporaryDirectory() as directory:
-            date = "2026-09-10"
-            args = self.args(directory, start=date, end=date)
-            self.assertEqual(self.run_fixed("backfill", args, FakeClient()), 0)
-            self.assertFalse(metadata.path_for(args.data_root).exists())
-            self.assertEqual(daily.list_days(args.data_root), [date])
-            rows = daily.read_day(args.data_root, date)
-            self.assertEqual(find(rows, "coverage.discovery")["status"], "not_observed")
-            self.assertFalse(any(row["metric"].startswith(("coverage.stock", "coverage.github_")) for row in rows))
+            args = self.args(directory)
+            incomplete = FakeClient(repos=[{**REPO, "subscribers_count": None}])
+            self.assertEqual(self.run_fixed("collect", args, incomplete), 4)
+            self.assertEqual(find(observed_state(args.data_root, TARGET), "coverage.metadata")["status"], "partial")
+
+            stamp = "2026-12-02T03:01:00Z"
+            instant = dt.datetime.fromisoformat(stamp)
+            complete = FakeClient()
+            complete._response = lambda value: GitHubResponse(value, {}, 200, stamp, stamp)
+            self.assertEqual(self.run_fixed("collect", args, complete, instant), 0)
+            facts = observed_state(args.data_root, TARGET)
+            self.assertEqual(find(facts, "coverage.metadata")["status"], "complete")
+            self.assertEqual(find(facts, "stars")["observed_at"], stamp)
+            self.assertEqual(find(facts, "subscribers")["observed_at"], stamp)
 
     def test_same_count_rewrite_retracts_material_when_replay_is_unavailable(self):
         from metrics import MATERIAL_AXES
@@ -234,7 +261,7 @@ class CollectionContracts(unittest.TestCase):
         from classification import load_rules
 
         with tempfile.TemporaryDirectory() as directory:
-            args = self.args(directory, start=TARGET, end=TARGET, state_root=Path(directory) / "state")
+            args = self.args(directory, measure_text=False, state_root=Path(directory) / "state")
             base = "e" * 40
             observed_tree = "d" * 40
             accepted = {}
@@ -260,7 +287,7 @@ class CollectionContracts(unittest.TestCase):
                   mock.patch("observatory.state.stage_checkpoint", side_effect=acknowledge),
                   mock.patch("observatory.state.load_checkpoint", side_effect=lambda _, rid: accepted.get(rid))):
                 with mock.patch("observatory.materials.collect_flow", side_effect=measured):
-                    self.assertEqual(self.run_fixed("backfill", args, FakeClient(nodes=[commit()])), 0)
+                    self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=[commit()])), 0)
                 rows = daily.read_day(args.data_root, TARGET)
                 self.assertEqual(find(rows, "files_added")["value"], "1")
                 original_basis = find(rows, "coverage.history_channel", channel="non_merge")["basis"]
@@ -269,18 +296,18 @@ class CollectionContracts(unittest.TestCase):
                 warm_source = FakeClient(nodes=[commit()])
                 warm_source.token = "rotated-fixture-credential"
                 with mock.patch("observatory.capture_base", return_value="c" * 40):
-                    self.assertEqual(self.run_fixed("backfill", args, warm_source), 0)
+                    self.assertEqual(self.run_fixed("collect", args, warm_source), 0)
                 self.assertNotIn("graph", warm_source.calls)
                 self.assertEqual(daily.day_path(args.data_root, TARGET).read_bytes(), previous_content)
 
                 with mock.patch("observatory.observation_tree", return_value="f" * 40):
                     prior_bytes = daily.day_path(args.data_root, TARGET).read_bytes()
-                    self.run_fixed("backfill", args, FakeClient(nodes=[commit(letter="b")]))
+                    self.run_fixed("collect", args, FakeClient(nodes=[commit(letter="b")]))
                     self.assertEqual(daily.day_path(args.data_root, TARGET).read_bytes(), prior_bytes)
 
                 # Restore the actual previously accepted proof and show that the same-count rewrite retracts it.
                 with mock.patch("observatory.state.load_checkpoint", return_value=prior_checkpoint):
-                    self.assertEqual(self.run_fixed("backfill", args, FakeClient(nodes=[commit(letter="b")])), 1)
+                    self.assertEqual(self.run_fixed("collect", args, FakeClient(nodes=[commit(letter="b")])), 1)
                 rows = daily.read_day(args.data_root, TARGET)
                 self.assertEqual(find(rows, "commits", channel="non_merge")["value"], "1")
                 self.assertNotEqual(find(rows, "coverage.history_channel", channel="non_merge")["basis"], original_basis)
@@ -289,7 +316,7 @@ class CollectionContracts(unittest.TestCase):
                               {"unavailable", "not_observed"})
 
     def test_collection_creates_previously_unobserved_old_event_day(self):
-        late_day = "2026-09-10"
+        late_day = "2021-03-04"
         late = commit(day=late_day, letter="b")
         head = commit(parent=late)
         with tempfile.TemporaryDirectory() as directory:
@@ -337,7 +364,7 @@ class CollectionContracts(unittest.TestCase):
             args = self.args(directory, git_profile="always")
             with mock.patch("observatory.NativeWork.__call__", return_value=repo):
                 self.assertEqual(self.run_fixed("collect", args, PinnedTree(nodes=[node])), 0)
-            rows = daily.read_day(args.data_root, TARGET)
+            rows = daily.read_day(args.data_root, TARGET) + observed_state(args.data_root, TARGET)
             self.assertEqual(find(rows, "files_present")["file_type"], "py")
             self.assertEqual(find(rows, "files_present")["role"], "implementation")
             self.assertEqual(find(rows, "text_lines_present")["value"], "1")
@@ -347,7 +374,7 @@ class CollectionContracts(unittest.TestCase):
             self.assertEqual(find(rows, "text_bytes_added")["value"], "6")
             self.assertNotIn("src/hello.py", daily.day_path(args.data_root, TARGET).read_text())
 
-    def test_collection_uses_the_previous_dated_state_even_before_the_census_floor(self):
+    def test_collection_confirms_unchanged_state_without_repeating_its_values(self):
         class Languages(FakeClient):
             def __init__(self, value, stamp):
                 super().__init__()
@@ -368,9 +395,9 @@ class CollectionContracts(unittest.TestCase):
             args = self.args(directory)
             root = args.data_root
             oldest = "2021-03-04"
-            daily.write_day(root, oldest, [
-                daily.row("coverage.discovery", status="not_observed"),
-                daily.row("coverage.github_languages", "1", status="complete", value=1, observed_at=STAMP),
+            daily.merge_state(root, oldest, [
+                daily.row("coverage.github_languages", "1", repository="example/demo", status="complete",
+                          value=1, observed_at=STAMP),
                 daily.row("github_language_bytes", "1", item="Python", value=12),
             ])
             cases = (
@@ -382,10 +409,13 @@ class CollectionContracts(unittest.TestCase):
                 stamp = after + "T03:00:00Z"
                 instant = dt.datetime.fromisoformat(stamp)
                 self.run_fixed("collect", args, Languages(amount, stamp), instant)
-                reference = find(daily.read_planning_rows(root, day), "snapshot.languages")
-                self.assertEqual(reference["item"].split("@")[0], anchor)
-                self.assertEqual(reference["observed_at"], stamp)
-                self.assertEqual(find(daily.read_day(root, day), "github_language_bytes")["value"], str(amount))
+                calendar = daily.read_day(root, day)
+                controls = [row for row in calendar if row["metric"] == "coverage.state" and row["item"] == "languages"]
+                self.assertEqual(len(controls), int(anchor != day))
+                actual_anchor, block = daily.read_state_at(root, day, "1", confirmed=True)["languages"]
+                self.assertEqual(actual_anchor, anchor)
+                self.assertEqual(find(block, "coverage.github_languages")["observed_at"], stamp)
+                self.assertEqual(find(block, "github_language_bytes")["value"], str(amount))
 
     def test_older_text_debt_remains_eligible_independently_of_operations(self):
         from observatory import _older_history
@@ -400,8 +430,8 @@ class CollectionContracts(unittest.TestCase):
                 daily.row("coverage.flow_operations", "1", status="complete", observed_at=STAMP, channel="non_merge"),
                 daily.row("coverage.flow_text_inserted", "1", status="partial", observed_at=STAMP, channel="non_merge"),
             ])
-            self.assertTrue(_older_history(root, TARGET, optional=())[0]["1"][older]["pending"])
-            self.assertFalse(_older_history(root, TARGET, optional=("coverage.flow_text_inserted",))[0]["1"][older]["pending"])
+            self.assertTrue(_older_history(root, TARGET, optional=())["1"][older]["pending"])
+            self.assertFalse(_older_history(root, TARGET, optional=("coverage.flow_text_inserted",))["1"][older]["pending"])
 
     def test_existing_candidate_is_resumed_before_authorization_and_source_reads(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -416,78 +446,10 @@ class CollectionContracts(unittest.TestCase):
     def test_date_errors_precede_source_acquisition(self):
         with tempfile.TemporaryDirectory() as directory:
             client = FakeClient()
-            for mode, overrides in (("collect", {"end": "2026-11-30"}), ("backfill", {}),
-                                    ("backfill", {"start": "20261201", "end": TARGET}),
-                                    ("backfill", {"start": TARGET, "end": "2026-12-02"}),
-                                    ("backfill", {"start": "2023-01-01", "end": TARGET})):
+            for mode, overrides in (("collect", {"end": "2026-11-30"}), ("backfill", {})):
                 with self.subTest(mode=mode, overrides=overrides), self.assertRaises(ValueError):
                     self.run_fixed(mode, self.args(directory, **overrides), client)
             self.assertEqual(client.calls, [])
-
-
-class HistoricalCorrectionContracts(unittest.TestCase):
-    def test_repairs_selected_days_and_keeps_shared_prior_evidence(self):
-        from correct_state import correct
-
-        with tempfile.TemporaryDirectory() as directory:
-            repository = Path(directory) / "repository"
-            repository.mkdir()
-            root = repository / "observations"
-            plan_path = repository.parent / "correction.json"
-
-            def git(*args):
-                return subprocess.check_output(["git", "-C", str(repository), *args], text=True).strip()
-
-            git("init", "--quiet")
-            git("config", "user.name", "Fixture")
-            git("config", "user.email", "fixture@example.test")
-            first, untouched, last = "2026-11-29", "2026-11-30", TARGET
-            seen = {}
-            for day in (first, untouched, last):
-                daily.write_day(root, day, [
-                    daily.row("coverage.discovery", status="not_observed"),
-                    daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
-                    daily.row("github_language_bytes", "1", item="Python", value=12),
-                ], previous=seen)
-                seen["1", "languages"] = find(daily.read_physical(root, day), "snapshot.languages")["item"]
-            original = seen["1", "languages"]
-            untouched_rows = daily.read_day(root, untouched)
-            git("add", "observations")
-            git("commit", "--quiet", "-m", "Dated archive fixture")
-            base = git("rev-parse", "HEAD")
-            plan = {
-                "base_commit": base, "repository_id": "1", "family": "languages",
-                "evidence": "Rechecked the archived provider totals",
-                "days": {
-                    day: {
-                        "expected": original,
-                        "rows": [daily.row("coverage.github_languages", "1", status="complete", observed_at=STAMP, value=1),
-                                 daily.row("github_language_bytes", "1", item="Python", value=17)],
-                    } for day in (first, last)
-                },
-            }
-            plan_path.write_text(json.dumps(plan))
-            self.assertEqual(correct(repository, plan_path), base)
-            self.assertEqual(git("status", "--porcelain"), "")
-            self.assertEqual(git("rev-parse", "HEAD"), base)
-            head = correct(repository, plan_path, apply=True)
-            self.assertEqual(git("rev-parse", "HEAD"), head)
-            self.assertEqual(git("rev-parse", "HEAD^"), base)
-            new = find(daily.read_physical(root, first), "snapshot.languages")["item"]
-            self.assertNotEqual(new, original)
-            self.assertTrue(new.startswith(first + "@"))
-            self.assertEqual(find(daily.read_physical(root, last), "snapshot.languages")["item"], new)
-            self.assertEqual(find(daily.read_physical(root, untouched), "snapshot.languages")["item"],
-                             f"{untouched}@{original.split('@')[1]}")
-            self.assertEqual(daily.read_day(root, untouched), untouched_rows)
-            for day, expected in ((first, "17"), (untouched, "12"), (last, "17")):
-                self.assertEqual(find(daily.read_day(root, day), "github_language_bytes")["value"], expected)
-            with self.assertRaisesRegex(ValueError, "declared base"):
-                correct(repository, plan_path, apply=True)
-            plan["base_commit"] = head
-            plan_path.write_text(json.dumps(plan))
-            with self.assertRaisesRegex(ValueError, "expected state"):
-                correct(repository, plan_path, apply=True)
 
 
 if __name__ == "__main__":
