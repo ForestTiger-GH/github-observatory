@@ -79,3 +79,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,,text_bytes_deleted,md,documentation,text,non_merge,,11343,complete,,,,,,,,,
 1144531837,,text_bytes_deleted,py,implementation,text,non_merge,,11794,complete,,,,,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,2,complete,2026-12-06T01:09:32Z,,,source_observation,,,,,
+990158962,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:12:34Z,,,git_reconstruction,,2026-01-20,2026-02-18,,
