@@ -23,3 +23,5 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1341646865,,text_bytes_added,md,research,text,non_merge,,129945,complete,,,,,,,,,
 1341646865,=,unique_changed_paths,,,,non_merge,,2,complete,2026-12-06T17:27:58Z,,,source_observation,,,,,
 1353779596,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:31:35Z,,,git_reconstruction,,2026-09-02,2026-09-03,,
+1353779596,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T17:32:40Z,,,=,,2026-09-01,2026-09-03,,
+1353779596,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,d0ed5332d62700e286891cf9063fada6b1b5758bd5e4e4cadceb6d56147b870b,2026-09-01,2026-09-03,,

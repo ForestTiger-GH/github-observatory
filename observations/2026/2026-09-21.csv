@@ -63,6 +63,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1341646865,=,unique_views,,,,,,1,complete,2026-10-06T08:18:00Z,,,run_start_proxy,,,,,
 1341646865,=,views,,,,,,45,complete,=,,,=,,,,,
 1353779596,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:31:35Z,,,git_reconstruction,,2026-09-15,2026-09-21,,
+1353779596,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T17:32:40Z,,,=,,2026-09-10,2026-09-21,,
+1353779596,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,d0ed5332d62700e285b2333b3128679cfe0b2017abac3493b63d120cfaec43d6,2026-09-10,2026-09-21,,
 1353779596,ForestTiger-GH/MADARAII,coverage.traffic_clones,,,,,,,complete,2026-10-06T08:18:00Z,,,run_start_proxy,,,,,
 1353779596,=,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
 1353779596,=,repository_present,,,,,,1,complete,2026-09-22T20:28:31Z,,,=,,,,,
