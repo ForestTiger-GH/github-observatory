@@ -1,6 +1,8 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 ,,coverage.discovery,,,,,,,not_observed,,,,,,,,,
 1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:05:49Z,,,git_reconstruction,,2026-03-30,2026-04-28,,
+1169024420,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:05:59Z,,,=,,2026-03-30,2026-04-28,,
+1169024420,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,35d17b10ef7f72fa16de6babac9a13e625efd8eb040544e1d9ecca0ccf82b7a2,2026-03-30,2026-04-28,,
 1169689579,ForestTiger-GH/Compass,commits,,,,non_merge,,3,complete,2026-12-06T10:20:50Z,,,source_observation,,,,,
 1169689579,=,coverage.flow_after,,,,non_merge,,,not_observed,=,,,=,e7c1dfdf8c6e4d3ab6e576dd3f088cafa38918c342854b899d1d7afd731451bf,,,pending_replay,
 1169689579,=,coverage.flow_before,,,,non_merge,,,not_observed,=,,,=,e7c1dfdf8c6e4d3ab6e576dd3f088cafa38918c342854b899d1d7afd731451bf,,,pending_replay,
