@@ -60,6 +60,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1279514466,=,repository_present,,,,,,1,complete,2026-10-01T07:59:57Z,,,=,,,,,
 1279514466,=,unique_clones,,,,,,1,complete,2026-10-15T06:42:32Z,,,=,,,,,
 1341646865,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:29:37Z,,,git_reconstruction,,2026-09-30,2026-09-30,,
+1341646865,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T17:30:33Z,,,=,,2026-09-29,2026-09-30,,
+1341646865,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,2b3bb718d10b6b078014c1667554bd981c0b123ad13b6c97734f4f7ac92ca812,2026-09-29,2026-09-30,,
 1341646865,ForestTiger-GH/MADAR,coverage.traffic_clones,,,,,,,complete,2026-10-14T06:53:31Z,,,run_start_proxy,,,,,
 1341646865,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-01T07:59:57Z,,,=,,,,,
 1341646865,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
