@@ -1,34 +1,58 @@
-# github-observatory
+# GitHub Observatory
 
-A compact evidence collector for the quantitative evolution of software, documents, research, knowledge, and data in an automatically discovered GitHub repository portfolio.
+GitHub Observatory collects, preserves, reconstructs and exposes quantitative evidence about the evolution of a GitHub repository portfolio: software development, documentation, research, knowledge production, data collections and audience activity.
+
+Repository discovery is automatic and covers repositories owned by the configured account and accessible to the source credential. Stable GitHub repository IDs connect observations across renames. Observatory is an evidence archive with coverage-aware statistical reads; charts, rankings and other analytical products are derived from that evidence rather than stored by the collector.
+
+## Observed metrics
+
+| Subject | Evidence |
+| --- | --- |
+| Repository state | Reachable commits, tracked files, directories, exact blob sizes, text lines and Unicode characters, and supported LFS measurements. |
+| Material composition | Joint file type, functional role and content/object kind; language and format groups derived at read time. |
+| Development activity | Dated commits, file operations, changed paths, inserted and removed lines, characters and text bytes, and before/after blob sizes. Ordinary and merge-first-parent changes remain separate. |
+| GitHub state | Provider repository size, stars, forks, subscribers, last reported push and the independent GitHub Linguist byte distribution. |
+| Audience | Daily views, clones and their unique counts; admitted public popular-page and referrer lists. |
+| Descriptive metadata | Repository names, descriptions, creation time, visibility, archive and fork flags, including available descriptive history. |
+
+The [metric catalog](scripts/metrics.py) defines individual measures. [SCHEMA.md](SCHEMA.md) defines their units, populations, time, coverage and valid reductions.
+
+## Evidence organization
+
+State is organized by repository; events are organized by reporting date.
+
+| Location | Responsibility |
+| --- | --- |
+| [observations/](observations/) — `YYYY/YYYY-MM-DD.csv` | Calendar evidence: Git activity, Traffic, discovery, state confirmations and historical coverage ranges. |
+| [observations/repositories/](observations/repositories/) — `<repository_id>/YYYY/YYYY-MM-DD.csv` | Dated changes in absolute repository-state vectors, independently by source and family. |
+| [metadata/](metadata/) | Latest descriptions and dated descriptive changes. |
+| [classification/](classification/README.md) | Measurement rules and read-time classifications, independent of discovery. |
+
+Unchanged state vectors are reused. Confirmed zero quantities and empty periods can be encoded compactly. Missing or partial evidence is distinct from a measured zero. Observed states and Git-reconstructed states retain separate provenance.
 
 ## Read the evidence
 
-- [Repository profiles](profiles/) guides exploration of the observed portfolio.
-- `metadata/repositories.csv` maps current repository names to stable IDs and holds the latest admitted descriptions. Dated descriptive changes live under `metadata/history/`.
-- `observations/YYYY/YYYY-MM-DD.csv` records Git activity, Traffic, discovery and state confirmations for one closed UTC day.
-- `observations/repositories/<repository_id>/YYYY/YYYY-MM-DD.csv` records dated tree, reachable commit and GitHub state by family and source.
-- [SCHEMA.md](SCHEMA.md) defines metric scope, coverage, time and valid aggregation.
+Start with [Repository statistics and profiles](profiles/README.md) for identity lookup, state and event queries, material breakdowns, audience statistics and examples of the Python read interface. Use the observation contract to interpret coverage and distinguish exact results, known subtotals and last-known states.
 
-## Operate collection
+## Acquisition and reconstruction
 
-The public Observatory workflow schedules collection at 02:17 UTC. At startup, scheduled and manually dispatched collection both select the latest closed UTC day. Daily Traffic admits the first complete result for that day. Earlier buckets and gaps are preserved.
+| Process | Responsibility |
+| --- | --- |
+| Regular collection | Observe the latest closed UTC reporting day and reconcile supported Git history. |
+| Git reconstruction | Recover dated activity and reconstructed stock from the currently reachable, verified Git graph. |
+| Archive recovery | Recover available historical provider and descriptive evidence from preserved Observatory observations. |
 
-Run `python scripts/collect.py --help` for local collection with `OBSERVATORY_TOKEN` and `OBSERVATORY_OWNER`. Use a disposable checkout or separate data root for local verification. Hosted collection uses the source credential. The publication step uses a separate token scoped to the Observatory repository.
+The scheduled [public collection workflow](.github/workflows/collect.yml) runs at 02:17 UTC; scheduled and manual dispatches choose the latest fully closed UTC day at startup. Daily Traffic admits the first valid result for that day; earlier buckets and missed days are preserved rather than replayed. Rolling top lists describe the current acquisition window.
 
-Collection returns 0 for complete, 1 for degraded required coverage, 2 for fatal, 3 for source unavailable and 4 for complete with recorded limits. Valid candidates from outcomes 0, 1, 3 and 4 can publish. The workflow reports publication and collection quality independently. Keep the candidate checkout and protected attempt state together when retrying publication.
+Historical reconstruction and archive recovery are explicit local operations. They produce validated candidates for review rather than publishing automatically, and preserve independent audience evidence. Git reconstruction cannot recreate missing past Traffic, official Linguist snapshots or the actual historical default head.
 
-The optional protected checkpoint takes a private HTTPS object endpoint and its dedicated bearer credential in `OBSERVATORY_CHECKPOINT_URL` and `OBSERVATORY_CHECKPOINT_TOKEN`. Use a separate `OBSERVATORY_MEMBERSHIP_KEY` for fingerprints. Use one private object encrypted at rest with a credential scoped to that object. The endpoint must support conditional writes with an ETag. A cold run remains available when the protected object is unconfigured.
+## Operation and validation
 
-Run `python scripts/publish.py --validate-all` to validate the full local corpus. Run `python -m unittest discover -s tests` for local verification.
-
-## Reconstruct historical evidence
-
-Run the local commands with inclusive closed UTC dates and a fresh output directory. Review the validated candidate before incorporating it into the canonical archive. Use `--data-root` to continue from a prior candidate's `observations` directory.
+See the [operating guide](scripts/README.md) for credentials, local collection, reconstruction, archive recovery, protected checkpoints and publication. Run these checks from the repository root:
 
 ```bash
-python scripts/reconstruct.py --all --start 2021-01-01 --end 2026-12-05 --output /path/to/git-candidate
-python scripts/metadata_archive.py --start 2021-01-01 --end 2026-12-05 --data-root /path/to/git-candidate/observations --output /path/to/combined-candidate
+python scripts/publish.py --validate-all
+python -m unittest discover -s tests
 ```
 
-Git reconstruction uses `OBSERVATORY_TOKEN` and supports repeated `--repository` and `--family` selectors. Keep `OBSERVATORY_MEMBERSHIP_KEY` stable across reruns so their tree proofs are comparable across source token rotations. Status 1 delivers a candidate with documented coverage limits. Status 2 indicates a failed run. Archive recovery reads the full Observatory Git checkout and accepts repeated `--repository-id` selectors. Both commands preserve the existing Traffic observations and write local candidates for review.
+The archive records admitted evidence and coverage, not raw source contents, individual visitor identities or derived rankings. Private navigation details are excluded.

@@ -1,6 +1,6 @@
 # Current Corpus Research — Epoch 001
 
-This directory contains bounded current-state studies of GitHub Observatory performed under the current-state research cycle commissioned on 2026-09-30.
+This directory preserves the completed current-state research cycle commissioned on 2026-09-30. Its studies describe the historical product baseline of that cycle. Subsequent collection, storage and reconstruction changes are not covered by that baseline; use the repository's active Product owners for present behavior.
 
 ## Reliance boundary
 
@@ -64,4 +64,4 @@ The commissioned 2026-09-30 **current-state research cycle is complete** for its
 - Maintained Knowledge admission: not performed.
 - Development Epoch 001: remains active; this cycle does not close the epoch.
 
-Ordinary cold re-entry for this research contour should now start with [14 — Current HOW Research Synthesis](./14_Current_HOW_Research_Synthesis_2026-09-30.md), then use the bounded studies as the challenge/provenance route and root Product owners for authoritative current semantics.
+For historical research re-entry, start with [14 — Current HOW Research Synthesis](./14_Current_HOW_Research_Synthesis_2026-09-30.md) and use the bounded studies as the challenge/provenance route. For new work, establish the active Product baseline first; do not reuse this historical synthesis as the current implementation contract.

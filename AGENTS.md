@@ -12,14 +12,15 @@ That route is for questions such as:
 - how large they are at a high level;
 - how their commit activity, file count, languages, or GitHub Traffic look over time.
 
-Follow the routes from `profiles/` into the canonical observations under `observations/`. Do not start with collector code unless the task is specifically about implementation.
+Follow the routes from `profiles/` into the canonical observations under `observations/` and use the read interface in `scripts/analytics.py`. Do not start with collector code unless the task is specifically about implementation.
 
-Repository profiles cover the discovered repository universe regardless of visibility. Latest descriptive facts are under `metadata/`. The separately maintained analytical groups never limit discovery.
+Repository profiles cover the discovered repository universe regardless of visibility. Latest descriptive facts are in `metadata/repositories.csv`; dated descriptive changes are under `metadata/history/`. The separately maintained analytical groups never limit discovery.
 
 When interpreting data:
 
 - use `SCHEMA.md` for exact field semantics;
-- preserve `missing != zero` and `unknown != zero`;
+- preserve `missing != zero` and `unknown != zero`; decode omitted zeros only within their confirmed coverage;
+- select observed and reconstructed state independently, and distinguish confirmed state from last-known state;
 - interpret daily flow under the pinned reachable graph and its UTC committer date. Select the required reconciliation horizon and check its evidence before using the amounts;
 - do not infer content that Observatory does not store.
 
@@ -30,20 +31,20 @@ Keep the repository as a compact evidence collector, not an analytics product.
 Core rules:
 
 1. Repository discovery remains automatic; do not maintain a normal-operation allow-list.
-2. The scheduled collection is configured for **02:17 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets.
+2. The scheduled collection is configured for **02:17 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets. Admit the first valid target-day Traffic bucket; ignore older returned buckets and preserve missed days.
 3. Branch/ref names are internal resolution details and must not become stored observation dimensions.
 4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed Git paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings. Public Traffic paths are the explicit source-specific audience exception; private navigation remains suppressed.
 5. Process pinned canonical trees and file changes transiently for joint material classification, counts, line statistics and exact blob-byte sizes. Store no file inventory. Exact complete totals require complete enumeration; partial known amounts retain explicit coverage. Count logical blob paths, including symlink blobs; gitlinks are separate references.
 6. Store observations, not derived conclusions. Do not add rankings, scores, trends, growth rates, moving averages, or similar analytics to the collection layer.
 7. Preserve provenance and `unknown != zero`. Never turn an unavailable value into zero.
-8. Historical reconstruction remains manual and uses explicit inclusive closed UTC date bounds. Reconstruct supportable Git facts and recover independently preserved provider evidence. Preserve Traffic and independent source families during repairs.
-9. Keep implementation dependency-light and API-first using the Python standard library and GitHub APIs. A selected bounded native-Git profile may process temporary objects for demonstrated exactness needs; it never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
+8. Historical reconstruction remains manual and uses explicit inclusive closed UTC date bounds. Use `scripts/reconstruct.py` for supportable Git facts and `scripts/metadata_archive.py` for independently preserved provider and descriptive evidence. Review validated local candidates before incorporation. Preserve Traffic and independent source families during repairs; see `scripts/README.md` for operation.
+9. Keep implementation dependency-light using the Python standard library, GitHub APIs for discovery and provider evidence, and bounded native Git over pinned objects for history and material measurements. Native work never creates permanent mirrors or executes source code, hooks, external diff or textconv helpers.
 10. Keep descriptive files route-oriented. Do not manually duplicate generated observations into documentation.
 11. Update `SCHEMA.md` whenever stored field semantics change, and update README only when the repository-level route or operating model changes.
-12. Calendar evidence belongs to `observations/YYYY/YYYY-MM-DD.csv`. Repository state belongs to `observations/repositories/<repository_id>/YYYY/YYYY-MM-DD.csv`, with at most one block per source and family on a date. Keep unchanged-state confirmations in calendar files and resolve state as of the selected date. Latest descriptive state belongs to `metadata/repositories.csv`. Keep run and publication diagnostics in protected state or workflow output.
+12. Calendar evidence belongs to `observations/YYYY/YYYY-MM-DD.csv`. Repository state belongs to `observations/repositories/<repository_id>/YYYY/YYYY-MM-DD.csv`, with at most one block per source and family on a date. Keep unchanged-state confirmations and reconstruction ranges in calendar files and resolve state as of the selected date. Latest descriptive state belongs to `metadata/repositories.csv`; dated descriptive changes belong to `metadata/history/<repository_id>/YYYY.csv`. Keep run and publication diagnostics in protected state or workflow output.
 13. Keep root and ordinary flows separate from merge-first-parent flows. Preserve joint material coordinates. Resolve a query against one admissible grain and evaluate its coverage before summing.
 14. Reconcile verified Git history independently of material replay. Retract superseded flow quantities under a confirmed basis change and retain pending coverage for deferred work. Publish only validated candidate paths in one remote update. Report degraded and source-unavailable outcomes after valid evidence is published. Advance optional protected checkpoints only after remote confirmation.
-15. Keep material classification and owner-assigned portfolio rules independent. Apply portfolio groups only during analytical reads.
+15. Keep measurement classification and read-time language, format and owner-assigned portfolio mappings independent. Apply analytical groups only during reads; see `classification/README.md`.
 16. Run development verification locally. Do not launch hosted Actions for development testing or private-repository workflow execution.
 
 
