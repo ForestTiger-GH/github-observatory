@@ -56,3 +56,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1169689579,,text_bytes_deleted,py,tests,text,non_merge,,911,complete,,,,,,,,,
 1169689579,,text_bytes_deleted,yaml,unknown,text,non_merge,,119,complete,,,,,,,,,
 1169689579,=,unique_changed_paths,,,,non_merge,,44,complete,2026-12-06T16:29:43Z,,,source_observation,,,,,
+1252551768,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:10:50Z,,,git_reconstruction,,2026-06-20,2026-06-22,,
