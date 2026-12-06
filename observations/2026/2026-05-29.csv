@@ -55,6 +55,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,,text_bytes_deleted,py,implementation,text,non_merge,,17825,complete,,,,,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,31,complete,2026-12-06T15:32:48Z,,,source_observation,,,,,
 1169689333,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:10:02Z,,,git_reconstruction,,2026-04-30,2026-05-29,,
+1169689333,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:10:13Z,,,=,,2026-04-30,2026-05-29,,
+1169689333,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,bcf3b6b0cb8fe3e00ad1dffea6606b37fb01ec984ae3d7275e185d5ba82fcca7,2026-04-30,2026-05-29,,
 1252551768,ForestTiger-GH/AppDock,commits,,,,non_merge,,16,complete,2026-12-06T10:21:09Z,,,source_observation,,,,,
 1252551768,=,coverage.flow_after,,,,non_merge,,,not_observed,=,,,=,536059266ec44cd3839f3346208727f6f590f3c33dc847fda56c8448bbacc956,,,pending_replay,
 1252551768,=,coverage.flow_before,,,,non_merge,,,not_observed,=,,,=,536059266ec44cd3839f3346208727f6f590f3c33dc847fda56c8448bbacc956,,,pending_replay,
