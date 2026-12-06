@@ -121,6 +121,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1341646865,=,repository_present,,,,,,1,complete,2026-10-11T08:00:25Z,,,=,,,,,
 1341646865,,text_bytes_added,md,research,text,non_merge,,181768,complete,,,,,,,,,
 1341646865,=,unique_changed_paths,,,,non_merge,,1,complete,2026-12-06T17:29:55Z,,,source_observation,,,,,
+1353779596,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T17:32:53Z,,,git_reconstruction,,2026-10-07,2026-10-10,,
 1353779596,ForestTiger-GH/MADARAII,coverage.traffic_clones,,,,,,,complete,2026-10-26T07:12:53Z,,,run_start_proxy,,,,,
 1353779596,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-11T08:00:25Z,,,=,,,,,
 1353779596,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
