@@ -1,3 +1,5 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 1016958961,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:19:26Z,,,git_reconstruction,474eb7d4f99cd66c4dc20baf013dcf9a87cb87dd939fe1e1a6b095564c66688d,2026-03-06,2026-04-04,,
 1169689579,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:21:07Z,,,git_reconstruction,,2026-04-04,2026-04-04,,
+1169689579,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:26:59Z,,,=,,2026-04-03,2026-04-04,,
+1169689579,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,056ebeee0896d7a64e3dcd406517610aae10b13e7a7009a83f62be14bc791d6d,2026-04-03,2026-04-04,,
