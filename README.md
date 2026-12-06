@@ -16,49 +16,49 @@ The historical charts follow the reporting portfolio. File counts and volume com
 
 Calendar months from January 2026. The current month can be partial.
 
-<a href="assets/readme/monthly-commits.svg"><img src="assets/readme/monthly-commits.svg" width="100%" alt="Monthly commits by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-commits.png"><img src="assets/readme/monthly-commits.png" width="100%" alt="Monthly commits by sector"></a>
 
-<a href="assets/readme/monthly-files.svg"><img src="assets/readme/monthly-files.svg" width="100%" alt="Monthly tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-files.png"><img src="assets/readme/monthly-files.png" width="100%" alt="Monthly tracked files by sector"></a>
 
-<a href="assets/readme/monthly-volume.svg"><img src="assets/readme/monthly-volume.svg" width="100%" alt="Monthly tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-volume.png"><img src="assets/readme/monthly-volume.png" width="100%" alt="Monthly tracked file volume by sector"></a>
 
 ### Weekly
 
 Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial.
 
-<a href="assets/readme/weekly-commits.svg"><img src="assets/readme/weekly-commits.svg" width="100%" alt="Weekly commits by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-commits.png"><img src="assets/readme/weekly-commits.png" width="100%" alt="Weekly commits by sector"></a>
 
-<a href="assets/readme/weekly-files.svg"><img src="assets/readme/weekly-files.svg" width="100%" alt="Weekly tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-files.png"><img src="assets/readme/weekly-files.png" width="100%" alt="Weekly tracked files by sector"></a>
 
-<a href="assets/readme/weekly-volume.svg"><img src="assets/readme/weekly-volume.svg" width="100%" alt="Weekly tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-volume.png"><img src="assets/readme/weekly-volume.png" width="100%" alt="Weekly tracked file volume by sector"></a>
 
 ### Daily
 
 Daily measurements for the last six calendar months.
 
-<a href="assets/readme/daily-commits.svg"><img src="assets/readme/daily-commits.svg" width="100%" alt="Daily commits by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-commits.png"><img src="assets/readme/daily-commits.png" width="100%" alt="Daily commits by sector"></a>
 
-<a href="assets/readme/daily-files.svg"><img src="assets/readme/daily-files.svg" width="100%" alt="Daily tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-files.png"><img src="assets/readme/daily-files.png" width="100%" alt="Daily tracked files by sector"></a>
 
-<a href="assets/readme/daily-volume.svg"><img src="assets/readme/daily-volume.svg" width="100%" alt="Daily tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-volume.png"><img src="assets/readme/daily-volume.png" width="100%" alt="Daily tracked file volume by sector"></a>
 
 ## Tabularium audience
 
 Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **89 days observed**.
 
-<a href="assets/readme/tabularium-viewers.svg"><img src="assets/readme/tabularium-viewers.svg" width="100%" alt="Tabularium daily unique viewers from archived GitHub Traffic"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/tabularium-viewers.png"><img src="assets/readme/tabularium-viewers.png" width="100%" alt="Tabularium daily unique viewers from archived GitHub Traffic"></a>
 
 ## Material work by role
 
 Monthly file operations in ordinary commits, grouped by material purpose.
 
-<a href="assets/readme/material-roles.svg"><img src="assets/readme/material-roles.svg" width="100%" alt="Monthly ordinary-commit file operations by material role"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/material-roles.png"><img src="assets/readme/material-roles.png" width="100%" alt="Monthly ordinary-commit file operations by material role"></a>
 
 ## Implementation languages
 
 Tracked implementation files by classified language in the observed stock.
 
-<a href="assets/readme/implementation-languages.svg"><img src="assets/readme/implementation-languages.svg" width="100%" alt="Implementation file count by classified language"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/implementation-languages.png"><img src="assets/readme/implementation-languages.png" width="100%" alt="Implementation file count by classified language"></a>
 
 <!-- readme-dashboard:end -->
 

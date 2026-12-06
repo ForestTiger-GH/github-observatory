@@ -14,6 +14,7 @@ from readme_data import Dashboard, read_dashboard
 START = '<!-- readme-dashboard:start -->'
 END = '<!-- readme-dashboard:end -->'
 ASSETS = Path('assets/readme')
+RAW_ROOT = 'https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main'
 METRICS = (
     ('commits', 'Commits', 'commits'),
     ('files', 'Tracked files', 'files'),
@@ -30,12 +31,12 @@ LANGUAGES = 'implementation-languages'
 
 
 def chart_path(name: str) -> Path:
-    return ASSETS / f'{name}.svg'
+    return ASSETS / f'{name}.png'
 
 
 def wide_image(name: str, alt: str) -> str:
     path = chart_path(name).as_posix()
-    return f'<a href="{path}"><img src="{path}" width="100%" alt="{alt}"></a>'
+    return f'<a href="{RAW_ROOT}/{path}"><img src="{path}" width="100%" alt="{alt}"></a>'
 
 
 def dashboard_markdown(dashboard: Dashboard) -> str:
@@ -132,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             build_charts(dashboard, staging)
             target = out / ASSETS
             target.mkdir(parents=True, exist_ok=True)
-            for source in sorted((staging / ASSETS).glob('*.svg')):
+            for source in sorted((staging / ASSETS).glob('*.png')):
                 destination = target / source.name
                 if not destination.is_file() or source.read_bytes() != destination.read_bytes():
                     source.replace(destination)

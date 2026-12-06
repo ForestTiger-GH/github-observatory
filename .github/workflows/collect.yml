@@ -151,7 +151,7 @@ jobs:
               git status --porcelain --untracked-files=all --no-renames -z > "$render_workspace/changes"
               while IFS= read -r -d '' change; do
                 path=${change:3}
-                if [[ "$path" != README.md && ! "$path" =~ ^assets/readme/[^/]+\.svg$ ]]; then
+                if [[ "$path" != README.md && ! "$path" =~ ^assets/readme/[^/]+\.png$ ]]; then
                   printf 'Unexpected chart output path: %q\n' "$path" >&2
                   exit 1
                 fi

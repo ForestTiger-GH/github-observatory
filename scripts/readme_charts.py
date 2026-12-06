@@ -1,17 +1,19 @@
-"""Render chart values read from the Observatory archive as standalone SVGs."""
+"""Render chart values read from the Observatory archive as standalone PNGs."""
 
 from __future__ import annotations
 
 from datetime import date
-from io import StringIO
 from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Sequence
 
+import numpy as np
 from matplotlib import rc_context
-from matplotlib.backends.backend_svg import FigureCanvasSVG
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import date2num, num2date
 from matplotlib.figure import Figure
+from matplotlib.image import BboxImage
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
@@ -47,26 +49,24 @@ _SECTOR_COLORS = {
 _SECTOR_LABELS = {"intelligent_architecture_infrastructure": "Architecture & Infrastructure"}
 _EXTRA_COLORS = ("#df92aa", "#9dd6ac", "#90a5ef", "#e6bca0")
 _MONTH_LABELS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-_RC = {"svg.hashsalt": "observatory-readme", "svg.fonttype": "path", "font.family": "DejaVu Sans"}
-_BACKGROUND = '''
-  <linearGradient id="observatory-background" x1="0%" y1="100%" x2="100%" y2="0%">
-   <stop offset="0%" stop-color="#0c1627"/>
-   <stop offset="100%" stop-color="#172944"/>
-  </linearGradient>
- </defs>
- <rect width="100%" height="100%" fill="url(#observatory-background)"/>'''
+_RC = {"font.family": "DejaVu Sans"}
+_PNG_DPI = 160
+_BACKGROUND = LinearSegmentedColormap.from_list("observatory_background", ("#0c1627", "#172944"))
+_GRADIENT_AXIS = np.linspace(0.0, 0.5, 64)
 
 
-def _save_svg(figure: Figure, path: Path) -> None:
-    output = StringIO()
-    FigureCanvasSVG(figure).print_svg(output, metadata={"Creator": "GitHub Observatory", "Date": None})
-    svg = output.getvalue().replace("</defs>", _BACKGROUND, 1)
-    normalized = "\n".join(line.rstrip() for line in svg.splitlines()) + "\n"
-    path.write_text(normalized, encoding="utf-8", newline="\n")
+def _save_png(figure: Figure, path: Path) -> None:
+    FigureCanvasAgg(figure).print_png(
+        path, metadata={"Software": "GitHub Observatory"}, pil_kwargs={"compress_level": 9},
+    )
 
 
 def _figure(width: float, height: float) -> Figure:
-    return Figure(figsize=(width, height), facecolor="none")
+    figure = Figure(figsize=(width, height), dpi=_PNG_DPI, facecolor="none")
+    background = BboxImage(figure.bbox, cmap=_BACKGROUND, interpolation="bilinear", origin="lower", zorder=-1)
+    background.set_data(_GRADIENT_AXIS[:, None] + _GRADIENT_AXIS)
+    figure.add_artist(background)
+    return figure
 
 
 def _formatter(value: float, _position: int) -> str:
@@ -202,7 +202,7 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
                       bbox_to_anchor=(0.5, 0.015), fontsize=10.4 if wide else 10.0,
                       ncols=5 if wide else 3, columnspacing=1.1, handlelength=1.0,
                       handletextpad=0.45, frameon=False, labelcolor=_INK)
-        _save_svg(figure, path)
+        _save_png(figure, path)
 
 
 def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]]) -> None:
@@ -231,4 +231,4 @@ def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]]) -
         handles = [Patch(color=color, label="Tracked files"), *_coverage_handles()[:2]]
         figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.021),
                       ncols=3, fontsize=10, frameon=False, labelcolor=_INK)
-        _save_svg(figure, path)
+        _save_png(figure, path)

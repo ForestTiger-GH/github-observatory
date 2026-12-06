@@ -23,7 +23,7 @@ When historical state coverage is missing, `stock_recovery_plan` reports the rep
 
 ### README dashboard
 
-The final step of daily collection renders the dashboard from published observations and commits the generated README section and SVGs together. A local preview reads the checkout and writes a separate tree:
+The final step of daily collection renders the dashboard from published observations and commits the generated README section and PNGs together. Each chart in the README links directly to its PNG on `main`. A local preview reads the checkout and writes a separate tree:
 
 ```bash
 python -m pip install -r scripts/readme-requirements.txt

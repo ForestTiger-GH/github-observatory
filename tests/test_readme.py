@@ -1,5 +1,6 @@
 import importlib.util
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -165,12 +166,16 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertTrue(readme.endswith(END + after))
         self.assertEqual(update_readme(readme, self.dashboard), readme)
         self.assertNotIn("Obsolete layout", readme)
-        linked_image = r'<a href="assets/readme/([a-z-]+\.svg)"><img src="assets/readme/\1" width="([^"]+)" alt="[^"]+"></a>'
+        self.assertNotIn(".svg", readme)
+        linked_image = (
+            r'<a href="https://raw\.githubusercontent\.com/ForestTiger-GH/github-observatory/main/'
+            r'assets/readme/([a-z-]+\.png)"><img src="assets/readme/\1" width="([^"]+)" alt="[^"]+"></a>'
+        )
         images = re.findall(linked_image, readme)
         self.assertEqual([asset for asset, _ in images], [
-            *(f"{period}-{metric}.svg" for period in ("monthly", "weekly", "daily")
+            *(f"{period}-{metric}.png" for period in ("monthly", "weekly", "daily")
               for metric in ("commits", "files", "volume")),
-            "tabularium-viewers.svg", "material-roles.svg", "implementation-languages.svg",
+            "tabularium-viewers.png", "material-roles.png", "implementation-languages.png",
         ])
         self.assertEqual([width for _, width in images], ["100%"] * 12)
         image_lines = [line for line in readme.splitlines() if "<img" in line]
@@ -199,7 +204,29 @@ class ReadmeDashboardTests(unittest.TestCase):
             self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
         for call in calls:
             self.assertTrue(call.kwargs["wide"])
+            self.assertEqual(call.args[0].suffix, ".png")
         renderer.render_language_bars.assert_called_once()
+        self.assertEqual(renderer.render_language_bars.call_args.args[0].name, "implementation-languages.png")
+
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
+    def test_build_charts_writes_only_png_files(self):
+        from render_readme import ASSETS, build_charts
+
+        with tempfile.TemporaryDirectory() as output:
+            build_charts(self.dashboard, Path(output))
+            files = sorted((Path(output) / ASSETS).iterdir())
+            self.assertEqual(len(files), 12)
+            for path in files:
+                with self.subTest(asset=path.name), path.open("rb") as image:
+                    self.assertEqual(path.suffix, ".png")
+                    self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
+                    chunk_size, chunk_type, width, height = struct.unpack(">I4sII", image.read(16))
+                    self.assertEqual((chunk_size, chunk_type), (13, b"IHDR"))
+                    self.assertEqual(width, 1800)
+                    if path.name == "implementation-languages.png":
+                        self.assertGreaterEqual(height, 480)
+                    else:
+                        self.assertEqual(height, 600)
 
 
 if __name__ == "__main__":
