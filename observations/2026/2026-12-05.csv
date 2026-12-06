@@ -816,7 +816,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 347684425,=,coverage.history_refresh,,,,,,,complete,=,,,=,,2021-03-14,2026-12-05,,
 347684425,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:08:54Z,,,git_reconstruction,,2026-12-05,2026-12-05,,
 347684425,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2021-03-14,2026-12-05,,
-347684425,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2025-06-21,2026-12-05,,
+347684425,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2025-07-21,2026-12-05,,
 347684425,=,coverage.traffic_clones,,,,,,,complete,2026-12-06T10:19:12Z,,,source_observation,,,,,
 347684425,=,coverage.traffic_paths,,,,,,0,complete,2026-12-06T10:19:48Z,,,=,,,,,
 347684425,=,coverage.traffic_referrers,,,,,,0,complete,2026-12-06T10:19:49Z,,,=,,,,,
