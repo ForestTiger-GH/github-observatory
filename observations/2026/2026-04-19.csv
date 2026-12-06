@@ -81,3 +81,5 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1169689579,,legacy_commits_with_unknown_changed_files,,,,,,0,partial,=,,,=,,,,,
 1169689579,,legacy_observed_commits,,,,,,18,partial,=,,,=,,,,,
 990158962,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:13:17Z,,,git_reconstruction,,2026-03-21,2026-04-19,,
+990158962,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:13:28Z,,,=,,2026-03-21,2026-04-19,,
+990158962,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,7626e2b284c48340c1fd583a6035070da1d8cc24a754ce3e643292a72118acfc,2026-03-21,2026-04-19,,
