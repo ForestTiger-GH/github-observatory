@@ -186,3 +186,5 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,=,unique_changed_paths,,,,merge_first_parent,,7,complete,2026-12-06T10:55:38Z,,,source_observation,,,,,
 1252551768,=,unique_changed_paths,,,,non_merge,,71,complete,2026-12-06T10:55:42Z,,,=,,,,,
 990158962,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:14:42Z,,,git_reconstruction,,2026-07-19,2026-08-17,,
+990158962,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:14:53Z,,,=,,2026-07-19,2026-08-17,,
+990158962,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,7626e2b284c48340c1fd583a6035070da1d8cc24a754ce3e643292a72118acfc,2026-07-19,2026-08-17,,
