@@ -1,2 +1,4 @@
 repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
 990158962,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T15:10:08Z,,,git_reconstruction,,2025-08-12,2025-08-12,,
+990158962,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:10:24Z,,,=,,2025-08-11,2025-08-12,,
+990158962,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,7626e2b284c483405a174c141c71b5becbe3b56027b61de84f4887dac889dc3f,2025-08-11,2025-08-12,,
