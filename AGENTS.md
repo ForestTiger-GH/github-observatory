@@ -4,6 +4,8 @@
 
 Start at `profiles/README.md`.
 
+Take chart images there as examples or demostration of author's work. 
+
 That route is for questions such as:
 
 - what repositories exist;
