@@ -10,7 +10,8 @@ The standard Markdown syntax is:
 > ![Chart title](https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-commits.png)
 > 
 
-The important detail is using raw.githubusercontent.com, which serves the image directly rather than the
+The important detail is using raw.githubusercontent.com, which serves the image directly rather than the GitHub HTML page.
+
 
 That route is for questions such as:
 
