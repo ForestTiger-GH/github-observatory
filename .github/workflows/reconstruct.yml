@@ -63,5 +63,10 @@ jobs:
           umask 077
           git config --local user.name "github-actions[bot]"
           git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Only the structured stdout is public; raw tracebacks may contain private source details.
+          result=0
           python scripts/backfill.py --workspace "$OBSERVATORY_BACKFILL_ROOT" \
-            2>"$OBSERVATORY_BACKFILL_ROOT/diagnostics.log"
+            2>"$OBSERVATORY_BACKFILL_ROOT/diagnostics.log" || result=$?
+          printf 'Backfill process exit: %s\n' "$result"
+          printf '\n- Backfill process exit: %s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"

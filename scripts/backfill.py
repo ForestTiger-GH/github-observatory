@@ -16,6 +16,7 @@ import time
 import traceback
 from collections import Counter, defaultdict
 from collections.abc import Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass
 
 import daily
@@ -25,6 +26,7 @@ import observatory
 import publish
 import reconstruct
 import verify
+from backfill_diagnostics import Diagnostics, measurement_reasons, verification_code
 from classification import load_rules
 from github_api import GitHubAPIError, GitHubClient
 from native_work import GIB, MIB, NativeWork
@@ -144,135 +146,182 @@ def _measurement_options(native, cache, scratch):
     }
 
 
-def _package(checkout, workspace, repo, pin, interval, key, classifier, client, native, cache, deadline):
-    base = publish.capture_base(checkout)
+def _package(checkout, workspace, repo, pin, interval, key, classifier, client, native, cache, deadline,
+             diagnostics, context):
+    with diagnostics.stage("candidate_validation", **context):
+        base = publish.capture_base(checkout)
     with tempfile.TemporaryDirectory(prefix="package-", dir=workspace) as directory:
         stage = pathlib.Path(directory)
         candidate = stage / "candidate"
         native.deadline = deadline
         stats = Counter()
         changed_root = checkout / "observations"
-        with reconstruct.staged_archive(changed_root, candidate) as root:
-            confirmations = daily.state_confirmations(root, source="reconstructed") if interval.family == "stock" else {}
-            finished = reconstruct._reconstruct_repository(
-                root, repo, interval.first, interval.last, {interval.family}, key, classifier, 8 * GIB, client,
-                native, stats, confirmations, pinned=pin, options=_measurement_options(native, cache, stage),
-            )
-            if not finished or any(stats[item] for item in (
-                "pending_measurements", "census_requires_flow", "unsettled_flow_basis",
-            )):
-                return "measurement_pending"
-            scope = {
-                "repository_id": repo["id"], "head_oid": pin[0].head_oid or "", "family": interval.family,
-                "start": interval.first.isoformat(), "end": interval.last.isoformat(),
-            }
-            publish.write_reconstruction_manifest(root.parent, checkout, base, [scope],
-                                                  measurement_rules=classifier.rules_digest)
-        manifest = publish.read_reconstruction_manifest(candidate)
+        with diagnostics.stage("candidate_validation", **context):
+            with reconstruct.staged_archive(changed_root, candidate) as root:
+                with diagnostics.stage("measurement", **context):
+                    confirmations = daily.state_confirmations(root, source="reconstructed") if interval.family == "stock" else {}
+                    options = _measurement_options(native, cache, stage)
+                    options["report_progress"] = diagnostics.progress("measurement", context)
+                    finished = reconstruct._reconstruct_repository(
+                        root, repo, interval.first, interval.last, {interval.family}, key, classifier, 8 * GIB, client,
+                        native, stats, confirmations, pinned=pin, options=options,
+                    )
+                reasons = measurement_reasons(stats, finished)
+                if not finished or any(stats[item] for item in (
+                    "pending_measurements", "census_requires_flow", "unsettled_flow_basis",
+                )):
+                    return "measurement_pending", "measurement", reasons
+                for code, count in reasons.items():
+                    diagnostics.warning("measurement", code, "admit_with_limit", context, count=count)
+                scope = {
+                    "repository_id": repo["id"], "head_oid": pin[0].head_oid or "", "family": interval.family,
+                    "start": interval.first.isoformat(), "end": interval.last.isoformat(),
+                }
+                publish.write_reconstruction_manifest(root.parent, checkout, base, [scope],
+                                                      measurement_rules=classifier.rules_digest)
+            manifest = publish.read_reconstruction_manifest(candidate)
         if not manifest["files"]:
-            return "unchanged"
-        blob_fetchers = {}
-        if pin[2] is not None:
-            objects = materials.GitObjects(pin[2], {
-                "deadline": deadline, "native_env": native.env, "native_promisor": True,
-                "native_disk_root": stage, "native_disk_limits": native.disk_limits, "native_stop": native.stop,
-            })
-            blob_fetchers[repo["id"]] = objects.fetch_blobs
-        report = verify.verify_candidate(
-            candidate, checkout, {repo["id"]: repo}, git_paths={repo["id"]: pin[2]},
-            blob_fetchers=blob_fetchers, deadline=deadline, git_timeout=GIT_TIMEOUT,
-            disk_limits=native.disk_limits, diff_memory=GIB,
-        )
+            return "unchanged", "candidate_validation", Counter()
+        with diagnostics.stage("verification", **context):
+            blob_fetchers = {}
+            if pin[2] is not None:
+                objects = materials.GitObjects(pin[2], {
+                    "deadline": deadline, "native_env": native.env, "native_promisor": True,
+                    "native_disk_root": stage, "native_disk_limits": native.disk_limits, "native_stop": native.stop,
+                })
+                blob_fetchers[repo["id"]] = objects.fetch_blobs
+            report = verify.verify_candidate(
+                candidate, checkout, {repo["id"]: repo}, git_paths={repo["id"]: pin[2]},
+                blob_fetchers=blob_fetchers, deadline=deadline, git_timeout=GIT_TIMEOUT,
+                disk_limits=native.disk_limits, diff_memory=GIB,
+                report_progress=diagnostics.progress("verification", context),
+            )
         if report["issues"]:
             print(json.dumps(report), file=sys.stderr)
-            return "verification_pending"
-        result = publish.publish_reconstruction(candidate, repository=checkout)
-        publish._git(["merge", "--ff-only", result.commit], checkout)
-        parent = result.commit if result.outcome == "unchanged" else publish._checked_ref(
-            publish._git(["rev-parse", "--verify", result.commit + "^"], checkout),
-        )
-        if parent != base:
-            raise publish.PublicationError("main_changed_during_backfill")
-        return "published" if result.outcome in {"committed", "already_published"} else "unchanged"
+            return "verification_pending", "verification", Counter(
+                verification_code(issue.get("reason")) for issue in report["issues"]
+            )
+        with diagnostics.stage("publication", **context):
+            result = publish.publish_reconstruction(candidate, repository=checkout)
+            admitted = result.outcome in {"committed", "already_published"}
+            if admitted:
+                diagnostics.totals["published_intervals"] += 1
+                diagnostics.totals["verified_scope_days"] += (interval.last - interval.first).days + 1
+                print(f"published_intervals={diagnostics.totals['published_intervals']} "
+                      f"verified_scope_days={diagnostics.totals['verified_scope_days']}", flush=True)
+        with diagnostics.stage("synchronization", **context):
+            publish._git(["merge", "--ff-only", result.commit], checkout)
+            parent = result.commit if result.outcome == "unchanged" else publish._checked_ref(
+                publish._git(["rev-parse", "--verify", result.commit + "^"], checkout),
+            )
+            if parent != base:
+                raise publish.PublicationError("main_changed_during_backfill")
+        return ("published" if admitted else "unchanged"), "publication", Counter()
 
 
 def _process_interval(checkout, workspace, repo, pin, interval, key, classifier, client, native, cache,
-                      deadline, totals):
+                      deadline, totals, diagnostics, repository_index):
+    context = {"repository_id": repo["id"], "repository_index": repository_index,
+               "family": interval.family, "start": interval.first.isoformat(), "end": interval.last.isoformat()}
     if time.monotonic() + MIN_BATCH_SECONDS >= deadline:
         totals["deferred_intervals"] += 1
+        diagnostics.warning("planning", "run_budget", "defer", context)
         return
+    error = None
     try:
-        result = _package(checkout, workspace, repo, pin, interval, key, classifier, client, native, cache,
-                          min(deadline, time.monotonic() + BATCH_SECONDS))
+        result, stage, reasons = _package(
+            checkout, workspace, repo, pin, interval, key, classifier, client, native, cache,
+            min(deadline, time.monotonic() + BATCH_SECONDS), diagnostics, context,
+        )
     except publish.PublicationError:
         raise
-    except (GitHubAPIError, OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired) as error:
-        print(type(error).__name__, file=sys.stderr)
-        result = "measurement_pending"
+    except (GitHubAPIError, OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
+        traceback.print_exc(file=sys.stderr)
+        error = exc
+        result, stage, reasons = "measurement_pending", "measurement", Counter()
     if result in {"published", "unchanged"}:
-        totals[result + "_intervals"] += 1
-        totals["verified_scope_days"] += (interval.last - interval.first).days + 1 if result == "published" else 0
-        if result == "published":
-            print(f"published_intervals={totals['published_intervals']} "
-                  f"verified_scope_days={totals['verified_scope_days']}", flush=True)
+        if result == "unchanged":
+            totals["unchanged_intervals"] += 1
         return
-    if interval.first < interval.last and time.monotonic() + MIN_BATCH_SECONDS < deadline:
+    split = interval.first < interval.last and time.monotonic() + MIN_BATCH_SECONDS < deadline
+    action = "split_interval" if split else "defer"
+    if error is not None:
+        diagnostics.failure(error, action=action, fallback=stage, scope=context)
+    else:
+        for code, count in (reasons or {result: 1}).items():
+            diagnostics.warning(stage, code, action, context, count=count)
+    if split:
         for part in interval.halves():
             _process_interval(checkout, workspace, repo, pin, part, key, classifier, client, native, cache,
-                              deadline, totals)
+                              deadline, totals, diagnostics, repository_index)
         return
     totals[result] += 1
     if interval.family == "flow" and interval.first == interval.last:
         _process_interval(checkout, workspace, repo, pin, Interval(interval.first, interval.last, "history"),
-                          key, classifier, client, native, cache, deadline, totals)
+                          key, classifier, client, native, cache, deadline, totals, diagnostics, repository_index)
 
 
-def run(checkout, workspace, owner, token, key, *, deadline, max_requests=5000) -> tuple[str, Counter]:
+def run(checkout, workspace, owner, token, key, *, deadline, max_requests=5000, diagnostics=None) -> tuple[str, Counter]:
     """Read confirmed main, reuse one source pin at a time and publish verified intervals."""
+    diagnostics = diagnostics or Diagnostics(checkout)
+    totals = diagnostics.totals
     archive = checkout / "observations"
-    if publish._git(["status", "--porcelain"], checkout).strip():
-        raise ValueError("the checkout must be clean")
-    publish.validate_observations(archive)
-    client = GitHubClient(token, max_requests=max_requests, deadline=deadline)
-    _, discovered = list_owned_repositories(client, owner)
+    with diagnostics.stage("initialization"):
+        if publish._git(["status", "--porcelain"], checkout).strip():
+            raise ValueError("the checkout must be clean")
+    with diagnostics.stage("archive_validation"):
+        publish.validate_observations(archive)
+    with diagnostics.stage("discovery"):
+        client = GitHubClient(token, max_requests=max_requests, deadline=deadline)
+        _, discovered = list_owned_repositories(client, owner)
+        totals["discovered_repositories"] = len(discovered)
+    diagnostics.emit("progress", "discovery", repositories=len(discovered))
     run_number = os.environ.get("GITHUB_RUN_NUMBER", "0")
     if discovered and run_number.isascii() and run_number.isdecimal() and len(run_number) <= 16:
         offset = int(run_number) % len(discovered)
         discovered = discovered[offset:] + discovered[:offset]
     target = observatory.latest_closed_utc_date()
     end = target.isoformat()
-    ranges = {}
-    prior = observatory._older_history(archive, (target + ONE_DAY).isoformat(), optional=(), ranges=ranges)
-    confirmations = daily.state_confirmations(archive, source="reconstructed")
-    classifier = load_rules(checkout / "classification")
-    available = shutil.disk_usage(workspace).free
-    reserve = 2 * GIB
-    if available < reserve + GIB:
-        raise RuntimeError("disk_budget")
-    native = NativeWork(token, deadline, workspace=workspace,
-                        max_disk_bytes=min(10 * GIB, available - reserve), reserve_bytes=reserve)
-    totals = Counter(discovered_repositories=len(discovered))
+    with diagnostics.stage("history_index"):
+        ranges = {}
+        prior = observatory._older_history(archive, (target + ONE_DAY).isoformat(), optional=(), ranges=ranges)
+        confirmations = daily.state_confirmations(archive, source="reconstructed")
+    with diagnostics.stage("classification"):
+        classifier = load_rules(checkout / "classification")
+    with diagnostics.stage("resource_check"):
+        available = shutil.disk_usage(workspace).free
+        reserve = 2 * GIB
+        if available < reserve + GIB:
+            raise RuntimeError("disk_budget")
+        native = NativeWork(token, deadline, workspace=workspace,
+                            max_disk_bytes=min(10 * GIB, available - reserve), reserve_bytes=reserve)
     try:
         for repository_index, repository in enumerate(discovered):
             if time.monotonic() + MIN_BATCH_SECONDS >= deadline:
                 totals["remaining_repositories"] = len(discovered) - repository_index
+                diagnostics.warning("planning", "run_budget", "defer", {}, count=totals["remaining_repositories"])
                 return "run_budget", totals
             item = dict(repository)
+            context = {"repository_id": item["id"], "repository_index": repository_index + 1}
             repo_deadline = min(deadline, time.monotonic() + REPOSITORY_SECONDS)
             native.deadline = repo_deadline
             try:
                 try:
-                    pin = reconstruct._acquire_pin(item, client, native)
-                    reconstruct._record_pin(item, pin, {"target_date": end, "request": {"start": None},
-                                                        "families": reconstruct.FAMILIES})
-                    intervals = sorted(
-                        _intervals(archive, item, pin, target, key, prior.get(item["id"], {}), ranges,
-                                   confirmations, repo_deadline),
-                        key=lambda interval: (interval.first, interval.family),
-                    )
-                    totals["inspected_repositories"] += 1
+                    with diagnostics.stage("source_acquisition", **context):
+                        pin = reconstruct._acquire_pin(item, client, native)
+                        reconstruct._record_pin(item, pin, {"target_date": end, "request": {"start": None},
+                                                            "families": reconstruct.FAMILIES})
+                    with diagnostics.stage("planning", **context):
+                        intervals = sorted(
+                            _intervals(archive, item, pin, target, key, prior.get(item["id"], {}), ranges,
+                                       confirmations, repo_deadline),
+                            key=lambda interval: (interval.first, interval.family),
+                        )
+                        totals["inspected_repositories"] += 1
+                    diagnostics.emit("progress", "planning", scope=context, intervals=len(intervals))
                 except (GitHubAPIError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
-                    print(type(error).__name__, file=sys.stderr)
+                    traceback.print_exc(file=sys.stderr)
+                    diagnostics.failure(error, action="skip_repository", fallback="planning", scope=context)
                     totals["unavailable_repositories"] += 1
                     continue
                 if not intervals:
@@ -283,17 +332,22 @@ def run(checkout, workspace, owner, token, key, *, deadline, max_requests=5000) 
                     with ReconstructionCache(database) as cache:
                         for index, interval in enumerate(intervals):
                             if time.monotonic() + MIN_BATCH_SECONDS >= repo_deadline:
-                                totals["deferred_intervals"] += len(intervals) - index
+                                count = len(intervals) - index
+                                totals["deferred_intervals"] += count
+                                diagnostics.warning("planning", "run_budget", "defer", context, count=count)
                                 break
                             _process_interval(checkout, workspace, item, pin, interval, key, classifier,
-                                              client, native, cache, repo_deadline, totals)
+                                              client, native, cache, repo_deadline, totals, diagnostics,
+                                              repository_index + 1)
             finally:
-                native.release(item)
-                objects = native.root / item["id"]
-                if objects.exists():
-                    shutil.rmtree(objects)
+                with diagnostics.stage("cleanup", **context):
+                    native.release(item)
+                    objects = native.root / item["id"]
+                    if objects.exists():
+                        shutil.rmtree(objects)
     finally:
-        native.close()
+        with diagnostics.stage("cleanup"):
+            native.close()
     pending = any(totals[name] for name in (
         "unavailable_repositories", "deferred_intervals", "measurement_pending", "verification_pending",
         "unchanged_intervals",
@@ -306,36 +360,46 @@ def main(argv=None):
     parser.add_argument("--workspace", type=pathlib.Path, required=True, help="Protected directory outside the checkout")
     args = parser.parse_args(argv)
     checkout = pathlib.Path(__file__).resolve().parents[1]
+    diagnostics = Diagnostics(checkout)
     token = os.environ.get("OBSERVATORY_TOKEN", "")
-    if not token:
-        print("backfill=source_token_missing", flush=True)
-        return 2
+    status, exit_code = "aborted", 2
     try:
-        workspace = observatory._protected_root(args.workspace, checkout / "observations", checkout / "metadata")
-        if workspace.is_relative_to(checkout):
-            raise ValueError("the workspace must be outside the checkout")
-        workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if os.name == "posix" and workspace.stat().st_mode & 0o077:
-            raise ValueError("the workspace must be owner-only")
-        with reconstruction_lock(workspace):
-            status, totals = run(
+        if not token:
+            diagnostics.emit("error", "initialization", code="source_token_missing", action="abort")
+            diagnostics.reasons["initialization", "source_token_missing", "abort"] += 1
+            status = "source_token_missing"
+            return exit_code
+        with ExitStack() as stack:
+            with diagnostics.stage("workspace"):
+                workspace = observatory._protected_root(args.workspace, checkout / "observations", checkout / "metadata")
+                if workspace.is_relative_to(checkout):
+                    raise ValueError("the workspace must be outside the checkout")
+                workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if os.name == "posix" and workspace.stat().st_mode & 0o077:
+                    raise ValueError("the workspace must be owner-only")
+                stack.enter_context(reconstruction_lock(workspace))
+            with diagnostics.stage("initialization"):
+                key = observatory.membership_secret(token)
+                deadline = observatory._source_deadline(time.monotonic(), 3 * 3600)
+            status, _ = run(
                 checkout, workspace, os.environ.get("OBSERVATORY_OWNER") or "ForestTiger-GH",
-                token, observatory.membership_secret(token),
-                deadline=observatory._source_deadline(time.monotonic(), 3 * 3600),
+                token, key, deadline=deadline, diagnostics=diagnostics,
             )
-    except KeyboardInterrupt:
-        print("backfill=interrupted", flush=True)
-        return 1
-    except publish.PublicationError:
+        exit_code = 0 if status in {"complete", "run_budget"} else 1
+    except KeyboardInterrupt as error:
+        status, exit_code = "interrupted", 1
+        diagnostics.failure(error, action="stop")
+    except publish.PublicationError as error:
+        status = "publication_failed"
         traceback.print_exc(file=sys.stderr)
-        print("backfill=publication_failed", flush=True)
-        return 2
-    except Exception:
+        diagnostics.failure(error, action="abort")
+    except Exception as error:
+        status = "aborted"
         traceback.print_exc(file=sys.stderr)
-        print("backfill=aborted", flush=True)
-        return 2
-    print(json.dumps({"backfill": status, **totals}, sort_keys=True), flush=True)
-    return 0 if status in {"complete", "run_budget"} else 1
+        diagnostics.failure(error, action="abort")
+    finally:
+        diagnostics.finish(status, exit_code)
+    return exit_code
 
 
 if __name__ == "__main__":

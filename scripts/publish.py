@@ -185,6 +185,16 @@ def _state_path(data_root: pathlib.Path, relative: str) -> pathlib.Path:
     return path
 
 
+@contextmanager
+def _archive_context(**fields):
+    """Attach public archive coordinates without changing exception type or message."""
+    try:
+        yield
+    except Exception as error:
+        error._observatory_archive_context = {**fields, **getattr(error, "_observatory_archive_context", {})}
+        raise
+
+
 def validate_observations(data_root: pathlib.Path) -> int:
     """Validate the corpus and return the number of dated state files."""
     if data_root.is_symlink() or not data_root.is_dir():
@@ -192,16 +202,17 @@ def validate_observations(data_root: pathlib.Path) -> int:
     days, states = set(), {}
     for path in sorted(data_root.rglob("*")):
         relative = path.relative_to(data_root).as_posix()
-        if path.is_symlink():
-            raise PublicationError("invalid_observation_path")
-        if path.is_dir() and re.fullmatch(r"[0-9]{4}|repositories(?:/[1-9][0-9]*(?:/[0-9]{4})?)?", relative):
-            continue
-        if not path.is_file():
-            raise PublicationError("unexpected_observation_path")
-        if daily.is_body_path(relative):
-            states.setdefault(path.stem, []).append(path)
-            continue
-        days.add(_day_from_relative(relative))
+        with _archive_context(partition="observations/" + relative):
+            if path.is_symlink():
+                raise PublicationError("invalid_observation_path")
+            if path.is_dir() and re.fullmatch(r"[0-9]{4}|repositories(?:/[1-9][0-9]*(?:/[0-9]{4})?)?", relative):
+                continue
+            if not path.is_file():
+                raise PublicationError("unexpected_observation_path")
+            if daily.is_body_path(relative):
+                states.setdefault(path.stem, []).append(path)
+                continue
+            days.add(_day_from_relative(relative))
     if not days:
         raise PublicationError("daily_partitions_missing")
     anchors = {}
@@ -209,32 +220,39 @@ def validate_observations(data_root: pathlib.Path) -> int:
     for day in sorted(days | states.keys()):
         for path in states.get(day, ()):
             rid = path.parent.parent.name
-            for (source, family), block in daily.decode_state(path.relative_to(data_root), path.read_bytes()).items():
-                key = rid, source, family
-                first_anchors.setdefault(key, day)
-                anchors[key] = day, block
+            with _archive_context(partition="observations/" + path.relative_to(data_root).as_posix(),
+                                  date=day, repository_id=rid):
+                for (source, family), block in daily.decode_state(path.relative_to(data_root), path.read_bytes()).items():
+                    key = rid, source, family
+                    first_anchors.setdefault(key, day)
+                    anchors[key] = day, block
         if day in days:
-            rows = daily.read_day(data_root, day)
-            if not rows:
-                raise PublicationError("empty_observation_partition")
-            for key, check in _state_checks(rows):
-                if key not in anchors:
-                    raise PublicationError("state_check_has_no_prior_state")
-                anchor, block = anchors[key]
-                daily.validate_state_confirmation(check, anchor, day, block)
-            for item in rows:
-                if item["metric"] == "coverage.reconstructed_range" and item["item"] in {"stock_tree", "stock_reachable"}:
-                    key = item["repository_id"], "reconstructed", item["item"]
-                    if key not in first_anchors or first_anchors[key] > item["scope_start_utc"]:
-                        raise PublicationError("reconstructed_range_has_no_prior_state")
+            with _archive_context(partition=f"observations/{day[:4]}/{day}.csv", date=day):
+                rows = daily.read_day(data_root, day)
+                if not rows:
+                    raise PublicationError("empty_observation_partition")
+                for key, check in _state_checks(rows):
+                    with _archive_context(repository_id=key[0], family=key[2]):
+                        if key not in anchors:
+                            raise PublicationError("state_check_has_no_prior_state")
+                        anchor, block = anchors[key]
+                        daily.validate_state_confirmation(check, anchor, day, block)
+                for item in rows:
+                    if item["metric"] == "coverage.reconstructed_range" and item["item"] in {"stock_tree", "stock_reachable"}:
+                        key = item["repository_id"], "reconstructed", item["item"]
+                        with _archive_context(repository_id=key[0], family=key[2]):
+                            if key not in first_anchors or first_anchors[key] > item["scope_start_utc"]:
+                                raise PublicationError("reconstructed_range_has_no_prior_state")
     validate_metadata(data_root)
     return sum(map(len, states.values()))
 
 
 def validate_metadata(data_root: pathlib.Path, *, history: bool = True) -> None:
-    metadata.read(_metadata_path(data_root))
+    with _archive_context(partition="metadata/repositories.csv"):
+        metadata.read(_metadata_path(data_root))
     if history:
-        metadata.read_history(data_root)
+        with _archive_context(partition="metadata/history"):
+            metadata.read_history(data_root)
 
 
 def _state_checks(rows: Iterable[dict[str, str]]) -> Iterable[tuple[tuple[str, str, str], dict[str, str]]]:

@@ -678,7 +678,8 @@ def _scope_slice(scopes, repositories, args):
 
 
 def verify_candidate(candidate, checkout, repositories, *, git_paths, level="full", deadline=None, git_timeout=300,
-                     blob_fetchers=None, progress_directory=None, selection=None, disk_limits=None, diff_memory=None):
+                     blob_fetchers=None, progress_directory=None, selection=None, disk_limits=None, diff_memory=None,
+                     report_progress=None):
     """Verify candidate scopes and write the protected full-verification receipt.
 
     Repositories and Git paths are keyed by repository ID. An optional blob fetcher
@@ -713,6 +714,8 @@ def verify_candidate(candidate, checkout, repositories, *, git_paths, level="ful
             return run_git(args, repo=git_paths.get(rid), **kwargs)
 
         def checkpoint(progress):
+            if report_progress is not None:
+                report_progress(progress["through"], progress["coverage"])
             if progress_path is not None:
                 saved[ident] = progress
                 _atomic_json(progress_path, saved)

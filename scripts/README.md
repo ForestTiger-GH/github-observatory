@@ -44,9 +44,16 @@ interval can be split down to a single day. A remaining gap is reported as
 pending. An intrinsic encoding limit can be admitted with explicit coverage.
 
 Dispatch the workflow again to continue from published coverage after an
-interruption or a run budget is reached. The run log reports aggregate outcomes.
-Source Git objects and detailed verification stay in the runner's protected
-temporary workspace. Git reconstruction covers history, flow, and stock.
+interruption or a run budget is reached. The run log reports structured JSON events (stage start/end, measured progress,
+warnings and errors) and an aggregate Actions step summary, including on handled
+failure. Error records contain the stage, bounded reason code, action, elapsed
+time where available, and applicable dates, family, repository ordinal and
+already published repository ID or archive partition. The innermost Observatory
+Python module and line identify otherwise unclassified failures. Warnings count
+attempts or affected scopes, not necessarily distinct gaps. Published interval
+counts advance when the remote admits the package, even if local synchronization
+subsequently fails. Source Git objects, raw exceptions, private paths, source
+pins and detailed verification stay in the runner's protected temporary workspace. Git reconstruction covers history, flow, and stock.
 Provider and Traffic observations can be recovered from preserved records as
 described under [Archive recovery](#archive-recovery).
 
