@@ -726,6 +726,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1457151892,=,coverage.history,,,,,,1,complete,2026-12-06T10:24:17Z,,,=,,,,,
 1457151892,=,coverage.history_channel,,,,merge_first_parent,,,complete,=,,,=,382073be71bb4f03a4b0c2bf21a0be4703da11b4a8cd45d881f5216942370d50,,,,
 1457151892,=,coverage.history_channel,,,,non_merge,,,complete,2026-12-07T13:36:46Z,,,=,6d029618e5474479c32e636fad805c2afb24e11f47a5dea42c85afee40b22ef1,,,,
+1457151892,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T23:15:10Z,,,git_reconstruction,,2026-11-16,2026-11-16,,
+1457151892,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,58cbfcc371fa3cabf06e2716d74be91d1952163953658e71b3ee7b132bfa2503,2026-11-16,2026-11-16,,
 1457151892,=,coverage.traffic_clones,,,,,,,complete,2026-11-30T10:46:55Z,,,run_start_proxy,,,,,
 1457151892,=,coverage.traffic_paths,,,,,,,not_applicable,2026-11-17T09:53:19Z,,,=,,,,,
 1457151892,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
