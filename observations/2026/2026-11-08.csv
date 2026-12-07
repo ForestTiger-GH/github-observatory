@@ -95,7 +95,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1374262898,=,repository_present,,,,,,1,complete,2026-11-09T08:51:19Z,,,=,,,,,
 1375017353,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:09:34Z,,,git_reconstruction,,2026-10-19,2026-11-08,,
 1375017353,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-10-18,2026-11-08,,
-1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-10-18,2026-11-08,,
+1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:55:24Z,,,=,0985ec8dc87720ada42ea697bcd2ea49cb2f9d0273e86b91666c369e539385c8,2026-10-18,2026-11-08,,
 1375017353,ForestTiger-GH/tabularium,coverage.traffic_clones,,,,,,,complete,2026-11-22T09:01:53Z,,,run_start_proxy,,,,,
 1375017353,=,coverage.traffic_paths,,,,,,4,complete,2026-11-09T08:51:19Z,,,=,,,,,
 1375017353,=,coverage.traffic_referrers,,,,,,2,complete,=,,,=,,,,,
