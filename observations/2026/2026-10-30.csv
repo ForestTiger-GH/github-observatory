@@ -185,6 +185,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1391332301,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
 1391332301,=,coverage.traffic_views,,,,,,,complete,2026-11-12T08:57:10Z,,,=,,,,,
 1391332301,=,repository_present,,,,,,1,complete,2026-10-31T07:43:08Z,,,=,,,,,
+1400540520,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T22:37:37Z,,,git_reconstruction,,2026-10-11,2026-10-30,,
+1400540520,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,bc0cf0ddec039862fab240d42b3cfed3244c9c3ccdf722e60c9a090eef3d904b,2026-10-11,2026-10-30,,
 1400540520,ForestTiger-GH/MADAR-supplements,coverage.traffic_clones,,,,,,,complete,2026-11-12T08:57:10Z,,,run_start_proxy,,,,,
 1400540520,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-31T07:43:08Z,,,=,,,,,
 1400540520,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
