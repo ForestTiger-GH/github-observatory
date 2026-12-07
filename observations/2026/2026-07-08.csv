@@ -90,6 +90,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,=,coverage.history,,,,,,14,complete,2026-12-06T10:21:09Z,,,=,,,,,
 1252551768,=,coverage.history_channel,,,,merge_first_parent,,,complete,2026-12-07T13:33:04Z,,,=,08dcb01d989422722254a56020db9d5f1952ffe6923b770d5bd86c0edaa1ab80,,,,
 1252551768,=,coverage.history_channel,,,,non_merge,,,complete,=,,,=,9617eb9b3d102edef39f8c038a198e95a5b97e06b0eee84f210f2d934a965eec,,,,
+1252551768,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T21:42:50Z,,,git_reconstruction,,2026-07-08,2026-07-08,,
+1252551768,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,acd0630b28395de4afcc14a2b68183ef933d620e6aef2a39c36ebc7a73715c84,2026-07-08,2026-07-08,,
 1252551768,,legacy_changed_file_occurrences,,,,,,1351,partial,2026-12-01T18:18:40Z,,,run_start_proxy,,,,,
 1252551768,,legacy_commits_with_unknown_changed_files,,,,,,0,partial,=,,,=,,,,,
 1252551768,,legacy_observed_commits,,,,,,14,partial,=,,,=,,,,,
