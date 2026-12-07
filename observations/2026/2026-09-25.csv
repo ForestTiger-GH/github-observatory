@@ -171,6 +171,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1365033294,=,referrer_views,,,,,github.com,28,,,,,,,,,,
 1365033294,=,repository_present,,,,,,1,complete,2026-09-26T06:50:11Z,,,=,,,,,
 1368735394,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T12:44:11Z,,,git_reconstruction,,2026-09-25,2026-09-25,,
+1368735394,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T12:45:38Z,,,=,,2026-09-24,2026-09-25,,
+1368735394,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,073a2d502ad98cabb32d62e26da778e8e5491dc00709f6f0644e017c53713bc3,2026-09-24,2026-09-25,,
 1368735394,ForestTiger-GH/mandat-analytics,coverage.traffic_clones,,,,,,,complete,2026-10-10T07:53:40Z,,,run_start_proxy,,,,,
 1368735394,=,coverage.traffic_paths,,,,,,,not_applicable,2026-09-26T06:50:11Z,,,=,,,,,
 1368735394,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
