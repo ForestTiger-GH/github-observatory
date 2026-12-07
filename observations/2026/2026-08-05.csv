@@ -171,3 +171,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1279514466,,lines_added,json,unknown,text,non_merge,,50,complete,,,,,,,,,
 1279514466,,text_bytes_added,json,unknown,text,non_merge,,1392,complete,,,,,,,,,
 1279514466,=,unique_changed_paths,,,,non_merge,,10,complete,2026-12-06T17:26:10Z,,,source_observation,,,,,
+344921764,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T23:38:31Z,,,git_reconstruction,708c7a57a33b58a9e0d2b68c095cd5a5180e9f5f6e23d395e97ea62ddf3df177,2026-07-07,2026-08-05,,
