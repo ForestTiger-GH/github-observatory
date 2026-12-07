@@ -1,0 +1,2 @@
+repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
+344921764,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T23:19:15Z,,,git_reconstruction,708c7a57a33b58a91b87bdc6edd7aa2583a7579594ad1f6d03209f467e483f26,2021-05-30,2021-06-02,,
