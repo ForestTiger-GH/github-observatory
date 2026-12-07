@@ -313,7 +313,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,=,coverage.history_channel,,,,merge_first_parent,,,complete,2026-12-06T01:09:34Z,,,=,9c311f3bada776d07c93d9749a8b18d72f543221678e541de2a9e423436ee656,,,,
 1375017353,=,coverage.history_channel,,,,non_merge,,,complete,2026-12-07T12:56:10Z,,,=,6488eb4cf991316e71ff3b42738e4171f09658c171fa20a912e699b2843d1165,,,,
 1375017353,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T01:09:34Z,,,git_reconstruction,,2026-11-24,2026-11-24,,
-1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-11-24,2026-11-24,,
+1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T13:01:00Z,,,=,0985ec8dc87720ad765a58f53687b85debec2a9b955f40678cdaf4228e0ce283,2026-11-24,2026-11-24,,
 1375017353,=,coverage.traffic_clones,,,,,,,complete,2026-12-05T09:57:57Z,,,source_observation,,,,,
 1375017353,=,coverage.traffic_paths,,,,,,10,complete,2026-11-25T10:41:07Z,,,run_start_proxy,,,,,
 1375017353,=,coverage.traffic_referrers,,,,,,3,complete,=,,,=,,,,,
