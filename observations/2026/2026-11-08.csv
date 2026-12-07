@@ -67,6 +67,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1365000063,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
 1365000063,=,coverage.traffic_views,,,,,,,complete,2026-11-22T09:01:53Z,,,=,,,,,
 1365000063,=,repository_present,,,,,,1,complete,2026-11-09T08:51:19Z,,,=,,,,,
+1365033294,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:43:34Z,,,git_reconstruction,b138ce3927a1f8dc2660dd0a06b95093f77b633a6034368a2a423c36cee98bf5,2026-10-10,2026-11-08,,
 1365033294,ForestTiger-GH/madaraii-pilot-3,coverage.traffic_clones,,,,,,,complete,2026-11-22T09:01:53Z,,,run_start_proxy,,,,,
 1365033294,=,coverage.traffic_paths,,,,,,0,partial,2026-11-09T08:51:19Z,,,=,,,,,
 1365033294,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
