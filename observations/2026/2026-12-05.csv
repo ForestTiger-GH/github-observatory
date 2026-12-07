@@ -513,7 +513,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1382422717,=,coverage.history_refresh,,,,,,,complete,=,,,=,,2026-09-22,2026-12-05,,
 1382422717,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:12:19Z,,,git_reconstruction,,2026-12-05,2026-12-05,,
 1382422717,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-11-16,2026-12-05,,
-1382422717,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-11-16,2026-12-05,,
+1382422717,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-11-21,2026-12-05,,
 1382422717,=,coverage.traffic_clones,,,,,,,complete,2026-12-06T10:19:35Z,,,source_observation,,,,,
 1382422717,=,coverage.traffic_paths,,,,,,0,complete,2026-12-06T10:20:07Z,,,=,,,,,
 1382422717,=,coverage.traffic_referrers,,,,,,0,complete,=,,,=,,,,,
