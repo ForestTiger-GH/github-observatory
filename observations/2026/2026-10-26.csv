@@ -180,6 +180,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1391331793,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
 1391331793,=,coverage.traffic_views,,,,,,,complete,2026-11-08T08:17:27Z,,,=,,,,,
 1391331793,=,repository_present,,,,,,1,complete,2026-10-27T07:01:12Z,,,=,,,,,
+1391332301,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T22:36:38Z,,,git_reconstruction,,2026-09-30,2026-10-26,,
+1391332301,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,c87bdfc485ad02b196d38ff248af04031d4ee4826280d5f01b8e1a77a5c40f51,2026-09-30,2026-10-26,,
 1391332301,ForestTiger-GH/mandat-evaluation-challenge,coverage.traffic_clones,,,,,,,complete,2026-11-08T08:17:27Z,,,run_start_proxy,,,,,
 1391332301,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-27T07:01:12Z,,,=,,,,,
 1391332301,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
