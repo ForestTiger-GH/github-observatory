@@ -190,6 +190,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1381835317,,text_bytes_deleted,csv,unknown,text,non_merge,,57014,complete,,,,,,,,,
 1381835317,=,unique_changed_paths,,,,non_merge,,157,complete,2026-12-07T13:21:29Z,,,source_observation,,,,,
 1381835317,=,unique_clones,,,,,,14,complete,2026-11-04T08:17:20Z,,,run_start_proxy,,,,,
+1382410031,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T22:32:33Z,,,git_reconstruction,,2026-09-30,2026-10-21,,
+1382410031,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,53bcf5a8b42313bdc16a517eae3a5570b51c59b867cc0cce47262ca4803539ee,2026-09-30,2026-10-21,,
 1382410031,ForestTiger-GH/mandat-communication,coverage.traffic_clones,,,,,,,complete,2026-11-03T08:49:19Z,,,run_start_proxy,,,,,
 1382410031,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-22T06:48:37Z,,,=,,,,,
 1382410031,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,

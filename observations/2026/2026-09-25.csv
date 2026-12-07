@@ -349,6 +349,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1381835317,=,unique_views,,,,,,1,complete,=,,,=,,,,,
 1381835317,=,views,,,,,,3,complete,=,,,=,,,,,
 1382410031,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:35:55Z,,,git_reconstruction,,2026-09-25,2026-09-25,,
+1382410031,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T22:32:33Z,,,=,,2026-09-24,2026-09-25,,
+1382410031,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,53bcf5a8b42313bd3f49b2ef06fe288a2c6cc3b6c5c7463f4a1f17d628239406,2026-09-24,2026-09-25,,
 1382410031,ForestTiger-GH/mandat-communication,coverage.traffic_clones,,,,,,,complete,2026-10-09T08:09:18Z,,,run_start_proxy,,,,,
 1382410031,=,coverage.traffic_paths,,,,,,,not_applicable,2026-09-26T06:50:11Z,,,=,,,,,
 1382410031,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
