@@ -186,7 +186,12 @@ def read_history(data_root: str | pathlib.Path) -> dict[str, dict[str, dict[str,
             continue
         if not path.is_file():
             raise ValueError("Unexpected metadata history path")
-        for record in read_history_bytes(path.relative_to(owner), path.read_bytes()):
+        try:
+            records = read_history_bytes(path.relative_to(owner), path.read_bytes())
+        except (OSError, ValueError, csv.Error) as error:
+            error._observatory_archive_context = {"partition": path.relative_to(owner).as_posix()}
+            raise
+        for record in records:
             history.setdefault(record["repository_id"], {})[record["date_utc"]] = record
     return history
 

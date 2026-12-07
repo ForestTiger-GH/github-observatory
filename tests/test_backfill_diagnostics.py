@@ -42,6 +42,8 @@ class BackfillDiagnosticsTests(unittest.TestCase):
         self.assertEqual(exception_code(publish.PublicationError("secret_value"))[0], "publication_error")
         self.assertEqual(verification_code("secret_value"), "verification_failed")
         self.assertEqual(verification_code("verification_disk_budget"), "verification_disk_budget")
+        self.assertEqual(verification_code("incomplete_source_graph"), "incomplete_source_graph")
+        self.assertEqual(verification_code("coverage.history"), "coverage.history")
 
     def test_inner_stage_and_public_archive_coordinates(self):
         output = io.StringIO()
@@ -62,6 +64,7 @@ class BackfillDiagnosticsTests(unittest.TestCase):
         self.assertEqual(failure["repository_id"], "17")
         self.assertEqual(failure["family"], "stock_tree")
         self.assertEqual(failure["repository_index"], 2)
+        self.assertEqual(failure["exception_type"], "PublicationError")
 
     def test_unpublished_identity_and_private_path_are_suppressed(self):
         self.assertEqual(self.diag.context({"repository_id": "999", "repository_index": 1,

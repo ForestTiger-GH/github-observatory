@@ -198,9 +198,17 @@ def _package(checkout, workspace, repo, pin, interval, key, classifier, client, 
             )
         if report["issues"]:
             print(json.dumps(report), file=sys.stderr)
-            return "verification_pending", "verification", Counter(
-                verification_code(issue.get("reason")) for issue in report["issues"]
-            )
+            # Keep the first affected day for each reason without dumping the protected report.
+            reasons = Counter(verification_code(issue.get("reason")) for issue in report["issues"])
+            first_days = {}
+            for issue in report["issues"]:
+                code = verification_code(issue.get("reason"))
+                day = diagnostics.context({"date": issue.get("date")}).get("date")
+                if day is not None and (code not in first_days or day < first_days[code]):
+                    first_days[code] = day
+            return "verification_pending", "verification", Counter({
+                (code, first_days.get(code)): count for code, count in reasons.items()
+            })
         with diagnostics.stage("publication", **context):
             result = publish.publish_reconstruction(candidate, repository=checkout)
             admitted = result.outcome in {"committed", "already_published"}
@@ -248,8 +256,9 @@ def _process_interval(checkout, workspace, repo, pin, interval, key, classifier,
     if error is not None:
         diagnostics.failure(error, action=action, fallback=stage, scope=context)
     else:
-        for code, count in (reasons or {result: 1}).items():
-            diagnostics.warning(stage, code, action, context, count=count)
+        for reason, count in (reasons or {result: 1}).items():
+            code, day = reason if isinstance(reason, tuple) else (reason, None)
+            diagnostics.warning(stage, code, action, {**context, "date": day}, count=count)
     if split:
         for part in interval.halves():
             _process_interval(checkout, workspace, repo, pin, part, key, classifier, client, native, cache,

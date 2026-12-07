@@ -121,6 +121,7 @@ _VERIFICATION_CODES = frozenset({
     "candidate_pin_not_in_workspace",
     "duplicate_source_commit",
     "empty_source_unproven",
+    "incomplete_source_graph",
     "invalid_source_blob",
     "invalid_source_diff",
     "invalid_source_pin",
@@ -130,16 +131,7 @@ _VERIFICATION_CODES = frozenset({
     "repository_not_in_reconstruction_plan",
     "shallow_source_graph",
     "source_tree_pin_mismatch",
-    "stock_blob_paths_checked",
     "stock_mainline_transition",
-    "stock_reachable",
-    "stock_start",
-    "stock_states_checked",
-    "stock_text_days_checked",
-    "stock_text_eligible_file_days",
-    "stock_text_measured_file_days",
-    "stock_transitions_checked",
-    "stock_tree",
     "stock_without_applicable_source_commit",
     "verification_blob_acquisition_failed",
     "verification_candidate_changed",
@@ -254,6 +246,16 @@ def exception_code(error: BaseException) -> tuple[str, dict]:
     return "unexpected_exception", {}
 
 
+def _exception_type(error: BaseException) -> str:
+    """Return a known exception type, not a source-controlled class name."""
+    known = (publish.PublicationError, GitHubAPIError, verify.VerificationLimit, verify.SourceMismatch,
+             daily.CanonicalStateEncodingError, subprocess.TimeoutExpired, TimeoutError,
+             PermissionError, FileNotFoundError, FileExistsError, OSError, sqlite3.Error,
+             UnicodeDecodeError, UnicodeEncodeError, csv.Error, ValueError, KeyError, IndexError,
+             AttributeError, TypeError, AssertionError, RuntimeError, KeyboardInterrupt)
+    return next((kind.__name__ for kind in known if isinstance(error, kind)), "Exception")
+
+
 def _origin(error: BaseException) -> dict:
     """Expose only the innermost Observatory Python frame, never frame locals."""
     result = {}
@@ -322,8 +324,8 @@ class Diagnostics:
         return safe
 
     def emit(self, event: str, stage: str, *, scope=None, **fields):
-        if stage not in _STAGES:
-            raise ValueError("Invalid diagnostics stage")
+        if stage not in _STAGES or event not in {"start", "end", "progress", "warning", "error"}:
+            raise ValueError("Invalid diagnostics event")
         print(json.dumps({"event": event, "stage": stage, **self.context(scope or {}), **fields},
                          sort_keys=True), flush=True)
 
@@ -363,7 +365,7 @@ class Diagnostics:
         stage, context, elapsed = getattr(error, "_backfill_stage", (fallback, {}, 0))
         context = {**(scope or {}), **context, **getattr(error, "_observatory_archive_context", {})}
         code, fields = exception_code(error)
-        fields.update(_origin(error), elapsed_seconds=elapsed)
+        fields.update(_origin(error), elapsed_seconds=elapsed, exception_type=_exception_type(error))
         if action in {"abort", "stop"}:
             self.reasons[stage, code, action] += 1
             self.emit("error", stage, scope=context, code=code, action=action, **fields)

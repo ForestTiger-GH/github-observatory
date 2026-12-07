@@ -206,6 +206,24 @@ class HistoricalBackfillTest(unittest.TestCase):
         self.assertEqual(git(self.remote, "merge-base", self.remote_head(), published[0]), published[0])
         self.assertEqual(self.exact("text_lines_present", LAST, snapshot_source="reconstructed"), 2)
 
+    def test_remote_admission_is_counted_even_if_local_synchronization_fails(self):
+        diagnostics = backfill.Diagnostics(self.checkout)
+        real_git = publish._git
+
+        def fail_local_merge(arguments, repository, **kwargs):
+            if arguments[:2] == ["merge", "--ff-only"] and repository == self.checkout:
+                raise publish.PublicationError("git_merge_failed")
+            return real_git(arguments, repository, **kwargs)
+
+        with (mock.patch.object(backfill, "Diagnostics", return_value=diagnostics),
+              mock.patch.object(publish, "_git", side_effect=fail_local_merge)):
+            with self.assertRaisesRegex(publish.PublicationError, "git_merge_failed") as failure:
+                self.run_backfill()
+        self.assertEqual(diagnostics.totals["published_intervals"], 1)
+        self.assertGreater(diagnostics.totals["verified_scope_days"], 0)
+        self.assertNotEqual(self.remote_head(), self.base)
+        self.assertEqual(failure.exception._backfill_stage[0], "synchronization")
+
     def test_retryable_day_keeps_neighboring_work_and_census(self):
         measure = reconstruct._reconstruct_repository
         missed = dt.date.fromisoformat(CHANGE)
