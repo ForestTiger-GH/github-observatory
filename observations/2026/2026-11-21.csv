@@ -82,6 +82,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1169689333,=,flow.empty,,,,non_merge,,,complete,=,,,=,356296aaf6cf4a7da6d60ab985cbcf2fe3550e64213e4ae2a3ce608d05f7eb56,,,,
 1169689333,=,repository_present,,,,,,1,complete,2026-11-22T09:01:53Z,,,run_start_proxy,,,,,
 1169689579,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:32:41Z,,,git_reconstruction,,2026-11-18,2026-11-21,,
+1169689579,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T21:41:41Z,,,=,,2026-11-17,2026-11-21,,
+1169689579,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,056ebeee0896d7a6b333aa7dc499d6d2f45352f924c4868dc4b3606e89f66b4d,2026-11-17,2026-11-21,,
 1169689579,ForestTiger-GH/Compass,coverage.traffic_clones,,,,,,,complete,2026-12-05T09:57:34Z,,,source_observation,,,,,
 1169689579,=,coverage.traffic_paths,,,,,,,not_applicable,2026-11-22T09:01:53Z,,,run_start_proxy,,,,,
 1169689579,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
