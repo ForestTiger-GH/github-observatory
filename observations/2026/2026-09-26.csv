@@ -471,7 +471,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1382422717,ForestTiger-GH/newsflow,clones,,,,,,2,complete,2026-10-10T07:53:40Z,,,run_start_proxy,,,,,
 1382422717,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:12:19Z,,,git_reconstruction,,2026-09-24,2026-09-26,,
 1382422717,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-09-23,2026-09-26,,
-1382422717,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-09-23,2026-09-26,,
+1382422717,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T22:33:37Z,,,=,d7fa206375788b523cce077d3bbc00f580b24ec327260e3d6db63de491fa3b61,2026-09-23,2026-09-26,,
 1382422717,=,coverage.traffic_clones,,,,,,,complete,2026-10-10T07:53:40Z,,,run_start_proxy,,,,,
 1382422717,=,coverage.traffic_paths,,,,,,10,complete,2026-09-27T07:19:11Z,,,=,,,,,
 1382422717,=,coverage.traffic_referrers,,,,,,1,complete,=,,,=,,,,,
