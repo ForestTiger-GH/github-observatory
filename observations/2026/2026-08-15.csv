@@ -1,0 +1,3 @@
+repository_id,repository,metric,file_type,role,kind,channel,item,value,status,observed_at,window_start_utc,window_end_utc,time_basis,basis,scope_start_utc,scope_end_utc,reason,expected
+,,coverage.discovery,,,,,,,not_observed,,,,,,,,,
+1252551768,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:33:04Z,,,git_reconstruction,,2026-08-10,2026-08-15,,

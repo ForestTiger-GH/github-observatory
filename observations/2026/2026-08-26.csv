@@ -3,6 +3,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1169024420,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T16:07:14Z,,,git_reconstruction,,2026-07-28,2026-08-26,,
 1169024420,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T16:07:25Z,,,=,,2026-07-28,2026-08-26,,
 1169024420,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,35d17b10ef7f72fa16de6babac9a13e625efd8eb040544e1d9ecca0ccf82b7a2,2026-07-28,2026-08-26,,
+1169689579,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:32:41Z,,,git_reconstruction,,2026-08-22,2026-08-26,,
 1341646865,,characters_added,md,unknown,text,non_merge,,2011824,complete,,,,,,,,,
 1341646865,ForestTiger-GH/MADAR,commits,,,,non_merge,,9,complete,2026-12-06T17:27:13Z,,,source_observation,,,,,
 1341646865,=,coverage.flow_after,,,,non_merge,,32,complete,2026-12-06T17:27:46Z,,,=,7e38e0c68afef719e40c8a5acb53ed32d59bda85850a54d19e7f94da42031f38,,,,

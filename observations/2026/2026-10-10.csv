@@ -318,6 +318,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1391332301,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
 1391332301,=,coverage.traffic_views,,,,,,,complete,2026-10-28T07:43:18Z,,,=,,,,,
 1391332301,=,repository_present,,,,,,1,complete,2026-10-11T08:00:25Z,,,=,,,,,
+1400540520,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:36:14Z,,,git_reconstruction,,2026-10-02,2026-10-10,,
 1400540520,ForestTiger-GH/MADAR-supplements,coverage.traffic_clones,,,,,,,complete,2026-10-24T06:39:41Z,,,run_start_proxy,,,,,
 1400540520,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-11T08:00:25Z,,,=,,,,,
 1400540520,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
