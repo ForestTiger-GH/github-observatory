@@ -237,7 +237,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,ForestTiger-GH/tabularium,clones,,,,,,8,complete,2026-10-08T08:09:52Z,,,run_start_proxy,,,,,
 1375017353,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:09:34Z,,,git_reconstruction,,2026-09-24,2026-09-24,,
 1375017353,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-09-23,2026-09-24,,
-1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-09-23,2026-09-24,,
+1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:52:24Z,,,=,0985ec8dc87720ad1ae9c8dd9a048831fc369a9bf4f79138c378678165bada8d,2026-09-23,2026-09-24,,
 1375017353,=,coverage.traffic_clones,,,,,,,complete,2026-10-08T08:09:52Z,,,run_start_proxy,,,,,
 1375017353,=,coverage.traffic_paths,,,,,,10,complete,2026-09-25T06:50:11Z,,,=,,,,,
 1375017353,=,coverage.traffic_referrers,,,,,,1,complete,=,,,=,,,,,

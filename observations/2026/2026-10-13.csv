@@ -290,7 +290,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,=,coverage.history_channel,,,,merge_first_parent,,,complete,=,,,=,fffc1258bc8ba4160286b924ec88fc35ffde28a55f9d6e0abd5062abec44de65,,,,
 1375017353,=,coverage.history_channel,,,,non_merge,,,complete,=,,,=,5d6c405d4a90176d6007c7a4caa31c01436660c24cfe42bef23608c39c8ee063,,,,
 1375017353,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,git_reconstruction,,2026-10-13,2026-10-13,,
-1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-10-13,2026-10-13,,
+1375017353,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:52:24Z,,,=,0985ec8dc87720ad8c81b694aa40814618db50f111fba405d5b1a88aa3a8dbf5,2026-10-13,2026-10-13,,
 1375017353,=,coverage.traffic_clones,,,,,,,complete,2026-10-28T07:43:18Z,,,run_start_proxy,,,,,
 1375017353,=,coverage.traffic_paths,,,,,,10,complete,2026-10-14T06:53:31Z,,,=,,,,,
 1375017353,=,coverage.traffic_referrers,,,,,,5,complete,=,,,=,,,,,
