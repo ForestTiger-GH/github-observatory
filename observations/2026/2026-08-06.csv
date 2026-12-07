@@ -100,4 +100,6 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,,text_bytes_deleted,toml,configuration,text,non_merge,,148,complete,,,,,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,72,complete,2026-12-06T15:35:48Z,,,source_observation,,,,,
 1169689579,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:32:41Z,,,git_reconstruction,,2026-08-06,2026-08-06,,
+1169689579,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T21:38:04Z,,,=,,2026-08-05,2026-08-06,,
+1169689579,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,056ebeee0896d7a67b34d4771cff9bbbfce945868334d774463383061cf0ae8a,2026-08-05,2026-08-06,,
 1252551768,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:33:04Z,,,git_reconstruction,,2026-08-05,2026-08-06,,

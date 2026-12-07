@@ -49,6 +49,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,,text_bytes_deleted,py,unknown,text,non_merge,,300,complete,,,,,,,,,
 1144531837,=,unique_changed_paths,,,,non_merge,,11,complete,2026-12-06T15:35:36Z,,,source_observation,,,,,
 1169689579,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:32:41Z,,,git_reconstruction,,2026-08-04,2026-08-04,,
+1169689579,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T21:38:04Z,,,=,,2026-08-03,2026-08-04,,
+1169689579,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,056ebeee0896d7a69d033105feb7714e24a21b542466d68595afe8a9ec324d60,2026-08-03,2026-08-04,,
 1252551768,,characters_added,json,tests,text,merge_first_parent,,1452,complete,,,,,,,,,
 1252551768,,characters_added,json,unknown,text,merge_first_parent,,75,complete,,,,,,,,,
 1252551768,,characters_added,json,unknown,text,non_merge,,75,complete,,,,,,,,,
