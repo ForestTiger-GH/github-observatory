@@ -54,3 +54,5 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,,files_copied,csv,unknown,text,non_merge,,1,complete,,,,,,,,,
 1375017353,=,flow.empty,,,,merge_first_parent,,,complete,2026-12-07T13:01:31Z,,,source_observation,383512afdd3bab898e74f6de10dc034f182a3ae348f66b71bbd23c23edbe23f4,,,,
 1375017353,=,unique_changed_paths,,,,non_merge,,1,complete,=,,,=,,,,,
+1380517906,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T13:03:29Z,,,git_reconstruction,,2026-11-20,2026-12-06,,
+1380517906,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,6b5e5467af57cd17eb9701911cdd59f951fd4c24f479db53b9c30a434abda3ed,2026-11-20,2026-12-06,,
