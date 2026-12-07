@@ -375,6 +375,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1457151892,,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
 1460005411,,coverage.traffic_clones,,,,,,,complete,2026-11-17T09:53:19Z,,,run_start_proxy,,,,,
 1460005411,,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
+344921764,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T23:39:27Z,,,git_reconstruction,708c7a57a33b58a9e0d2b68c095cd5a5180e9f5f6e23d395e97ea62ddf3df177,2026-10-05,2026-11-03,,
 344921764,ForestTiger-GH/COTRA,coverage.traffic_clones,,,,,,,complete,2026-11-17T09:53:19Z,,,run_start_proxy,,,,,
 344921764,=,coverage.traffic_paths,,,,,,0,partial,2026-11-04T08:17:20Z,,,=,,,,,
 344921764,=,coverage.traffic_referrers,,,,,,0,partial,=,,,=,,,,,
