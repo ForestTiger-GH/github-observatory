@@ -51,7 +51,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1144531837,=,coverage.history_channel,,,,merge_first_parent,,,complete,2026-12-06T01:09:30Z,,,=,94b91867b7028d7cfbc1cc6095e1792b60b2d36f7f2831fdccd97a1e792f6c91,,,,
 1144531837,=,coverage.history_channel,,,,non_merge,,,complete,2026-12-06T10:20:47Z,,,=,1ffbebb84c864c599eab9650e72d9548e72ad6a7d6684abc869befdc5652bd76,,,,
 1144531837,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T01:09:30Z,,,git_reconstruction,,2026-11-29,2026-11-29,,
-1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-11-29,2026-11-29,,
+1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T11:16:08Z,,,=,13164d968a2beb559a518802da7f1a006037d4b9f5930ffe2655b913d948a7ef,2026-11-29,2026-11-29,,
 1144531837,=,coverage.traffic_clones,,,,,,,complete,2026-12-05T09:57:28Z,,,source_observation,,,,,
 1144531837,=,coverage.traffic_paths,,,,,,10,complete,2026-11-30T10:46:55Z,,,run_start_proxy,,,,,
 1144531837,=,coverage.traffic_referrers,,,,,,1,complete,=,,,=,,,,,
