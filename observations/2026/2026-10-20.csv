@@ -227,6 +227,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,=,repository_present,,,,,,1,complete,2026-10-21T06:46:30Z,,,=,,,,,
 1375017353,=,unique_clones,,,,,,2,complete,2026-11-03T08:49:19Z,,,=,,,,,
 1380517906,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:01:45Z,,,git_reconstruction,,2026-10-01,2026-10-20,,
+1380517906,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T13:02:49Z,,,=,,2026-09-30,2026-10-20,,
+1380517906,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,6b5e5467af57cd17eb9701911cdd59f951fd4c24f479db53b9c30a434abda3ed,2026-09-30,2026-10-20,,
 1380517906,ForestTiger-GH/mandat-forecast,coverage.traffic_clones,,,,,,,complete,2026-11-02T08:36:48Z,,,run_start_proxy,,,,,
 1380517906,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-21T06:46:30Z,,,=,,,,,
 1380517906,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
