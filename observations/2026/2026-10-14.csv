@@ -413,6 +413,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1414868554,=,coverage.history,,,,,,173,complete,2026-12-06T10:23:54Z,,,=,,,,,
 1414868554,=,coverage.history_channel,,,,merge_first_parent,,,complete,=,,,=,44565ddf65b44d91a334f703dee20ba49bc786c72a0740a7940b2470f6336406,,,,
 1414868554,=,coverage.history_channel,,,,non_merge,,,complete,2026-12-07T13:36:15Z,,,=,0934404a6ba17521fe6cd5b53dffefb0bca29371ac24b7c148d9b60167df9aa1,,,,
+1414868554,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T23:09:22Z,,,git_reconstruction,,2026-10-14,2026-10-14,,
+1414868554,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,e35f9e6b612af43340dd5f952d59e51bf450a588bb7358897e68dcb3dec27ef8,2026-10-14,2026-10-14,,
 1414868554,=,coverage.traffic_clones,,,,,,,complete,2026-10-28T07:43:18Z,,,run_start_proxy,,,,,
 1414868554,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-15T06:42:32Z,,,=,,,,,
 1414868554,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,

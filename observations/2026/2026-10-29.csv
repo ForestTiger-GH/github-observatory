@@ -180,6 +180,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1400540520,=,coverage.traffic_views,,,,,,,complete,2026-11-11T08:37:56Z,,,=,,,,,
 1400540520,=,repository_present,,,,,,1,complete,2026-10-30T07:53:08Z,,,=,,,,,
 1414868554,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:36:15Z,,,git_reconstruction,,2026-10-28,2026-10-29,,
+1414868554,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T23:09:22Z,,,=,,2026-10-27,2026-10-29,,
+1414868554,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,e35f9e6b612af4333f1b1141ee5700e50a2d757b867cccc6479ee35c0cf310ea,2026-10-27,2026-10-29,,
 1414868554,ForestTiger-GH/cyberseclex,coverage.traffic_clones,,,,,,,complete,2026-11-12T08:57:10Z,,,run_start_proxy,,,,,
 1414868554,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-30T07:53:08Z,,,=,,,,,
 1414868554,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
