@@ -4,7 +4,13 @@
 
 Start at `profiles/README.md`.
 
-Take chart images there as examples or demostration of author's work - *use direct embedding of PNG images in Markdown*.
+Take chart images there as examples or demostration of author's work - **use direct embedding of PNG images in Markdown**.
+The standard Markdown syntax is:
+> 
+> ![Chart title](https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-commits.png)
+> 
+
+The important detail is using raw.githubusercontent.com, which serves the image directly rather than the
 
 That route is for questions such as:
 
