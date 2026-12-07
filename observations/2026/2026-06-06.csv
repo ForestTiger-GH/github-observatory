@@ -297,3 +297,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1252551768,,text_bytes_deleted,yaml,knowledge,text,non_merge,,22730,complete,,,,,,,,,
 1252551768,=,unique_changed_paths,,,,merge_first_parent,,116,complete,2026-12-06T17:00:19Z,,,source_observation,,,,,
 1252551768,=,unique_changed_paths,,,,non_merge,,510,complete,2026-12-06T17:00:20Z,,,=,,,,,
+344921764,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T23:37:54Z,,,git_reconstruction,708c7a57a33b58a9e0d2b68c095cd5a5180e9f5f6e23d395e97ea62ddf3df177,2026-05-08,2026-06-06,,
