@@ -421,6 +421,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1414868554,=,unique_views,,,,,,1,complete,2026-11-29T09:38:24Z,,,run_start_proxy,,,,,
 1414868554,=,views,,,,,,76,complete,=,,,=,,,,,
 1419934225,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T13:36:43Z,,,git_reconstruction,,2026-10-20,2026-11-15,,
+1419934225,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-07T23:14:08Z,,,=,,2026-11-13,2026-11-15,,
+1419934225,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,b505f0c54ecbe5df0662d6556e630a35cfcac0d8fa44f24be823ddbf9292136a,2026-11-13,2026-11-15,,
 1419934225,ForestTiger-GH/cmemory,coverage.traffic_clones,,,,,,,complete,2026-11-29T09:38:24Z,,,run_start_proxy,,,,,
 1419934225,=,coverage.traffic_paths,,,,,,,not_applicable,2026-11-16T08:45:48Z,,,=,,,,,
 1419934225,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
