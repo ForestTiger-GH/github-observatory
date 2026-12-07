@@ -143,6 +143,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1368735394,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
 1368735394,=,coverage.traffic_views,,,,,,,complete,2026-10-30T07:53:08Z,,,=,,,,,
 1368735394,=,repository_present,,,,,,1,complete,2026-10-18T06:47:28Z,,,=,,,,,
+1370061357,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-07T12:47:34Z,,,git_reconstruction,,2026-10-14,2026-10-17,,
 1370061357,ForestTiger-GH/PROTOS,coverage.traffic_clones,,,,,,,complete,2026-10-31T07:43:08Z,,,run_start_proxy,,,,,
 1370061357,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-18T06:47:28Z,,,=,,,,,
 1370061357,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
