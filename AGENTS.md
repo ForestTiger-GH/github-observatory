@@ -4,7 +4,7 @@
 
 Start at `profiles/README.md`.
 
-Take chart images there as examples or demostration of author's work. 
+Take chart images there as examples or demostration of author's work - *use direct embedding of PNG images in Markdown*.
 
 That route is for questions such as:
 
