@@ -49,3 +49,4 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1353779596,,text_bytes_added,md,unknown,text,non_merge,,23990,complete,,,,,,,,,
 1353779596,,text_bytes_deleted,md,unknown,text,non_merge,,13424,complete,,,,,,,,,
 1353779596,=,unique_changed_paths,,,,non_merge,,1,complete,2026-12-06T17:31:36Z,,,source_observation,,,,,
+344921764,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T23:38:50Z,,,git_reconstruction,708c7a57a33b58a9e0d2b68c095cd5a5180e9f5f6e23d395e97ea62ddf3df177,2026-08-06,2026-09-04,,
