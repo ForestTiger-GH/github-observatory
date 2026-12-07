@@ -148,7 +148,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1365000063,=,coverage.history,,,,,,90,complete,2026-12-06T01:09:06Z,,,=,,,,,
 1365000063,=,coverage.history_channel,,,,non_merge,,,complete,2026-12-07T12:40:58Z,,,=,cefcb2792383cbf8102fb18f9bf290df9a52d993fef502f3f463515f0f85965d,,,,
 1365000063,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T01:09:06Z,,,git_reconstruction,,2026-09-10,2026-09-10,,
-1365000063,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-09-10,2026-09-10,,
+1365000063,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:41:21Z,,,=,a1e8dfe71179f7c05d4c3b26a616d02fd8e389cac59bf7e5783fdcf7860d96a2,2026-09-10,2026-09-10,,
 1365000063,,coverage.traffic_clones,,,,,,,complete,2026-09-29T07:39:41Z,,,run_start_proxy,,,,,
 1365000063,,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
 1365000063,,file_bytes_after,csv,research,text,non_merge,,6865583,complete,,,,,,,,,

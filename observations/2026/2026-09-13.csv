@@ -67,7 +67,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1365000063,,clones,,,,,,57,complete,2026-09-29T07:39:41Z,,,run_start_proxy,,,,,
 1365000063,,coverage.reconstructed_range,,,,,flow,,complete,2026-12-06T01:09:06Z,,,git_reconstruction,,2026-09-12,2026-09-13,,
 1365000063,,coverage.reconstructed_range,,,,,stock_reachable,,complete,=,,,=,,2026-09-11,2026-09-13,,
-1365000063,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,,2026-09-11,2026-09-13,,
+1365000063,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-07T12:41:21Z,,,=,a1e8dfe71179f7c00d0a266d43c90f8e00338102199b9aa4859b729944a8923c,2026-09-11,2026-09-13,,
 1365000063,,coverage.traffic_clones,,,,,,,complete,2026-09-29T07:39:41Z,,,run_start_proxy,,,,,
 1365000063,,coverage.traffic_views,,,,,,,complete,=,,,=,,,,,
 1365000063,,unique_clones,,,,,,36,complete,=,,,=,,,,,
