@@ -8,7 +8,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ## Portfolio activity and material stock
 
-**Reporting day: 6 December 2026 UTC** · **36 repositories** in the reporting portfolio.
+**Reporting day: 7 December 2026 UTC** · **36 repositories** in the reporting portfolio.
 
 The historical charts follow the reporting portfolio. File counts and volume come from the reconstructed Git tree at the close of each period. Volume counts stored blob bytes per tracked path.
 
@@ -44,7 +44,7 @@ Daily measurements for the last six calendar months.
 
 ## Tabularium audience
 
-Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **90 days observed**.
+Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **91 days observed**.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/tabularium-viewers.png"><img src="assets/readme/tabularium-viewers.png" width="100%" alt="Tabularium daily unique viewers from archived GitHub Traffic"></a>
 
