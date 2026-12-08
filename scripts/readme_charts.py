@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Sequence
@@ -51,6 +51,7 @@ _EXTRA_COLORS = ("#df92aa", "#9dd6ac", "#90a5ef", "#e6bca0")
 _MONTH_LABELS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _RC = {"font.family": "DejaVu Sans"}
 _PNG_DPI = 160
+_TITLE_HEIGHT = 60 / _PNG_DPI
 _BACKGROUND = LinearSegmentedColormap.from_list("observatory_background", ("#0c1627", "#172944"))
 _GRADIENT_AXIS = np.linspace(0.0, 0.5, 64)
 
@@ -61,11 +62,14 @@ def _save_png(figure: Figure, path: Path) -> None:
     )
 
 
-def _figure(width: float, height: float) -> Figure:
-    figure = Figure(figsize=(width, height), dpi=_PNG_DPI, facecolor="none")
+def _figure(width: float, height: float, *, title: str) -> Figure:
+    figure = Figure(figsize=(width, height + _TITLE_HEIGHT), dpi=_PNG_DPI, facecolor="none")
     background = BboxImage(figure.bbox, cmap=_BACKGROUND, interpolation="bilinear", origin="lower", zorder=-1)
     background.set_data(_GRADIENT_AXIS[:, None] + _GRADIENT_AXIS)
     figure.add_artist(background)
+    figure.text(0.45 / width, 1 - 0.14 / figure.get_figheight(), title,
+                ha="left", va="top", color="#ffffff", fontsize=16,
+                fontweight="semibold", zorder=10)
     return figure
 
 
@@ -84,13 +88,33 @@ def _style_axes(axes, *, fontsize: float) -> None:
     axes.set_axisbelow(True)
 
 
-def _date_axis(axes, periods: Sequence[Period], *, wide: bool) -> None:
-    if not periods:
+def _calendar_bounds(periods: Sequence[Period], interval: str) -> tuple[tuple[date, date], ...]:
+    """Reserve full calendar cells without extending the underlying evidence periods."""
+    if interval not in {"monthly", "weekly", "daily"}:
+        raise ValueError(f"Unknown chart interval {interval}")
+    bounds = []
+    for period in periods:
+        start, end = period.start, period.end
+        if interval == "monthly":
+            start = start.replace(day=1)
+            end = date(start.year + start.month // 12, start.month % 12 + 1, 1)
+        elif interval == "weekly":
+            start -= timedelta(days=start.weekday())
+            end = start + timedelta(days=7)
+        bounds.append((start, end))
+    return tuple(bounds)
+
+
+def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool) -> None:
+    if not bounds:
         axes.set_xticks([])
         return
-    start, end = periods[0].start, periods[-1].end
-    axes.set_xlim(date2num(start), date2num(end))
-    months = (end.year - start.year) * 12 + end.month - start.month + 1
+    start, end = bounds[0][0], bounds[-1][1]
+    first_day, last_day = date2num(start), date2num(end)
+    padding = (last_day - first_day) * 0.015
+    axes.set_xlim(first_day - padding, last_day + padding)
+    last_month = end - timedelta(days=1)
+    months = (last_month.year - start.year) * 12 + last_month.month - start.month + 1
     label_step = ceil(months / (20 if wide else 13))
     first_month = start.year * 12 + start.month - 1
 
@@ -143,12 +167,11 @@ def _coverage_marks(axes, positions: Sequence[float], points: Sequence[Point], d
         axes.scatter(zeros, [0] * len(zeros), s=9, color=_INK, linewidths=0, clip_on=False, zorder=5)
 
 
-def _stacks(axes, periods: Sequence[Period], points: Sequence[Point], colors: Mapping[str, str],
-            divisor: int, *, stock: bool) -> None:
-    dates = [(date2num(period.start), date2num(period.end)) for period in periods]
-    widths = [(end - start) * (0.62 if stock else 0.79) for start, end in dates]
-    positions = [end - width / 2 - 0.10 if stock else (start + end) / 2
-                 for (start, end), width in zip(dates, widths)]
+def _stacks(axes, bounds: Sequence[tuple[date, date]], points: Sequence[Point], colors: Mapping[str, str],
+            divisor: int) -> None:
+    dates = [(date2num(start), date2num(end)) for start, end in bounds]
+    widths = [(end - start) * 0.75 for start, end in dates]
+    positions = [(start + end) / 2 for start, end in dates]
     bottom = [0.0] * len(points)
     for key, color in colors.items():
         values = [point.totals.get(key, 0) / divisor for point in points]
@@ -170,7 +193,8 @@ def _time_line(axes, periods: Sequence[Period], points: Sequence[Point]) -> None
 
 
 def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[Point], *,
-                       unit: str, style: str, series: Mapping[str, str], wide: bool = False) -> None:
+                       title: str, interval: str, unit: str, style: str,
+                       series: Mapping[str, str], wide: bool = False) -> None:
     """Draw independent time panels with aligned month boundaries and coverage marks."""
     if len(periods) != len(points):
         raise ValueError("Every chart period requires an evidence point")
@@ -178,13 +202,17 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
         raise ValueError(f"Unknown chart style {style}")
     if any(not point.totals.keys() <= series.keys() for point in points):
         raise ValueError("Chart series must include all point categories")
+    bounds = _calendar_bounds(periods, interval)
     divisor = 1_048_576 if unit == "MiB" else 1
     highest = max((point.total or 0 for point in points), default=0) / divisor
     with rc_context(_RC):
-        figure = _figure(11.25, 3.75) if wide else _figure(5.5, 3.45)
-        axes = figure.add_axes((0.090, 0.25, 0.88, 0.68) if wide else (0.15, 0.34, 0.81, 0.59))
+        width, height = (11.25, 3.75) if wide else (5.5, 3.45)
+        figure = _figure(width, height, title=title)
+        scale = height / figure.get_figheight()
+        left, bottom, plot_width, plot_height = (0.090, 0.25, 0.88, 0.68) if wide else (0.15, 0.34, 0.81, 0.59)
+        axes = figure.add_axes((left, bottom * scale, plot_width, plot_height * scale))
         _style_axes(axes, fontsize=11.5)
-        _date_axis(axes, periods, wide=wide)
+        _date_axis(axes, bounds, wide=wide)
         axes.set_ylim(0, highest * 1.12 if highest else 1)
         axes.set_ylabel(unit, color=_MUTED, fontsize=11 if wide else 10)
         axes.yaxis.set_major_locator(MaxNLocator(4, integer=(unit != "MiB"), min_n_ticks=2))
@@ -195,23 +223,24 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
             handles = [Line2D([], [], color=_ACCENT, label=label) for label in series.values()]
         else:
             colors = _series_colors(series, roles=(unit == "file operations"))
-            _stacks(axes, periods, points, colors, divisor, stock=(style == "stacked-stock"))
+            _stacks(axes, bounds, points, colors, divisor)
             handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, label))
                        for key, label in series.items()]
         figure.legend(handles=[*handles, *_coverage_handles()], loc="lower center",
-                      bbox_to_anchor=(0.5, 0.015), fontsize=10.4 if wide else 10.0,
+                      bbox_to_anchor=(0.5, 0.015 * scale), fontsize=10.4 if wide else 10.0,
                       ncols=5 if wide else 3, columnspacing=1.1, handlelength=1.0,
                       handletextpad=0.45, frameon=False, labelcolor=_INK)
         _save_png(figure, path)
 
 
-def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]]) -> None:
+def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]], *, title: str) -> None:
     """Draw counts by language on a common scale with lower-bound markers."""
     color = "#af99f1"
     with rc_context(_RC):
         height = max(3.0, 1.45 + 0.35 * len(entries))
-        figure = _figure(11.25, height)
-        axes = figure.add_axes((0.20, 0.68 / height, 0.74, 1 - 0.94 / height))
+        figure = _figure(11.25, height, title=title)
+        total_height = figure.get_figheight()
+        axes = figure.add_axes((0.20, 0.68 / total_height, 0.74, (height - 0.94) / total_height))
         _style_axes(axes, fontsize=11)
         axes.grid(axis="x", color=_GRID, linewidth=0.6)
         axes.xaxis.set_major_locator(MaxNLocator(6, integer=True, min_n_ticks=2))
@@ -229,6 +258,6 @@ def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]]) -
             axes.annotate(f"{count:,}" if complete else f"≥ {count:,}", (count, position),
                           xytext=(6, 0), textcoords="offset points", va="center", color=_INK, fontsize=10)
         handles = [Patch(color=color, label="Tracked files"), *_coverage_handles()[:2]]
-        figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.021),
+        figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.021 * height / total_height),
                       ncols=3, fontsize=10, frameon=False, labelcolor=_INK)
         _save_png(figure, path)

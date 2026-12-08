@@ -4,14 +4,14 @@ import struct
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
-from readme_data import Period, read_dashboard, reporting_periods
+from readme_data import Period, Point, read_dashboard, reporting_periods
 
 
 TABULARIUM = "1375017353"
@@ -60,10 +60,136 @@ class ReadmePeriodsTests(unittest.TestCase):
 
         figure, axes = pyplot.subplots()
         self.addCleanup(pyplot.close, figure)
-        _date_axis(axes, (Period(date(2026, 1, 3), date(2026, 4, 4)),), wide=False)
+        _date_axis(axes, ((date(2026, 1, 3), date(2026, 4, 4)),), wide=False)
         self.assertEqual([dates.num2date(tick).date() for tick in axes.get_xticks()], [
             date(2026, 2, 1), date(2026, 3, 1), date(2026, 4, 1),
         ])
+
+
+@unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
+class ReadmeChartLayoutTests(unittest.TestCase):
+    def render_series(self, periods, points, *, interval="daily", style="stacked-events"):
+        from readme_charts import render_time_series
+
+        with patch("readme_charts._save_png") as save:
+            render_time_series(
+                Path("unused.png"), periods, points, title="Commits by sector", interval=interval,
+                unit="commits", style=style, series={"data": "Data"}, wide=True,
+            )
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        return figure
+
+    def test_partial_months_keep_full_calendar_cells_without_extending_evidence(self):
+        from readme_charts import _calendar_bounds
+
+        for year, month, days, following in (
+            (2026, 12, (1, 15, 31), date(2027, 1, 1)),
+            (2027, 1, (1, 15, 31), date(2027, 2, 1)),
+            (2028, 2, (1, 15, 29), date(2028, 3, 1)),
+        ):
+            for day in days:
+                with self.subTest(year=year, month=month, day=day):
+                    as_of = date(year, month, day)
+                    period = reporting_periods(as_of)["monthly"][-1]
+                    self.assertEqual(_calendar_bounds((period,), "monthly"), (
+                        (date(year, month, 1), following),
+                    ))
+                    self.assertEqual(period.end, as_of + timedelta(days=1))
+
+    def test_first_and_last_weeks_use_full_cells_while_daily_dates_stay_exact(self):
+        from readme_charts import _calendar_bounds
+
+        periods = reporting_periods(date(2027, 1, 5))
+        self.assertEqual(_calendar_bounds(periods["weekly"], "weekly"), (
+            (date(2026, 12, 28), date(2027, 1, 4)),
+            (date(2027, 1, 4), date(2027, 1, 11)),
+        ))
+        self.assertEqual(periods["weekly"][0].start, date(2027, 1, 1))
+        self.assertEqual(periods["weekly"][-1].end, date(2027, 1, 6))
+        monday = reporting_periods(date(2026, 12, 7))["weekly"][-1]
+        self.assertEqual(_calendar_bounds((monday,), "weekly"), (
+            (date(2026, 12, 7), date(2026, 12, 14)),
+        ))
+        self.assertEqual(_calendar_bounds(periods["daily"], "daily"),
+                         tuple((period.start, period.end) for period in periods["daily"]))
+
+    def test_exclusive_year_end_and_padding_do_not_add_a_month_tick(self):
+        from matplotlib import dates
+
+        for as_of, count, first_label, last_label in (
+            (date(2026, 12, 7), 12, "Jan", "Dec"),
+            (date(2027, 1, 1), 13, "Jan\n2026", "Jan\n2027"),
+        ):
+            with self.subTest(as_of=as_of):
+                periods = reporting_periods(as_of)["monthly"]
+                figure = self.render_series(periods, (Point({}, 0, 1),) * len(periods), interval="monthly")
+                axes = figure.axes[0]
+                ticks = axes.get_xticks()
+                self.assertEqual(len(ticks), count)
+                self.assertTrue(all(dates.num2date(tick).day == 1 for tick in ticks))
+                self.assertEqual(axes.xaxis.get_major_formatter()(ticks[0], 0), first_label)
+                self.assertEqual(axes.xaxis.get_major_formatter()(ticks[-1], count - 1), last_label)
+
+    def test_event_and_stock_bars_align_with_room_at_both_calendar_edges(self):
+        from matplotlib.dates import date2num
+
+        periods = (Period(date(2026, 11, 1), date(2026, 12, 1)),
+                   Period(date(2026, 12, 1), date(2026, 12, 8)))
+        points = (Point({"data": 5}, 1, 1), Point({"data": 7}, 1, 1))
+        geometries = []
+        for style in ("stacked-events", "stacked-stock"):
+            figure = self.render_series(periods, points, interval="monthly", style=style)
+            axes = figure.axes[0]
+            left, right = axes.get_xlim()
+            self.assertLess(left, date2num(date(2026, 11, 1)))
+            self.assertGreater(right, date2num(date(2027, 1, 1)))
+            self.assertAlmostEqual(date2num(date(2026, 11, 1)) - left,
+                                   right - date2num(date(2027, 1, 1)))
+            bars = [(bar.get_x(), bar.get_width(), bar.get_height()) for bar in axes.patches]
+            self.assertEqual(len(bars), 2)
+            self.assertEqual([height for _, _, height in bars], [5, 7])
+            self.assertAlmostEqual(bars[0][0] + bars[0][1] / 2, date2num(date(2026, 11, 16)))
+            self.assertAlmostEqual(bars[1][0] + bars[1][1] / 2, date2num(date(2026, 12, 16)) + 0.5)
+            self.assertEqual([width for _, width, _ in bars], [22.5, 23.25])
+            self.assertTrue(all(left < x < x + width < right for x, width, _ in bars))
+            geometries.append(bars)
+        self.assertEqual(*geometries)
+
+    def test_zero_subtotal_and_gap_remain_distinct_at_their_calendar_centers(self):
+        from math import isnan
+        from matplotlib.collections import PathCollection
+        from matplotlib.dates import date2num
+
+        periods = tuple(Period(date(2026, 1, day), date(2026, 1, day + 1)) for day in range(1, 5))
+        points = (Point({"data": 0}, 1, 1), Point({"data": 7}, 0, 1),
+                  Point({}, 0, 1), Point({"data": 4}, 1, 1))
+        positions = [date2num(period.start) + 0.5 for period in periods]
+        for style in ("stacked-events", "stacked-stock", "line"):
+            with self.subTest(style=style):
+                axes = self.render_series(periods, points, style=style).axes[0]
+                markers = sorted(tuple(offset) for collection in axes.collections
+                                 if isinstance(collection, PathCollection) for offset in collection.get_offsets())
+                self.assertEqual(markers, [(positions[0], 0), (positions[1], 7)])
+                if style == "line":
+                    values = axes.lines[0].get_ydata()
+                    self.assertEqual(list(axes.lines[0].get_xdata()), positions)
+                    self.assertEqual((values[0], values[3]), (0, 4))
+                    self.assertTrue(isnan(values[1]) and isnan(values[2]))
+                else:
+                    self.assertEqual([bar.get_height() for bar in axes.patches], [7, 4])
+
+    def test_language_header_has_fixed_height_for_empty_and_long_rankings(self):
+        from readme_charts import render_language_bars
+
+        for count, height in ((0, 540), (13, 1020)):
+            with self.subTest(count=count), patch("readme_charts._save_png") as save:
+                entries = [(f"Language {index}", 20 - index, True) for index in range(count)]
+                render_language_bars(Path("unused.png"), entries, title="Implementation files by language")
+                figure = save.call_args.args[0]
+                self.addCleanup(figure.clear)
+                self.assertAlmostEqual(figure.bbox.height, height)
+                self.assertEqual([text.get_text() for text in figure.texts], ["Implementation files by language"])
 
 
 class ReadmeDashboardTests(unittest.TestCase):
@@ -202,18 +328,51 @@ class ReadmeDashboardTests(unittest.TestCase):
         for index, call in enumerate(calls[:9]):
             self.assertEqual(call.kwargs["style"], "stacked-events" if index % 3 == 0 else "stacked-stock")
             self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
+            interval = ("monthly", "weekly", "daily")[index // 3]
+            metric = ("commits", "tracked files", "tracked file volume")[index % 3]
+            self.assertEqual(call.kwargs["interval"], interval)
+            self.assertEqual(call.kwargs["title"], f"{interval.title()} {metric} by sector")
         for call in calls:
             self.assertTrue(call.kwargs["wide"])
             self.assertEqual(call.args[0].suffix, ".png")
+        self.assertEqual((calls[9].kwargs["interval"], calls[9].kwargs["title"]),
+                         ("daily", "Tabularium · Daily unique viewers"))
+        self.assertEqual((calls[10].kwargs["interval"], calls[10].kwargs["title"]),
+                         ("monthly", "Monthly file operations by material role"))
         renderer.render_language_bars.assert_called_once()
         self.assertEqual(renderer.render_language_bars.call_args.args[0].name, "implementation-languages.png")
+        self.assertEqual(renderer.render_language_bars.call_args.kwargs["title"], "Implementation files by language")
+        from render_readme import dashboard_markdown
+
+        markdown = dashboard_markdown(self.dashboard)
+        for call in [*calls, renderer.render_language_bars.call_args]:
+            self.assertIn(f'alt="{call.kwargs["title"]}"', markdown)
 
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
     def test_build_charts_writes_only_png_files(self):
+        from matplotlib.colors import to_rgba
+        import readme_charts
         from render_readme import ASSETS, build_charts
 
-        with tempfile.TemporaryDirectory() as output:
+        with tempfile.TemporaryDirectory() as output, patch(
+            "readme_charts._save_png", wraps=readme_charts._save_png,
+        ) as save:
             build_charts(self.dashboard, Path(output))
+            self.assertEqual(save.call_count, 12)
+            for call in save.call_args_list:
+                figure = call.args[0]
+                self.addCleanup(figure.clear)
+                with self.subTest(header=call.args[1].name):
+                    self.assertEqual(len(figure.texts), 1)
+                    title = figure.texts[0]
+                    self.assertTrue(title.get_text())
+                    self.assertEqual(to_rgba(title.get_color()), (1, 1, 1, 1))
+                    bounds = title.get_window_extent(figure.canvas.get_renderer())
+                    self.assertGreater(bounds.x0, 0)
+                    self.assertLess(bounds.x0, figure.bbox.width / 10)
+                    self.assertLess(bounds.x1, figure.bbox.width)
+                    self.assertLess(bounds.y1, figure.bbox.height)
+                    self.assertGreater(bounds.y0, figure.axes[0].bbox.y1)
             files = sorted((Path(output) / ASSETS).iterdir())
             self.assertEqual(len(files), 12)
             for path in files:
@@ -224,9 +383,9 @@ class ReadmeDashboardTests(unittest.TestCase):
                     self.assertEqual((chunk_size, chunk_type), (13, b"IHDR"))
                     self.assertEqual(width, 1800)
                     if path.name == "implementation-languages.png":
-                        self.assertGreaterEqual(height, 480)
+                        self.assertGreaterEqual(height, 540)
                     else:
-                        self.assertEqual(height, 600)
+                        self.assertEqual(height, 660)
 
 
 if __name__ == "__main__":

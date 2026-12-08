@@ -28,6 +28,9 @@ ROWS = (
 TABULARIUM = 'tabularium-viewers'
 ROLES = 'material-roles'
 LANGUAGES = 'implementation-languages'
+TABULARIUM_TITLE = 'Tabularium · Daily unique viewers'
+ROLES_TITLE = 'Monthly file operations by material role'
+LANGUAGES_TITLE = 'Implementation files by language'
 
 
 def chart_path(name: str) -> Path:
@@ -54,7 +57,8 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     parts.append(
         'The historical charts follow the reporting portfolio. '
         'File counts and volume come from the reconstructed Git tree at the close of each period. '
-        'Volume counts stored blob bytes per tracked path.'
+        'Volume counts stored blob bytes per tracked path. '
+        'Bars occupy full calendar intervals; values cover only the reporting window.'
     )
     for key, title, description in ROWS:
         parts.extend([f'### {title}', description])
@@ -68,13 +72,13 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
         '## Tabularium audience',
         'Daily unique viewers over the last six calendar months, from archived GitHub Traffic. '
         f'**{observed_viewer_days:,} days observed**.',
-        wide_image(TABULARIUM, 'Tabularium daily unique viewers from archived GitHub Traffic'),
+        wide_image(TABULARIUM, TABULARIUM_TITLE),
         '## Material work by role',
         'Monthly file operations in ordinary commits, grouped by material purpose.',
-        wide_image(ROLES, 'Monthly ordinary-commit file operations by material role'),
+        wide_image(ROLES, ROLES_TITLE),
         '## Implementation languages',
         'Tracked implementation files by classified language in the observed stock.',
-        wide_image(LANGUAGES, 'Implementation file count by classified language'),
+        wide_image(LANGUAGES, LANGUAGES_TITLE),
     ])
     return '\n\n'.join(parts)
 
@@ -93,23 +97,25 @@ def build_charts(dashboard: Dashboard, output: Path) -> None:
     from readme_charts import render_language_bars, render_time_series
 
     (output / ASSETS).mkdir(parents=True, exist_ok=True)
-    for key, _, _ in ROWS:
+    for key, row_title, _ in ROWS:
         row = dashboard.rows[key]
-        for metric, _, unit in METRICS:
+        for metric, metric_title, unit in METRICS:
             render_time_series(
                 output / chart_path(f'{key}-{metric}'), row.periods, getattr(row, metric), unit=unit,
                 style='stacked-events' if metric == 'commits' else 'stacked-stock', series=dashboard.sector_labels,
-                wide=True,
+                title=f'{row_title} {metric_title.lower()} by sector', interval=key, wide=True,
             )
     render_time_series(
         output / chart_path(TABULARIUM), dashboard.rows['daily'].periods, dashboard.viewers,
-        unit='unique viewers', style='line', series={'tabularium': 'Tabularium'}, wide=True,
+        unit='unique viewers', style='line', series={'tabularium': 'Tabularium'},
+        title=TABULARIUM_TITLE, interval='daily', wide=True,
     )
     render_time_series(
         output / chart_path(ROLES), dashboard.rows['monthly'].periods, dashboard.roles,
-        unit='file operations', style='stacked-events', series=dashboard.role_labels, wide=True,
+        unit='file operations', style='stacked-events', series=dashboard.role_labels,
+        title=ROLES_TITLE, interval='monthly', wide=True,
     )
-    render_language_bars(output / chart_path(LANGUAGES), dashboard.languages)
+    render_language_bars(output / chart_path(LANGUAGES), dashboard.languages, title=LANGUAGES_TITLE)
 
 
 def main(argv: list[str] | None = None) -> int:

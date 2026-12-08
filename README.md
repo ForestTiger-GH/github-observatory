@@ -10,7 +10,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 **Reporting day: 7 December 2026 UTC** · **36 repositories** in the reporting portfolio.
 
-The historical charts follow the reporting portfolio. File counts and volume come from the reconstructed Git tree at the close of each period. Volume counts stored blob bytes per tracked path.
+The historical charts follow the reporting portfolio. File counts and volume come from the reconstructed Git tree at the close of each period. Volume counts stored blob bytes per tracked path. Bars occupy full calendar intervals; values cover only the reporting window.
 
 ### Monthly
 
@@ -46,19 +46,19 @@ Daily measurements for the last six calendar months.
 
 Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **91 days observed**.
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/tabularium-viewers.png"><img src="assets/readme/tabularium-viewers.png" width="100%" alt="Tabularium daily unique viewers from archived GitHub Traffic"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/tabularium-viewers.png"><img src="assets/readme/tabularium-viewers.png" width="100%" alt="Tabularium · Daily unique viewers"></a>
 
 ## Material work by role
 
 Monthly file operations in ordinary commits, grouped by material purpose.
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/material-roles.png"><img src="assets/readme/material-roles.png" width="100%" alt="Monthly ordinary-commit file operations by material role"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/material-roles.png"><img src="assets/readme/material-roles.png" width="100%" alt="Monthly file operations by material role"></a>
 
 ## Implementation languages
 
 Tracked implementation files by classified language in the observed stock.
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/implementation-languages.png"><img src="assets/readme/implementation-languages.png" width="100%" alt="Implementation file count by classified language"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/implementation-languages.png"><img src="assets/readme/implementation-languages.png" width="100%" alt="Implementation files by language"></a>
 
 <!-- readme-dashboard:end -->
 
