@@ -49,6 +49,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1169689579,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
 1169689579,=,coverage.traffic_views,,,,,,,complete,2026-11-07T07:58:47Z,,,=,,,,,
 1169689579,=,repository_present,,,,,,1,complete,2026-10-25T07:05:44Z,,,=,,,,,
+1252551768,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-08T13:40:04Z,,,git_reconstruction,,2026-10-18,2026-10-24,,
+1252551768,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,acd0630b28395de445c98c89dd08691cfe6d7b4cded01aa23b94bea183c9f280,2026-10-18,2026-10-24,,
 1252551768,ForestTiger-GH/AppDock,coverage.traffic_clones,,,,,,,complete,2026-11-06T08:44:21Z,,,run_start_proxy,,,,,
 1252551768,=,coverage.traffic_paths,,,,,,,not_applicable,2026-10-25T07:05:44Z,,,=,,,,,
 1252551768,=,coverage.traffic_referrers,,,,,,,not_applicable,=,,,=,,,,,
