@@ -4,6 +4,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1124795931,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-06T15:28:37Z,,,=,,2026-07-27,2026-08-25,,
 1124795931,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,390cbcf87be6eb81c3b65c7521e01781b23f98caca9e6c9011d3626f6beb6e24,2026-07-27,2026-08-25,,
 1144531837,,coverage.reconstructed_range,,,,,stock_tree,,complete,2026-12-06T15:35:13Z,,,git_reconstruction,13164d968a2beb55f88901b0e72ffff614aeb44027e2968c808fa805905417eb,2026-08-19,2026-08-25,,
+1252551768,,coverage.reconstructed_range,,,,,stock_reachable,,complete,2026-12-08T13:38:17Z,,,git_reconstruction,,2026-08-19,2026-08-25,,
+1252551768,,coverage.reconstructed_range,,,,,stock_tree,,complete,=,,,=,acd0630b28395de43a83f546e4b82e43db0fbeff1cac4d3d67fc715e0cf096aa,2026-08-19,2026-08-25,,
 1341646865,,characters_added,md,unknown,text,non_merge,,4569307,complete,,,,,,,,,
 1341646865,ForestTiger-GH/MADAR,commits,,,,non_merge,,5,complete,2026-12-06T17:27:13Z,,,source_observation,,,,,
 1341646865,=,coverage.flow_after,,,,non_merge,,48,complete,2026-12-06T17:27:45Z,,,=,35194b07b510c0f06ea8541e74f129a1a8c3eddc32df118f9142e34997482327,,,,
