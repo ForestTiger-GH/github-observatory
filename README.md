@@ -12,7 +12,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ### Portfolio totals
 
-All available history for the reporting portfolio, with points at month end and on the reporting day. The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
+The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-commits.png"><img src="assets/readme/portfolio-total-commits.png" width="100%" alt="Cumulative commits"></a>
 

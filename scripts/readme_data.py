@@ -264,7 +264,6 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
                for row in metadata.read(metadata.path_for(root))
                if row["created_at"] and row["repository_id"] in repository_ids}
     history_start = _history_start(root, as_of, repositories, created)
-    total_periods = _periods(history_start, as_of + _DAY, lambda day: _shift_month(day.replace(day=1), 1))
     start = min(history_start, *(row[0].start for row in periods.values()))
     context = analytics.ReadContext(root, start, as_of)
 
@@ -276,7 +275,8 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
         if isinstance(scope.value, int) and day < applicable_from[scope.repository_id]:
             applicable_from[scope.repository_id] = day
 
-    stock_periods = (total_periods, periods["monthly"], periods["weekly"])
+    total_periods = periods["monthly"]
+    stock_periods = (total_periods, periods["weekly"])
     stock_dates = sorted({period.end - _DAY for row in stock_periods for period in row})
     stock: dict[date, dict[str, Point]] = {}
     for day in stock_dates:

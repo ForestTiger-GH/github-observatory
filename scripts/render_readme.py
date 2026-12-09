@@ -67,7 +67,7 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     )
     parts.extend([
         '### Portfolio totals',
-        'All available history for the reporting portfolio, with points at month end and on the reporting day. '
+        'The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. '
         'The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. '
         'Tracked file volume sums stored Git blob sizes per path.',
         wide_image(TOTAL_COMMITS, TOTAL_COMMITS_TITLE),

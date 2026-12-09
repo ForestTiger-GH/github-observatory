@@ -17,7 +17,7 @@ from readme_data import Period, Point, read_dashboard, reporting_periods
 
 TABULARIUM = "1375017353"
 OTHER_REPOSITORY = "1"
-CLOCK = "2026-01-08T02:03:00Z"
+CLOCK = "2026-03-08T02:03:00Z"
 PYTHON_FILE = dict(file_type="py", role="implementation", kind="text")
 
 
@@ -314,7 +314,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         incomplete_volume = row.volume[-1]
         self.assertEqual((incomplete_volume.complete_scopes, incomplete_volume.expected_scopes), (3, 4))
 
-    def test_portfolio_prefix_uses_compact_and_precreation_evidence_across_a_gap(self):
+    def test_portfolio_prefix_starts_in_2026_and_preserves_coverage_across_a_gap(self):
         with tempfile.TemporaryDirectory() as output:
             root = Path(output)
             evidence = root / "observations"
@@ -332,8 +332,16 @@ class ReadmeDashboardTests(unittest.TestCase):
             daily.write_day(evidence, "2025-10-30", [
                 *commit_counts(TABULARIUM, 4, 2), *file_flow(TABULARIUM, 2, 4, 8),
             ])
-            daily.write_day(evidence, "2025-10-31", commit_counts(TABULARIUM, 0, 0))
             daily.write_day(evidence, "2025-12-31", commit_counts(TABULARIUM, 3, 1))
+            daily.write_day(evidence, "2026-01-30", [
+                daily.row("coverage.reconstructed_range", repository, item="history", status="complete",
+                          observed_at=CLOCK, time_basis="git_reconstruction",
+                          scope_start_utc=start, scope_end_utc="2026-01-30")
+                for repository, start in ((TABULARIUM, "2026-01-01"), (OTHER_REPOSITORY, "2026-01-06"))
+            ])
+            daily.write_day(evidence, "2026-01-31", [
+                *commit_counts(TABULARIUM, 2, 1), *commit_counts(OTHER_REPOSITORY, 2, 0),
+            ])
             reconstructed = []
             for repository, files, volume in ((TABULARIUM, 2, 25), (OTHER_REPOSITORY, 1, 10)):
                 reconstructed.extend([
@@ -342,23 +350,25 @@ class ReadmeDashboardTests(unittest.TestCase):
                     observation("coverage.stock_bytes", repository, value=files),
                     dict(observation("file_bytes_present", repository, value=volume), **PYTHON_FILE),
                 ])
-            _, checks = daily.merge_state(evidence, "2026-01-06", reconstructed, source="reconstructed")
-            daily.write_day(evidence, "2026-01-06", [
+            _, checks = daily.merge_state(evidence, "2026-03-06", reconstructed, source="reconstructed")
+            daily.write_day(evidence, "2026-03-06", [
                 *checks,
                 observation("coverage.discovery", value=2),
                 observation("repository_present", TABULARIUM, value=1),
                 observation("repository_present", OTHER_REPOSITORY, value=1),
                 *commit_counts(TABULARIUM, 0, 0), *commit_counts(OTHER_REPOSITORY, 1, 0),
             ])
-            dashboard = read_dashboard(root, through=date(2026, 1, 6))
+            dashboard = read_dashboard(root, through=date(2026, 3, 6))
         totals = dashboard.totals
         self.assertEqual(totals.periods, (
-            Period(date(2025, 10, 28), date(2025, 11, 1)), Period(date(2025, 11, 1), date(2025, 12, 1)),
-            Period(date(2025, 12, 1), date(2026, 1, 1)), Period(date(2026, 1, 1), date(2026, 1, 7)),
+            Period(date(2026, 1, 1), date(2026, 2, 1)), Period(date(2026, 2, 1), date(2026, 3, 1)),
+            Period(date(2026, 3, 1), date(2026, 3, 7)),
         ))
+        monthly = dashboard.rows["monthly"]
+        self.assertEqual(totals.periods, monthly.periods)
         self.assertEqual([(point.total, point.complete) for point in totals.commits],
-                         [(6, True), (None, False), (10, False), (11, False)])
-        self.assertEqual(totals.commits[0].expected_scopes, 8)
+                         [(5, True), (None, False), (6, False)])
+        self.assertEqual(totals.commits[0].expected_scopes, (31 + 26) * 2)
         row = dashboard.rows["daily"]
         imported = next(index for index, period in enumerate(row.periods) if period.start == date(2025, 10, 30))
         self.assertEqual((row.files[imported].total, row.files[imported].complete), (2, True))
@@ -366,7 +376,8 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertIsNone(totals.files[0].total)
         self.assertEqual((totals.files[-1].total, totals.files[-1].complete), (3, True))
         self.assertEqual((totals.volume[-1].total, totals.volume[-1].complete), (35, True))
-        self.assertEqual(totals.files[-1].total, dashboard.rows["monthly"].files[-1].total)
+        self.assertEqual(totals.files, monthly.files)
+        self.assertEqual(totals.volume, monthly.volume)
 
     def test_stock_uses_reconstructed_period_end_without_carrying_or_using_observed(self):
         row = self.dashboard.rows["weekly"]
@@ -425,7 +436,8 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(linked_image, line) for line in image_lines))
         self.assertEqual(readme.count("6 January 2026 UTC"), 1)
         self.assertEqual(readme.count("UTC"), 1)
-        self.assertLess(readme.index("### Portfolio totals"), readme.index("### Monthly"))
+        totals_section = readme[readme.index("### Portfolio totals"):readme.index("### Monthly")]
+        self.assertIn("January 2026", totals_section)
         for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Tabularium audience")):
             body = readme.split(f"### {title}\n", 1)[1]
             following = f"### {next_title}" if next_title != "Tabularium audience" else f"## {next_title}"
