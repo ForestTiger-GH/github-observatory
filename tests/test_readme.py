@@ -314,6 +314,17 @@ class ReadmeDashboardTests(unittest.TestCase):
         incomplete_volume = row.volume[-1]
         self.assertEqual((incomplete_volume.complete_scopes, incomplete_volume.expected_scopes), (3, 4))
 
+    def test_period_file_metrics_keep_known_subtotals_and_endpoint_coverage(self):
+        monthly = self.dashboard.rows["monthly"]
+        weekly = self.dashboard.rows["weekly"]
+        for points, expected in (
+            (monthly.files, [Point({"data": 4, "others": 0}, 5, 7)]),
+            (monthly.volume, [Point({"data": 39, "others": 0}, 9, 14)]),
+            (weekly.files, [Point({"data": 3}, 1, 3), Point({"data": 1, "others": 0}, 4, 4)]),
+            (weekly.volume, [Point({"data": 30}, 2, 6), Point({"data": 9, "others": 0}, 7, 8)]),
+        ):
+            self.assertEqual(list(points), expected)
+
     def test_portfolio_prefix_starts_in_2026_and_preserves_coverage_across_a_gap(self):
         with tempfile.TemporaryDirectory() as output:
             root = Path(output)
@@ -333,14 +344,26 @@ class ReadmeDashboardTests(unittest.TestCase):
                 *commit_counts(TABULARIUM, 4, 2), *file_flow(TABULARIUM, 2, 4, 8),
             ])
             daily.write_day(evidence, "2025-12-31", commit_counts(TABULARIUM, 3, 1))
+            daily.write_day(evidence, "2026-01-23", [
+                daily.row("coverage.reconstructed_range", TABULARIUM, item="flow", status="complete",
+                          observed_at=CLOCK, time_basis="git_reconstruction",
+                          scope_start_utc="2026-01-01", scope_end_utc="2026-01-23"),
+            ])
+            daily.write_day(evidence, "2026-01-24", [
+                *commit_counts(TABULARIUM, 1, 0), *file_flow(TABULARIUM, 2, 4, 8),
+            ])
+            daily.write_day(evidence, "2026-01-25", [
+                *commit_counts(TABULARIUM, 1, 0), *file_flow(TABULARIUM, 2, 8, 10),
+            ])
             daily.write_day(evidence, "2026-01-30", [
-                daily.row("coverage.reconstructed_range", repository, item="history", status="complete",
+                daily.row("coverage.reconstructed_range", repository, item="flow", status="complete",
                           observed_at=CLOCK, time_basis="git_reconstruction",
                           scope_start_utc=start, scope_end_utc="2026-01-30")
-                for repository, start in ((TABULARIUM, "2026-01-01"), (OTHER_REPOSITORY, "2026-01-06"))
+                for repository, start in ((TABULARIUM, "2026-01-26"), (OTHER_REPOSITORY, "2026-01-06"))
             ])
             daily.write_day(evidence, "2026-01-31", [
-                *commit_counts(TABULARIUM, 2, 1), *commit_counts(OTHER_REPOSITORY, 2, 0),
+                *commit_counts(TABULARIUM, 2, 1), *file_flow(TABULARIUM, 2, 6, 20),
+                *commit_counts(OTHER_REPOSITORY, 2, 0), *file_flow(OTHER_REPOSITORY, 1, 0, 13),
             ])
             reconstructed = []
             for repository, files, volume in ((TABULARIUM, 2, 25), (OTHER_REPOSITORY, 1, 10)):
@@ -367,7 +390,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         monthly = dashboard.rows["monthly"]
         self.assertEqual(totals.periods, monthly.periods)
         self.assertEqual([(point.total, point.complete) for point in totals.commits],
-                         [(5, True), (None, False), (6, False)])
+                         [(7, True), (None, False), (8, False)])
         self.assertEqual(totals.commits[0].expected_scopes, (31 + 26) * 2)
         row = dashboard.rows["daily"]
         imported = next(index for index, period in enumerate(row.periods) if period.start == date(2025, 10, 30))
@@ -376,14 +399,20 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertIsNone(totals.files[0].total)
         self.assertEqual((totals.files[-1].total, totals.files[-1].complete), (3, True))
         self.assertEqual((totals.volume[-1].total, totals.volume[-1].complete), (35, True))
-        self.assertEqual(totals.files, monthly.files)
-        self.assertEqual(totals.volume, monthly.volume)
+        self.assertEqual((monthly.files[0].total, monthly.files[0].complete), (7, True))
+        self.assertEqual((monthly.volume[0].total, monthly.volume[0].complete), (69, True))
+        self.assertIsNone(monthly.files[1].total)
+        self.assertIsNone(monthly.volume[1].total)
+
+        weekly = dashboard.rows["weekly"]
+        for start, paths, volume in ((date(2026, 1, 1), 0, 0), (date(2026, 1, 19), 4, 30)):
+            index = next(i for i, period in enumerate(weekly.periods) if period.start == start)
+            self.assertEqual((weekly.files[index].total, weekly.files[index].complete), (paths, True))
+            self.assertEqual((weekly.volume[index].total, weekly.volume[index].complete), (volume, True))
 
     def test_stock_uses_reconstructed_period_end_without_carrying_or_using_observed(self):
-        row = self.dashboard.rows["weekly"]
-        self.assertEqual([point.total for point in row.files], [5, None])
-        self.assertEqual([point.total for point in row.volume], [100, None])
-        self.assertIsNone(self.dashboard.rows["monthly"].files[-1].total)
+        self.assertIsNone(self.dashboard.totals.files[-1].total)
+        self.assertIsNone(self.dashboard.totals.volume[-1].total)
         self.assertIn(("Python", 3, False), self.dashboard.languages)
 
     def test_tabularium_uses_only_admitted_daily_unique_viewers(self):
@@ -464,13 +493,13 @@ class ReadmeDashboardTests(unittest.TestCase):
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):
-            event = index % 3 == 0 or index >= 6
-            self.assertEqual(call.kwargs["style"], "stacked-events" if event else "stacked-stock")
+            self.assertEqual(call.kwargs["style"], "stacked-events")
             self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
             interval = ("monthly", "weekly", "daily")[index // 3]
-            metrics = (("commits", "changed paths", "changed file endpoint volume") if interval == "daily"
-                       else ("commits", "tracked files", "tracked file volume"))
+            path_unit = "paths" if interval == "daily" else "path-days"
+            metrics = ("commits", f"changed {path_unit}", "changed file endpoint volume")
             metric = metrics[index % 3]
+            self.assertEqual(call.kwargs["unit"], ("commits", path_unit, "MiB")[index % 3])
             self.assertEqual(call.kwargs["interval"], interval)
             self.assertEqual(call.kwargs["title"], f"{interval.title()} {metric} by sector")
         for call in calls:

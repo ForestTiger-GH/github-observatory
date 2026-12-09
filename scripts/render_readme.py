@@ -17,17 +17,20 @@ ASSETS = Path('assets/readme')
 RAW_ROOT = 'https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main'
 METRICS = (
     ('commits', 'Commits', 'commits'),
-    ('files', 'Tracked files', 'files'),
-    ('volume', 'Tracked file volume', 'MiB'),
+    ('files', 'Changed path-days', 'path-days'),
+    ('volume', 'Changed file endpoint volume', 'MiB'),
 )
 DAILY_METRICS = (
     METRICS[0],
     ('files', 'Changed paths', 'paths'),
-    ('volume', 'Changed file endpoint volume', 'MiB'),
+    METRICS[2],
 )
 ROWS = (
-    ('monthly', 'Monthly', 'Calendar months from January 2026. The current month can be partial.'),
-    ('weekly', 'Weekly', 'Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial.'),
+    ('monthly', 'Monthly', 'Calendar months from January 2026. The current month can be partial. '
+     'File activity uses ordinary commits. Path-days sum the number of distinct paths for each repository and day. '
+     'Volume sums full Git blob sizes before and after each operation.'),
+    ('weekly', 'Weekly', 'Monday-to-Sunday weeks from the start of the reporting year. '
+     'The first and last weeks can be partial. File activity uses the same path-day and blob-volume measures as Monthly.'),
     ('daily', 'Daily', 'Daily measurements for the last six calendar months. File charts cover ordinary commits. '
      'Paths are distinct within each repository and day. '
      'Volume sums full Git blob sizes before and after each operation.'),
@@ -68,7 +71,7 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     parts.extend([
         '### Portfolio totals',
         'The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. '
-        'The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. '
+        'The file chart uses the reconstructed Git tree at the close of each period. '
         'Tracked file volume sums stored Git blob sizes per path.',
         wide_image(TOTAL_COMMITS, TOTAL_COMMITS_TITLE),
         wide_image(TOTAL_FILES, TOTAL_FILES_TITLE),
@@ -125,7 +128,7 @@ def build_charts(dashboard: Dashboard, output: Path) -> None:
         for metric, metric_title, unit in (DAILY_METRICS if daily else METRICS):
             render_time_series(
                 output / chart_path(f'{key}-{metric}'), row.periods, getattr(row, metric), unit=unit,
-                style='stacked-events' if daily or metric == 'commits' else 'stacked-stock',
+                style='stacked-events',
                 series=dashboard.sector_labels,
                 title=f'{row_title} {metric_title.lower()} by sector', interval=key, wide=True,
             )

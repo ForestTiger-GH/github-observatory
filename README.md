@@ -12,7 +12,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ### Portfolio totals
 
-The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
+The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. The file chart uses the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-commits.png"><img src="assets/readme/portfolio-total-commits.png" width="100%" alt="Cumulative commits"></a>
 
@@ -20,23 +20,23 @@ The series start on 1 January 2026 and use month-end checkpoints, with the lates
 
 ### Monthly
 
-Calendar months from January 2026. The current month can be partial.
+Calendar months from January 2026. The current month can be partial. File activity uses ordinary commits. Path-days sum the number of distinct paths for each repository and day. Volume sums full Git blob sizes before and after each operation.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-commits.png"><img src="assets/readme/monthly-commits.png" width="100%" alt="Monthly commits by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-files.png"><img src="assets/readme/monthly-files.png" width="100%" alt="Monthly tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-files.png"><img src="assets/readme/monthly-files.png" width="100%" alt="Monthly changed path-days by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-volume.png"><img src="assets/readme/monthly-volume.png" width="100%" alt="Monthly tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/monthly-volume.png"><img src="assets/readme/monthly-volume.png" width="100%" alt="Monthly changed file endpoint volume by sector"></a>
 
 ### Weekly
 
-Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial.
+Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial. File activity uses the same path-day and blob-volume measures as Monthly.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-commits.png"><img src="assets/readme/weekly-commits.png" width="100%" alt="Weekly commits by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-files.png"><img src="assets/readme/weekly-files.png" width="100%" alt="Weekly tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-files.png"><img src="assets/readme/weekly-files.png" width="100%" alt="Weekly changed path-days by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-volume.png"><img src="assets/readme/weekly-volume.png" width="100%" alt="Weekly tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/weekly-volume.png"><img src="assets/readme/weekly-volume.png" width="100%" alt="Weekly changed file endpoint volume by sector"></a>
 
 ### Daily
 
