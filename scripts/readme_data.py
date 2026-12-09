@@ -70,6 +70,7 @@ class Dashboard:
     sector_labels: Mapping[str, str]
     role_labels: Mapping[str, str]
     rows: Mapping[str, Row]
+    totals: Row
     roles: tuple[Point, ...]
     viewers: tuple[Point, ...]
     languages: tuple[tuple[str, int, bool], ...]
@@ -133,6 +134,56 @@ def _aggregate(scopes: Iterable[analytics.Scope], category: Callable[[str], str]
             totals[category(scope.repository_id)] += scope.value
             complete += scope.status == "complete"
     return Point(dict(totals), complete, expected)
+
+
+def _history_start(root: Path, as_of: date, repositories: tuple[str, ...], created: Mapping[str, date]) -> date:
+    first_partition = date.fromisoformat(daily.list_days(root)[0])
+    ranges = daily.reconstruction_ranges(root, last=as_of.isoformat())
+    range_starts = (date.fromisoformat(item["scope_start_utc"])
+                    for rid in repositories for family in ("history", "flow")
+                    for item in ranges.get((rid, family), ()))
+    return min(first_partition, min(created.values(), default=as_of), min(range_starts, default=as_of))
+
+
+def _cumulative_commits(
+    periods: tuple[Period, ...], commits_by_day: Mapping[date, list[analytics.Scope]],
+    applicable_from: Mapping[str, date],
+) -> tuple[Point, ...]:
+    points = []
+    known = complete = expected = 0
+    for period in periods:
+        monthly = _aggregate(
+            (scope for day in _days(period) for scope in commits_by_day[day]
+             if day >= applicable_from[scope.repository_id]),
+            lambda _: "portfolio",
+        )
+        complete += monthly.complete_scopes
+        expected += monthly.expected_scopes
+        amount = monthly.total
+        if amount is None:
+            points.append(Point({}, complete, expected))
+        else:
+            known += amount
+            points.append(Point({"portfolio": known}, complete, expected))
+    return tuple(points)
+
+
+def _file_activity(
+    context: analytics.ReadContext, periods: tuple[Period, ...], repositories: tuple[str, ...],
+    applicable_from: Mapping[str, date], category: Callable[[str], str], metrics: tuple[str, ...],
+) -> tuple[Point, ...]:
+    by_day: dict[date, list[analytics.Scope]] = defaultdict(list)
+    for metric in metrics:
+        evidence = analytics.query(
+            context.root, metric, periods[0].start, periods[-1].end - _DAY, repository_ids=repositories,
+            channel="non_merge", operator="path_days" if metric == "unique_changed_paths" else None,
+            context=context,
+        )
+        for scope in evidence.scopes:
+            day = date.fromisoformat(scope.day)
+            if day >= applicable_from[scope.repository_id]:
+                by_day[day].append(scope)
+    return tuple(_aggregate(by_day[period.start], category) for period in periods)
 
 
 def _role_series(
@@ -203,19 +254,30 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     yesterday = datetime.now(timezone.utc).date() - _DAY
     as_of, repositories = _confirmed_portfolio(root, min(yesterday, through) if through else yesterday)
     if as_of is None:
-        rows = {name: Row((), (), (), ()) for name in ("monthly", "weekly", "daily")}
-        return Dashboard(None, 0, taxonomy.sector_labels, role_labels, rows, (), (), (), Point({}, 0, 0))
+        empty = Row((), (), (), ())
+        rows = dict.fromkeys(("monthly", "weekly", "daily"), empty)
+        return Dashboard(None, 0, taxonomy.sector_labels, role_labels, rows, empty, (), (), (), Point({}, 0, 0))
 
     periods = reporting_periods(as_of)
-    start = min(row[0].start for row in periods.values() if row)
+    repository_ids = set(repositories)
+    created = {row["repository_id"]: date.fromisoformat(row["created_at"][:10])
+               for row in metadata.read(metadata.path_for(root))
+               if row["created_at"] and row["repository_id"] in repository_ids}
+    history_start = _history_start(root, as_of, repositories, created)
+    total_periods = _periods(history_start, as_of + _DAY, lambda day: _shift_month(day.replace(day=1), 1))
+    start = min(history_start, *(row[0].start for row in periods.values()))
     context = analytics.ReadContext(root, start, as_of)
+
+    applicable_from = {rid: created.get(rid, history_start) for rid in repositories}
     commits_by_day: dict[date, list[analytics.Scope]] = defaultdict(list)
     for scope in analytics.query(root, "commits", start, as_of, repository_ids=repositories, context=context).scopes:
-        commits_by_day[date.fromisoformat(scope.day)].append(scope)
+        day = date.fromisoformat(scope.day)
+        commits_by_day[day].append(scope)
+        if isinstance(scope.value, int) and day < applicable_from[scope.repository_id]:
+            applicable_from[scope.repository_id] = day
 
-    created = {row["repository_id"]: date.fromisoformat(row["created_at"][:10])
-               for row in metadata.read(metadata.path_for(root)) if row["created_at"]}
-    stock_dates = sorted({period.end - _DAY for row in periods.values() for period in row})
+    stock_periods = (total_periods, periods["monthly"], periods["weekly"])
+    stock_dates = sorted({period.end - _DAY for row in stock_periods for period in row})
     stock: dict[date, dict[str, Point]] = {}
     for day in stock_dates:
         eligible = tuple(rid for rid in repositories if created.get(rid, date.min) <= day)
@@ -225,22 +287,33 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
                                        snapshot_source="reconstructed", context=context)
             stock[day][metric] = _aggregate(evidence.scopes, taxonomy.sector)
 
-    rows = {
-        key: Row(
+    def period_commits(row: tuple[Period, ...]) -> tuple[Point, ...]:
+        return tuple(_aggregate((scope for day in _days(period) for scope in commits_by_day[day]), taxonomy.sector)
+                     for period in row)
+
+    def stock_row(row: tuple[Period, ...], commits: tuple[Point, ...]) -> Row:
+        return Row(
             row,
-            tuple(_aggregate((scope for day in _days(period) for scope in commits_by_day[day]), taxonomy.sector)
-                  for period in row),
+            commits,
             tuple(stock[period.end - _DAY]["files_present"] for period in row),
             tuple(stock[period.end - _DAY]["file_bytes_present"] for period in row),
         )
-        for key, row in periods.items()
-    }
+
+    rows = {key: stock_row(periods[key], period_commits(periods[key])) for key in ("monthly", "weekly")}
+    daily_periods = periods["daily"]
+    rows["daily"] = Row(
+        daily_periods, period_commits(daily_periods),
+        _file_activity(context, daily_periods, repositories, applicable_from, taxonomy.sector, ("unique_changed_paths",)),
+        _file_activity(context, daily_periods, repositories, applicable_from, taxonomy.sector,
+                       ("file_bytes_before", "file_bytes_after")),
+    )
+    totals = stock_row(total_periods, _cumulative_commits(total_periods, commits_by_day, applicable_from))
     viewers = tuple(
         _aggregate(analytics.query(root, "unique_views", period.start, repository_ids=(_TABULARIUM_ID,),
                                    context=context).scopes,
                    lambda _: "tabularium")
-        for period in periods["daily"]
+        for period in daily_periods
     )
     languages, language_total = _languages(context, as_of, repositories)
-    return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows,
+    return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
                      _role_series(context, periods["monthly"], repositories), viewers, languages, language_total)

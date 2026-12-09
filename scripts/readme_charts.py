@@ -28,6 +28,7 @@ _GRID = "#2c405b"
 _MONTH_GRID = "#35516e"
 _DARK = "#101c30"
 _ACCENT = "#79bcff"
+_VOLUME_ACCENT = "#f5bb70"
 _ROLE_COLORS = {
     "implementation": "#57dcd3",
     "documentation": "#b296f1",
@@ -105,7 +106,7 @@ def _calendar_bounds(periods: Sequence[Period], interval: str) -> tuple[tuple[da
     return tuple(bounds)
 
 
-def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool) -> None:
+def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool, year_labels: bool = False) -> None:
     if not bounds:
         axes.set_xticks([])
         return
@@ -120,6 +121,8 @@ def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool) -> None
 
     def label(value: float, _position: int) -> str:
         tick = num2date(value)
+        if year_labels and months > 24:
+            return str(tick.year) if tick.month == 1 or (_position == 0 and tick.month <= 9) else ""
         offset = tick.year * 12 + tick.month - 1 - first_month
         if offset % label_step and not (months > 12 and tick.month == 1):
             return ""
@@ -156,15 +159,17 @@ def _coverage_handles() -> list[Line2D]:
     ]
 
 
-def _coverage_marks(axes, positions: Sequence[float], points: Sequence[Point], divisor: int) -> None:
+def _coverage_marks(axes, positions: Sequence[float], points: Sequence[Point], divisor: int, *,
+                    marker: str | None = None, color: str = _INK, size_scale: float = 1) -> None:
     known = [(x, point.total / divisor) for x, point in zip(positions, points)
              if point.total is not None and not point.complete]
     zeros = [x for x, point in zip(positions, points) if point.total == 0 and point.complete]
     if known:
-        axes.scatter(*zip(*known), s=11, facecolors=_DARK, edgecolors=_INK,
+        axes.scatter(*zip(*known), s=11 * size_scale, marker=marker, facecolors=_DARK, edgecolors=color,
                      linewidths=0.7, clip_on=False, zorder=5)
     if zeros:
-        axes.scatter(zeros, [0] * len(zeros), s=9, color=_INK, linewidths=0, clip_on=False, zorder=5)
+        axes.scatter(zeros, [0] * len(zeros), s=9 * size_scale, marker=marker,
+                     color=_INK, linewidths=0, clip_on=False, zorder=5)
 
 
 def _stacks(axes, bounds: Sequence[tuple[date, date]], points: Sequence[Point], colors: Mapping[str, str],
@@ -230,6 +235,67 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
                       bbox_to_anchor=(0.5, 0.015 * scale), fontsize=10.4 if wide else 10.0,
                       ncols=5 if wide else 3, columnspacing=1.1, handlelength=1.0,
                       handletextpad=0.45, frameon=False, labelcolor=_INK)
+        _save_png(figure, path)
+
+
+def _portfolio_figure(periods: Sequence[Period], title: str, *, dual_axis: bool = False):
+    width, height = 11.25, 3.75
+    figure = _figure(width, height, title=title)
+    scale = height / figure.get_figheight()
+    axes = figure.add_axes((0.09, 0.26 * scale, 0.82 if dual_axis else 0.88, 0.67 * scale))
+    _style_axes(axes, fontsize=15)
+    _date_axis(axes, tuple((period.start, period.end) for period in periods), wide=True, year_labels=True)
+    axes.grid(axis="y", color=_GRID, linewidth=0.6)
+    return figure, axes
+
+
+def _portfolio_line(axes, periods: Sequence[Period], points: Sequence[Point], *,
+                    unit: str, label: str, color: str, marker: str) -> Line2D:
+    if len(periods) != len(points):
+        raise ValueError("Every chart period requires an evidence point")
+    divisor = 1_048_576 if unit == "MiB" else 1
+    positions = [date2num(period.end - timedelta(days=1)) for period in periods]
+    values = [point.total / divisor if point.complete else float("nan") for point in points]
+    highest = max((point.total or 0 for point in points), default=0) / divisor
+    axes.set_ylim(0, highest * 1.12 if highest else 1)
+    axes.set_ylabel(unit, color=color, fontsize=15)
+    axes.tick_params(axis="y", colors=color)
+    axes.yaxis.set_major_locator(MaxNLocator(4, integer=(unit != "MiB"), min_n_ticks=2))
+    axes.yaxis.set_major_formatter(FuncFormatter(_formatter))
+    line, = axes.plot(positions, values, color=color, label=label, linewidth=2.2,
+                      marker=marker, markersize=3.2, zorder=3)
+    _coverage_marks(axes, positions, points, divisor, marker=marker, color=color, size_scale=3)
+    return line
+
+
+def _portfolio_legend(figure: Figure, *series: Line2D) -> None:
+    handles = [*series, *_coverage_handles()]
+    figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.025),
+                  fontsize=14, ncols=len(handles), columnspacing=1.1, handlelength=1.4,
+                  handletextpad=0.45, frameon=False, labelcolor=_INK)
+
+
+def render_portfolio_commits(path: Path, periods: Sequence[Period], points: Sequence[Point], *, title: str) -> None:
+    """Draw cumulative commit evidence at the last reporting day of each month."""
+    with rc_context(_RC):
+        figure, axes = _portfolio_figure(periods, title)
+        line = _portfolio_line(axes, periods, points, unit="commits", label="Commits", color=_ACCENT, marker="o")
+        _portfolio_legend(figure, line)
+        _save_png(figure, path)
+
+
+def render_portfolio_stock(path: Path, periods: Sequence[Period], files: Sequence[Point],
+                           volume: Sequence[Point], *, title: str) -> None:
+    """Draw file counts and blob sizes on independent scales sharing one calendar."""
+    with rc_context(_RC):
+        figure, left = _portfolio_figure(periods, title, dual_axis=True)
+        right = left.twinx()
+        _style_axes(right, fontsize=15)
+        files_line = _portfolio_line(left, periods, files, unit="files", label="Tracked files",
+                                     color=_ACCENT, marker="o")
+        volume_line = _portfolio_line(right, periods, volume, unit="MiB", label="Blob volume",
+                                      color=_VOLUME_ACCENT, marker="D")
+        _portfolio_legend(figure, files_line, volume_line)
         _save_png(figure, path)
 
 

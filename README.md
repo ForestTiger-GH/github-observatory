@@ -10,7 +10,13 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 **Reporting day: 7 December 2026 UTC** · **36 repositories** in the reporting portfolio.
 
-The historical charts follow the reporting portfolio. File counts and volume come from the reconstructed Git tree at the close of each period. Volume counts stored blob bytes per tracked path. Bars occupy full calendar intervals; values cover only the reporting window.
+### Portfolio totals
+
+All available history for the reporting portfolio, with points at month end and on the reporting day. The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
+
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-commits.png"><img src="assets/readme/portfolio-total-commits.png" width="100%" alt="Cumulative commits"></a>
+
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-files.png"><img src="assets/readme/portfolio-total-files.png" width="100%" alt="Portfolio tracked files and volume"></a>
 
 ### Monthly
 
@@ -34,13 +40,13 @@ Monday-to-Sunday weeks from the start of the reporting year. The first and last 
 
 ### Daily
 
-Daily measurements for the last six calendar months.
+Daily measurements for the last six calendar months. File charts cover ordinary commits. Paths are distinct within each repository and day. Volume sums full Git blob sizes before and after each operation.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-commits.png"><img src="assets/readme/daily-commits.png" width="100%" alt="Daily commits by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-files.png"><img src="assets/readme/daily-files.png" width="100%" alt="Daily tracked files by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-files.png"><img src="assets/readme/daily-files.png" width="100%" alt="Daily changed paths by sector"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-volume.png"><img src="assets/readme/daily-volume.png" width="100%" alt="Daily tracked file volume by sector"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-volume.png"><img src="assets/readme/daily-volume.png" width="100%" alt="Daily changed file endpoint volume by sector"></a>
 
 ## Tabularium audience
 

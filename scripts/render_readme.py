@@ -20,14 +20,25 @@ METRICS = (
     ('files', 'Tracked files', 'files'),
     ('volume', 'Tracked file volume', 'MiB'),
 )
+DAILY_METRICS = (
+    METRICS[0],
+    ('files', 'Changed paths', 'paths'),
+    ('volume', 'Changed file endpoint volume', 'MiB'),
+)
 ROWS = (
     ('monthly', 'Monthly', 'Calendar months from January 2026. The current month can be partial.'),
     ('weekly', 'Weekly', 'Monday-to-Sunday weeks from the start of the reporting year. The first and last weeks can be partial.'),
-    ('daily', 'Daily', 'Daily measurements for the last six calendar months.'),
+    ('daily', 'Daily', 'Daily measurements for the last six calendar months. File charts cover ordinary commits. '
+     'Paths are distinct within each repository and day. '
+     'Volume sums full Git blob sizes before and after each operation.'),
 )
+TOTAL_COMMITS = 'portfolio-total-commits'
+TOTAL_FILES = 'portfolio-total-files'
 TABULARIUM = 'tabularium-viewers'
 ROLES = 'material-roles'
 LANGUAGES = 'implementation-languages'
+TOTAL_COMMITS_TITLE = 'Cumulative commits'
+TOTAL_FILES_TITLE = 'Portfolio tracked files and volume'
 TABULARIUM_TITLE = 'Tabularium · Daily unique viewers'
 ROLES_TITLE = 'Monthly file operations by material role'
 LANGUAGES_TITLE = 'Implementation files by language'
@@ -54,17 +65,19 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
         f'**Reporting day: {report_date} UTC** · **{dashboard.repository_count:,} repositories** '
         'in the reporting portfolio.'
     )
-    parts.append(
-        'The historical charts follow the reporting portfolio. '
-        'File counts and volume come from the reconstructed Git tree at the close of each period. '
-        'Volume counts stored blob bytes per tracked path. '
-        'Bars occupy full calendar intervals; values cover only the reporting window.'
-    )
+    parts.extend([
+        '### Portfolio totals',
+        'All available history for the reporting portfolio, with points at month end and on the reporting day. '
+        'The file measures here and in Monthly and Weekly use the reconstructed Git tree at the close of each period. '
+        'Tracked file volume sums stored Git blob sizes per path.',
+        wide_image(TOTAL_COMMITS, TOTAL_COMMITS_TITLE),
+        wide_image(TOTAL_FILES, TOTAL_FILES_TITLE),
+    ])
     for key, title, description in ROWS:
         parts.extend([f'### {title}', description])
         parts.extend(
             wide_image(f'{key}-{metric}', f'{title} {metric_title.lower()} by sector')
-            for metric, metric_title, _ in METRICS
+            for metric, metric_title, _ in (DAILY_METRICS if key == 'daily' else METRICS)
         )
 
     observed_viewer_days = sum(point.complete for point in dashboard.viewers)
@@ -94,15 +107,26 @@ def update_readme(template: str, dashboard: Dashboard) -> str:
 
 
 def build_charts(dashboard: Dashboard, output: Path) -> None:
-    from readme_charts import render_language_bars, render_time_series
+    from readme_charts import (
+        render_language_bars, render_portfolio_commits, render_portfolio_stock, render_time_series,
+    )
 
     (output / ASSETS).mkdir(parents=True, exist_ok=True)
+    totals = dashboard.totals
+    render_portfolio_commits(
+        output / chart_path(TOTAL_COMMITS), totals.periods, totals.commits, title=TOTAL_COMMITS_TITLE,
+    )
+    render_portfolio_stock(
+        output / chart_path(TOTAL_FILES), totals.periods, totals.files, totals.volume, title=TOTAL_FILES_TITLE,
+    )
     for key, row_title, _ in ROWS:
         row = dashboard.rows[key]
-        for metric, metric_title, unit in METRICS:
+        daily = key == 'daily'
+        for metric, metric_title, unit in (DAILY_METRICS if daily else METRICS):
             render_time_series(
                 output / chart_path(f'{key}-{metric}'), row.periods, getattr(row, metric), unit=unit,
-                style='stacked-events' if metric == 'commits' else 'stacked-stock', series=dashboard.sector_labels,
+                style='stacked-events' if daily or metric == 'commits' else 'stacked-stock',
+                series=dashboard.sector_labels,
                 title=f'{row_title} {metric_title.lower()} by sector', interval=key, wide=True,
             )
     render_time_series(

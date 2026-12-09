@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
+import metadata
 from readme_data import Period, Point, read_dashboard, reporting_periods
 
 
@@ -33,6 +34,20 @@ def commit_counts(repository, ordinary, merge):
         dict(observation("commits", repository, value=ordinary), channel="non_merge"),
         dict(observation("commits", repository, value=merge), channel="merge_first_parent"),
     ]
+
+
+def file_flow(repository, paths, before=None, after=None, *, channel="non_merge"):
+    basis = "a" * 64
+    rows = [
+        dict(observation("coverage.history_channel", repository), channel=channel, basis=basis),
+        dict(observation("coverage.flow_paths", repository, value=paths), channel=channel, basis=basis),
+        dict(observation("unique_changed_paths", repository, value=paths), channel=channel),
+    ]
+    for side, amount in (("before", before), ("after", after)):
+        if amount is not None:
+            rows.append(dict(observation(f"coverage.flow_{side}", repository), channel=channel, basis=basis))
+            rows.append(daily.row(f"file_bytes_{side}", repository, value=amount, channel=channel, **PYTHON_FILE))
+    return rows
 
 
 class ReadmePeriodsTests(unittest.TestCase):
@@ -191,6 +206,33 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 self.assertAlmostEqual(figure.bbox.height, height)
                 self.assertEqual([text.get_text() for text in figure.texts], ["Implementation files by language"])
 
+    def test_portfolio_stock_uses_one_calendar_and_separate_units(self):
+        from math import isnan
+        from matplotlib.dates import date2num
+        from readme_charts import render_portfolio_stock
+
+        periods = (Period(date(2025, 11, 12), date(2025, 12, 1)),
+                   Period(date(2025, 12, 1), date(2026, 1, 1)),
+                   Period(date(2026, 1, 1), date(2026, 1, 7)))
+        files = tuple(Point({"data": n}, 1, 1) for n in (6, 5, 7))
+        volume = (Point({"data": 1_572_864}, 1, 1), Point({}, 0, 1), Point({"data": 524_288}, 1, 1))
+        with patch("readme_charts._save_png") as save:
+            render_portfolio_stock(Path("unused.png"), periods, files, volume, title="Portfolio tracked files and volume")
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        left, right = figure.axes
+        self.assertTrue(left.get_shared_x_axes().joined(left, right))
+        self.assertFalse(left.get_shared_y_axes().joined(left, right))
+        self.assertEqual((left.get_ylabel(), right.get_ylabel()), ("files", "MiB"))
+        self.assertEqual((left.yaxis.get_label_position(), right.yaxis.get_label_position()), ("left", "right"))
+        positions = [date2num(period.end - timedelta(days=1)) for period in periods]
+        self.assertEqual(list(left.lines[0].get_xdata()), positions)
+        self.assertEqual(list(right.lines[0].get_xdata()), positions)
+        self.assertEqual(list(left.lines[0].get_ydata()), [6, 5, 7])
+        first, gap, last = right.lines[0].get_ydata()
+        self.assertEqual((first, last), (1.5, 0.5))
+        self.assertTrue(isnan(gap))
+
 
 class ReadmeDashboardTests(unittest.TestCase):
     @classmethod
@@ -200,6 +242,11 @@ class ReadmeDashboardTests(unittest.TestCase):
         root = Path(directory.name)
         evidence = root / "observations"
         cls.evidence = evidence
+        metadata.write(metadata.path_for(evidence), [
+            metadata.row(OTHER_REPOSITORY, repository="owner/other", visibility="public",
+                         created_at="2026-01-05T00:00:00Z"),
+        ])
+        daily.write_day(evidence, "2026-01-02", commit_counts(TABULARIUM, 0, 0))
         daily.write_day(evidence, "2026-01-03", [
             observation("legacy_observed_commits", TABULARIUM, value=700),
         ])
@@ -212,7 +259,8 @@ class ReadmeDashboardTests(unittest.TestCase):
         _, checks = daily.merge_state(evidence, "2026-01-04", reconstructed, source="reconstructed")
         daily.write_day(evidence, "2026-01-04", [
             *checks, *commit_counts(TABULARIUM, 5, 2),
-            dict(observation("coverage.history_channel", TABULARIUM), channel="non_merge", basis="a" * 64),
+            *file_flow(TABULARIUM, 3, 10, 20),
+            *file_flow(TABULARIUM, 99, 500, 600, channel="merge_first_parent"),
             dict(observation("coverage.flow_operations", TABULARIUM, value=4),
                  channel="non_merge", basis="a" * 64),
             daily.row("files_added", TABULARIUM, value=4, channel="non_merge", **PYTHON_FILE),
@@ -225,6 +273,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         ])
         daily.write_day(evidence, "2026-01-05", [
             *commit_counts(TABULARIUM, 0, 0), *commit_counts(OTHER_REPOSITORY, 0, 0),
+            *file_flow(TABULARIUM, 0, 0, 0), *file_flow(OTHER_REPOSITORY, 0, 0, 0),
             observation("coverage.traffic_views", TABULARIUM),
             observation("views", TABULARIUM, value=0),
             observation("unique_views", TABULARIUM, value=0),
@@ -240,18 +289,84 @@ class ReadmeDashboardTests(unittest.TestCase):
                 observation("repository_present", repository, value=1)
                 for repository in (TABULARIUM, OTHER_REPOSITORY)
             ],
-            *commit_counts(TABULARIUM, 0, 0),
+            *commit_counts(TABULARIUM, 1, 0), *commit_counts(OTHER_REPOSITORY, 0, 0),
+            *file_flow(TABULARIUM, 1, 9), *file_flow(OTHER_REPOSITORY, 0, 0, 0),
         ])
         cls.dashboard = read_dashboard(root, through=date(2026, 1, 6))
 
     def test_current_evidence_keeps_zero_subtotal_and_gap_distinct(self):
         row = self.dashboard.rows["daily"]
-        prior, reconstructed_day, zero, partial_zero = row.commits[-4:]
+        partial_zero, prior, reconstructed_day, zero, latest = row.commits[-5:]
+        self.assertEqual((partial_zero.total, partial_zero.complete), (0, False))
         self.assertIsNone(prior.total)
         self.assertEqual((reconstructed_day.total, reconstructed_day.complete), (7, False))
         self.assertEqual((zero.total, zero.complete), (0, True))
-        self.assertEqual((partial_zero.total, partial_zero.complete), (0, False))
-        self.assertEqual(self.dashboard.rows["monthly"].commits[-1].total, 7)
+        self.assertEqual((latest.total, latest.complete), (1, True))
+        self.assertEqual(self.dashboard.rows["monthly"].commits[-1].total, 8)
+
+    def test_daily_file_metrics_use_ordinary_paths_and_both_endpoint_scopes(self):
+        row = self.dashboard.rows["daily"]
+        for points, expected in (
+            (row.files, [(None, False), (3, True), (0, True), (1, True)]),
+            (row.volume, [(None, False), (30, True), (0, True), (9, False)]),
+        ):
+            self.assertEqual([(point.total, point.complete) for point in points[-4:]], expected)
+        incomplete_volume = row.volume[-1]
+        self.assertEqual((incomplete_volume.complete_scopes, incomplete_volume.expected_scopes), (3, 4))
+
+    def test_portfolio_prefix_uses_compact_and_precreation_evidence_across_a_gap(self):
+        with tempfile.TemporaryDirectory() as output:
+            root = Path(output)
+            evidence = root / "observations"
+            metadata.write(metadata.path_for(evidence), [
+                metadata.row(TABULARIUM, repository="owner/tabularium", visibility="public",
+                             created_at="2026-01-04T00:00:00Z"),
+                metadata.row(OTHER_REPOSITORY, repository="owner/other", visibility="public",
+                             created_at="2026-01-06T00:00:00Z"),
+            ])
+            daily.write_day(evidence, "2025-10-29", [
+                daily.row("coverage.reconstructed_range", TABULARIUM, item="history", status="complete",
+                          observed_at=CLOCK, time_basis="git_reconstruction",
+                          scope_start_utc="2025-10-28", scope_end_utc="2025-10-29"),
+            ])
+            daily.write_day(evidence, "2025-10-30", [
+                *commit_counts(TABULARIUM, 4, 2), *file_flow(TABULARIUM, 2, 4, 8),
+            ])
+            daily.write_day(evidence, "2025-10-31", commit_counts(TABULARIUM, 0, 0))
+            daily.write_day(evidence, "2025-12-31", commit_counts(TABULARIUM, 3, 1))
+            reconstructed = []
+            for repository, files, volume in ((TABULARIUM, 2, 25), (OTHER_REPOSITORY, 1, 10)):
+                reconstructed.extend([
+                    observation("coverage.stock_files_detail", repository, value=files),
+                    dict(observation("files_present", repository, value=files), **PYTHON_FILE),
+                    observation("coverage.stock_bytes", repository, value=files),
+                    dict(observation("file_bytes_present", repository, value=volume), **PYTHON_FILE),
+                ])
+            _, checks = daily.merge_state(evidence, "2026-01-06", reconstructed, source="reconstructed")
+            daily.write_day(evidence, "2026-01-06", [
+                *checks,
+                observation("coverage.discovery", value=2),
+                observation("repository_present", TABULARIUM, value=1),
+                observation("repository_present", OTHER_REPOSITORY, value=1),
+                *commit_counts(TABULARIUM, 0, 0), *commit_counts(OTHER_REPOSITORY, 1, 0),
+            ])
+            dashboard = read_dashboard(root, through=date(2026, 1, 6))
+        totals = dashboard.totals
+        self.assertEqual(totals.periods, (
+            Period(date(2025, 10, 28), date(2025, 11, 1)), Period(date(2025, 11, 1), date(2025, 12, 1)),
+            Period(date(2025, 12, 1), date(2026, 1, 1)), Period(date(2026, 1, 1), date(2026, 1, 7)),
+        ))
+        self.assertEqual([(point.total, point.complete) for point in totals.commits],
+                         [(6, True), (None, False), (10, False), (11, False)])
+        self.assertEqual(totals.commits[0].expected_scopes, 8)
+        row = dashboard.rows["daily"]
+        imported = next(index for index, period in enumerate(row.periods) if period.start == date(2025, 10, 30))
+        self.assertEqual((row.files[imported].total, row.files[imported].complete), (2, True))
+        self.assertEqual((row.volume[imported].total, row.volume[imported].complete), (12, True))
+        self.assertIsNone(totals.files[0].total)
+        self.assertEqual((totals.files[-1].total, totals.files[-1].complete), (3, True))
+        self.assertEqual((totals.volume[-1].total, totals.volume[-1].complete), (35, True))
+        self.assertEqual(totals.files[-1].total, dashboard.rows["monthly"].files[-1].total)
 
     def test_stock_uses_reconstructed_period_end_without_carrying_or_using_observed(self):
         row = self.dashboard.rows["weekly"]
@@ -299,16 +414,18 @@ class ReadmeDashboardTests(unittest.TestCase):
         )
         images = re.findall(linked_image, readme)
         self.assertEqual([asset for asset, _ in images], [
+            "portfolio-total-commits.png", "portfolio-total-files.png",
             *(f"{period}-{metric}.png" for period in ("monthly", "weekly", "daily")
               for metric in ("commits", "files", "volume")),
             "tabularium-viewers.png", "material-roles.png", "implementation-languages.png",
         ])
-        self.assertEqual([width for _, width in images], ["100%"] * 12)
+        self.assertEqual([width for _, width in images], ["100%"] * 14)
         image_lines = [line for line in readme.splitlines() if "<img" in line]
-        self.assertEqual(len(image_lines), 12)
+        self.assertEqual(len(image_lines), 14)
         self.assertTrue(all(re.fullmatch(linked_image, line) for line in image_lines))
         self.assertEqual(readme.count("6 January 2026 UTC"), 1)
         self.assertEqual(readme.count("UTC"), 1)
+        self.assertLess(readme.index("### Portfolio totals"), readme.index("### Monthly"))
         for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Tabularium audience")):
             body = readme.split(f"### {title}\n", 1)[1]
             following = f"### {next_title}" if next_title != "Tabularium audience" else f"## {next_title}"
@@ -317,19 +434,31 @@ class ReadmeDashboardTests(unittest.TestCase):
             self.assertEqual(len(content), 4)
             self.assertTrue(all(re.fullmatch(linked_image, line) for line in content[1:]))
 
-    def test_all_nine_top_cards_are_sector_bar_charts(self):
+    def test_portfolio_totals_and_nine_sector_bar_charts_dispatch(self):
         from render_readme import build_charts
 
         renderer = Mock()
         with tempfile.TemporaryDirectory() as output, patch.dict(sys.modules, {"readme_charts": renderer}):
             build_charts(self.dashboard, Path(output))
+        renderer.render_portfolio_commits.assert_called_once()
+        renderer.render_portfolio_stock.assert_called_once()
+        totals = self.dashboard.totals
+        commits = renderer.render_portfolio_commits.call_args
+        stock = renderer.render_portfolio_stock.call_args
+        self.assertEqual((commits.args[0].name, *commits.args[1:]),
+                         ("portfolio-total-commits.png", totals.periods, totals.commits))
+        self.assertEqual((stock.args[0].name, *stock.args[1:]),
+                         ("portfolio-total-files.png", totals.periods, totals.files, totals.volume))
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):
-            self.assertEqual(call.kwargs["style"], "stacked-events" if index % 3 == 0 else "stacked-stock")
+            event = index % 3 == 0 or index >= 6
+            self.assertEqual(call.kwargs["style"], "stacked-events" if event else "stacked-stock")
             self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
             interval = ("monthly", "weekly", "daily")[index // 3]
-            metric = ("commits", "tracked files", "tracked file volume")[index % 3]
+            metrics = (("commits", "changed paths", "changed file endpoint volume") if interval == "daily"
+                       else ("commits", "tracked files", "tracked file volume"))
+            metric = metrics[index % 3]
             self.assertEqual(call.kwargs["interval"], interval)
             self.assertEqual(call.kwargs["title"], f"{interval.title()} {metric} by sector")
         for call in calls:
@@ -345,7 +474,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         from render_readme import dashboard_markdown
 
         markdown = dashboard_markdown(self.dashboard)
-        for call in [*calls, renderer.render_language_bars.call_args]:
+        for call in [commits, stock, *calls, renderer.render_language_bars.call_args]:
             self.assertIn(f'alt="{call.kwargs["title"]}"', markdown)
 
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
@@ -358,7 +487,7 @@ class ReadmeDashboardTests(unittest.TestCase):
             "readme_charts._save_png", wraps=readme_charts._save_png,
         ) as save:
             build_charts(self.dashboard, Path(output))
-            self.assertEqual(save.call_count, 12)
+            self.assertEqual(save.call_count, 14)
             for call in save.call_args_list:
                 figure = call.args[0]
                 self.addCleanup(figure.clear)
@@ -374,7 +503,7 @@ class ReadmeDashboardTests(unittest.TestCase):
                     self.assertLess(bounds.y1, figure.bbox.height)
                     self.assertGreater(bounds.y0, figure.axes[0].bbox.y1)
             files = sorted((Path(output) / ASSETS).iterdir())
-            self.assertEqual(len(files), 12)
+            self.assertEqual(len(files), 14)
             for path in files:
                 with self.subTest(asset=path.name), path.open("rb") as image:
                     self.assertEqual(path.suffix, ".png")
