@@ -8,7 +8,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ## Portfolio activity and material stock
 
-**Reporting day: 9 December 2026 UTC** · **36 repositories** in the reporting portfolio.
+**Reporting day: 10 December 2026 UTC** · **36 repositories** in the reporting portfolio.
 
 ### Portfolio totals
 
