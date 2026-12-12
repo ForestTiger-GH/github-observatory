@@ -65,12 +65,12 @@ class Row:
 
 @dataclass(frozen=True)
 class RepositoryVolume:
-    """One repository's weekly reconstructed sizes and independently observed size."""
+    """One repository's weekly changed bytes and independently observed size."""
 
     repository_id: str
     name: str
     sector: str
-    history: tuple[analytics.Scope | None, ...]
+    activity: tuple[Point | None, ...]
     observed: analytics.Scope
 
 
@@ -258,20 +258,21 @@ def _languages(
 
 def _repository_volume(
     context: analytics.ReadContext, periods: tuple[Period, ...], repositories: tuple[str, ...],
-    created: Mapping[str, date], names: Mapping[str, str], taxonomy: RepositoryGroups,
+    applicable_from: Mapping[str, date], bytes_by_day: Mapping[date, list[analytics.Scope]],
+    names: Mapping[str, str], taxonomy: RepositoryGroups,
 ) -> tuple[RepositoryVolume, ...]:
-    history: dict[str, list[analytics.Scope | None]] = {rid: [] for rid in repositories}
+    activity: dict[str, list[Point | None]] = {rid: [] for rid in repositories}
     for period in periods:
-        day = period.end - _DAY
-        eligible = tuple(rid for rid in repositories if created.get(rid, date.min) <= day)
-        evidence = analytics.query(
-            context.root, "file_bytes_present", day, repository_ids=eligible,
-            snapshot_source="reconstructed", context=context,
-        )
-        measured = {scope.repository_id: scope for scope in evidence.scopes}
+        scopes_by_repository: dict[str, list[analytics.Scope]] = defaultdict(list)
+        for day in _days(period):
+            for scope in bytes_by_day.get(day, ()):
+                scopes_by_repository[scope.repository_id].append(scope)
         for rid in repositories:
-            # Only dates before creation lack a scope; measurement gaps retain theirs.
-            history[rid].append(measured[rid] if rid in eligible else None)
+            # Imported history may start before the repository's creation date.
+            activity[rid].append(
+                None if period.end - _DAY < applicable_from[rid]
+                else _aggregate(scopes_by_repository[rid], lambda repository_id: repository_id)
+            )
 
     observed = analytics.query(
         context.root, "file_bytes_present", periods[-1].end - _DAY, repository_ids=repositories,
@@ -281,7 +282,7 @@ def _repository_volume(
         RepositoryVolume(
             scope.repository_id,
             taxonomy.reference_labels.get(scope.repository_id, names.get(scope.repository_id, scope.repository_id)),
-            taxonomy.sector(scope.repository_id), tuple(history[scope.repository_id]), scope,
+            taxonomy.sector(scope.repository_id), tuple(activity[scope.repository_id]), scope,
         )
         for scope in observed.scopes
     ]
@@ -368,4 +369,5 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     languages, language_total = _languages(context, as_of, repositories)
     return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
                      _role_series(context, periods["monthly"], repositories), viewers, languages, language_total,
-                     _repository_volume(context, periods["weekly"], repositories, created, names, taxonomy))
+                     _repository_volume(context, periods["weekly"], repositories, applicable_from,
+                                        bytes_by_day, names, taxonomy))

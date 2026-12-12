@@ -233,31 +233,31 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertEqual((first, last), (1.5, 0.5))
         self.assertTrue(isnan(gap))
 
-    def test_repository_volume_distinguishes_coverage_and_normalizes_each_history(self):
+    def test_repository_volume_distinguishes_coverage_and_normalizes_each_activity_row(self):
         from matplotlib.colors import to_rgba
         from readme_charts import _SECTOR_COLORS, render_repository_volume
 
         periods = reporting_periods(date(2026, 2, 15))["weekly"]
         rows = []
         for rid, multiplier, current in (("1", 1, 1_000_000), ("2", 10, 1)):
-            history = (None, *(
-                analytics.Scope((period.end - timedelta(days=1)).isoformat(), rid, "", value, status)
-                for period, (value, status) in zip(periods[1:], (
-                    (0, "complete"), (None, "not_observed"), (500 * multiplier, "partial"),
-                    (25 * multiplier, "complete"), (50 * multiplier, "complete"), (100 * multiplier, "complete"),
-                ), strict=True)
-            ))
+            activity = (None, Point({rid: 0}, 2, 2), Point({}, 0, 2),
+                        Point({rid: 500 * multiplier}, 1, 2),
+                        *(Point({rid: value * multiplier}, 2, 2) for value in (25, 50, 100)))
             observed = analytics.Scope("2026-02-15", rid, "", current, "complete",
                                        observed_at="2026-02-16T02:03:00Z", provenance="observed")
-            rows.append(RepositoryVolume(rid, f"Repository {rid}", "data", history, observed))
+            rows.append(RepositoryVolume(rid, f"Repository {rid}", "data", activity, observed))
         with patch("readme_charts._save_png") as save:
             render_repository_volume(Path("unused.png"), periods, rows,
-                                     series={"data": "Data"}, title="Repository file volume")
+                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         labels = [text.get_text() for text in figure.texts]
-        self.assertIn("Latest observed", labels)
-        self.assertIn("16 Feb 2026 UTC", labels)
+        self.assertIn("MiB", labels)
+        self.assertIn("1.0", labels)
+        self.assertIn("0.0", labels)
+        self.assertFalse(any("observed" in label.lower() for label in labels))
+        self.assertNotIn("16 Feb 2026 UTC", labels)
+        self.assertFalse(any("KiB" in label or "GiB" in label for label in labels))
         self.assertTrue(any("1 Jan 2026–15 Feb 2026 UTC" in label for label in labels))
         cells = figure.axes[0].patches
         self.assertEqual(len(cells), 14)
@@ -267,15 +267,44 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertEqual(cells[0].get_facecolor()[3], 0)
         self.assertGreater(cells[1].get_facecolor()[3], 0)
         self.assertFalse(cells[1].get_hatch())
-        self.assertTrue(cells[2].get_hatch())
-        self.assertTrue(cells[3].get_hatch())
-        self.assertNotEqual(cells[2].get_hatch(), cells[3].get_hatch())
+        self.assertTrue(all(not cell.get_hatch() for cell in cells))
+        self.assertEqual(len({cell.get_facecolor() for cell in cells[:4]}), 4)
         self.assertEqual(cells[6].get_facecolor(), to_rgba(_SECTOR_COLORS["data"]))
         quarter, half, peak = (cells[index].get_facecolor() for index in (4, 5, 6))
         for low, middle, high in zip(quarter[:3], half[:3], peak[:3], strict=True):
             self.assertAlmostEqual(high - middle, 2 * (middle - low))
 
-    def test_repository_volume_accepts_empty_and_unmeasured_histories(self):
+    def test_repository_volume_uses_activity_ratios_and_keeps_zero_rows_dark(self):
+        from matplotlib.colors import to_rgba
+        from readme_charts import _SECTOR_COLORS, render_repository_volume
+
+        periods = reporting_periods(date(2026, 1, 25))["weekly"]
+        rows = []
+        for rid, values in (("1", (100, 200, 150, 100)), ("2", (1000, 2000, 1500, 1000)),
+                            ("3", (50, 50, 50, 50)), ("4", (0, 0, 0, 0))):
+            activity = tuple(Point({rid: value}, 2, 2) for value in values)
+            rows.append(RepositoryVolume(rid, rid, "data", activity,
+                                         analytics.Scope("2026-01-25", rid, "", 1 << 30, "complete")))
+        with patch("readme_charts._save_png") as save:
+            render_repository_volume(Path("unused.png"), periods, rows,
+                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        colors = [cell.get_facecolor() for cell in figure.axes[0].patches]
+        self.assertEqual(colors[:4], colors[4:8])
+        self.assertEqual(colors[0], colors[3])
+        self.assertEqual(colors[8:12], [to_rgba(_SECTOR_COLORS["data"])] * 4)
+        self.assertEqual(colors[12:], [colors[12]] * 4)
+        self.assertNotEqual(colors[12], colors[0])
+        self.assertNotEqual(colors[0], colors[1])
+        self.assertEqual(colors[1], to_rgba(_SECTOR_COLORS["data"]))
+        for low, high, middle in zip(colors[0][:3], colors[1][:3], colors[2][:3], strict=True):
+            self.assertAlmostEqual(middle, (low + high) / 2)
+        labels = [text.get_text() for text in figure.texts]
+        self.assertIn("1,024.0", labels)
+        self.assertIn("MiB", labels)
+
+    def test_repository_volume_accepts_empty_and_unmeasured_activity(self):
         from readme_charts import render_repository_volume
 
         periods = reporting_periods(date(2026, 1, 4))["weekly"]
@@ -283,20 +312,21 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         zero = analytics.Scope("2026-01-04", "2", "", 0, "complete")
         for calendar, rows in (
             ((), ()),
-            (periods, (RepositoryVolume("1", "Unknown", "others", (unknown,), unknown),
-                       RepositoryVolume("2", "Empty", "others", (zero,), zero))),
+            (periods, (RepositoryVolume("1", "Unknown", "others", (Point({}, 0, 2),), unknown),
+                       RepositoryVolume("2", "Empty", "others", (Point({"2": 0}, 2, 2),), zero))),
         ):
             with self.subTest(rows=len(rows)), patch("readme_charts._save_png") as save:
                 render_repository_volume(Path("unused.png"), calendar, rows,
-                                         series={"others": "Others"}, title="Repository file volume")
+                                         series={"others": "Others"}, title="Weekly changed file volume by repository")
             save.assert_called_once()
             figure = save.call_args.args[0]
             self.addCleanup(figure.clear)
             self.assertEqual(figure.bbox.width, 1800)
             if rows:
-                self.assertIsNotNone(figure.axes[0].patches[0].get_hatch())
-                self.assertFalse(figure.axes[0].patches[1].get_hatch())
-                self.assertIn("date unknown", [text.get_text() for text in figure.texts])
+                self.assertTrue(all(not cell.get_hatch() for cell in figure.axes[0].patches))
+                self.assertNotEqual(figure.axes[0].patches[0].get_facecolor(),
+                                    figure.axes[0].patches[1].get_facecolor())
+                self.assertNotIn("date unknown", [text.get_text() for text in figure.texts])
 
 
 class ReadmeRepositoryVolumeTests(unittest.TestCase):
@@ -311,9 +341,10 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         clock = "2026-01-12T02:03:00Z"
         metadata.write(metadata.path_for(evidence), [
             metadata.row(rid, repository=f"owner/{name}", visibility="public",
-                         created_at=f"2026-01-{12 if rid == '3' else 1:02d}T00:00:00Z")
-            for rid, name in ((appdock, "renamed-app"), (TABULARIUM, "tabularium"),
-                              ("1", "omega"), ("2", "zero"), ("3", "new"), ("4", "missing"))
+                         created_at=f"2026-01-{created:02d}T00:00:00Z")
+            for rid, name, created in ((appdock, "renamed-app", 1), (TABULARIUM, "tabularium", 6),
+                                       ("1", "omega", 1), ("2", "zero", 1), ("3", "new", 12),
+                                       ("4", "missing", 1))
         ])
 
         def stock(rid, amount, *, partial=False):
@@ -324,15 +355,7 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
                 daily.row("file_bytes_present", rid, value=amount, **PYTHON_FILE),
             ]
 
-        reconstructed = [
-            row for rid, amount in ((appdock, 10), (TABULARIUM, 100), ("1", 40), ("2", 0), ("4", 20))
-            for row in stock(rid, amount, partial=rid == "1")
-        ]
-        _, historical_checks = daily.merge_state(evidence, "2026-01-04", reconstructed, source="reconstructed")
         _, old_observed_checks = daily.merge_state(evidence, "2026-01-04", stock("4", 9))
-        daily.write_day(evidence, "2026-01-04", [
-            *historical_checks, *old_observed_checks, *commit_counts(TABULARIUM, 0, 0),
-        ])
         _, historical_checks = daily.merge_state(
             evidence, "2026-01-11", [*stock(TABULARIUM, 200), *stock("1", 60, partial=True), *stock("2", 0)],
             source="reconstructed",
@@ -342,51 +365,85 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
             for row in stock(rid, amount, partial=rid == "1")
         ]
         _, observed_checks = daily.merge_state(evidence, "2026-01-11", observed)
-        daily.write_day(evidence, "2026-01-11", [
-            *historical_checks, *observed_checks,
-            observation("coverage.discovery", value=len(repositories)),
-            *(observation("repository_present", rid, value=1) for rid in repositories),
-        ])
+        for day in range(1, 12):
+            before, after = {1: (10, 20), 4: (3, 7), 5: (4, 6), 11: (1, 3)}.get(day, (0, 0))
+            rows = [
+                *commit_counts(TABULARIUM, int(bool(before + after)), int(day == 4)),
+                *file_flow(TABULARIUM, int(bool(before + after)), before, after),
+                *commit_counts("2", 0, 0), *commit_counts("1", int(day in (3, 10)), 0),
+                *file_flow("2", 0, 0, 0),
+            ]
+            if day in (3, 10):
+                rows.extend(file_flow("1", 1, 8 if day == 3 else 13, None))
+            else:
+                rows.extend(file_flow("1", 0, 0, 0))
+            if day <= 4:
+                before, after = {1: (2, 4), 4: (1, 2)}.get(day, (0, 0))
+                rows.extend(commit_counts(appdock, int(bool(before + after)), 0))
+                rows.extend(file_flow(appdock, int(bool(before + after)), before, after))
+            if day == 4:
+                rows.extend([*old_observed_checks,
+                             *file_flow(TABULARIUM, 1, 500, 700, channel="merge_first_parent")])
+            if day == 11:
+                rows.extend([
+                    *historical_checks, *observed_checks,
+                    observation("coverage.discovery", value=len(repositories)),
+                    *(observation("repository_present", rid, value=1) for rid in repositories),
+                ])
+            daily.write_day(evidence, f"2026-01-{day:02d}", rows)
         cls.dashboard = read_dashboard(root, through=date(2026, 1, 11))
         cls.volumes = {entry.repository_id: entry for entry in cls.dashboard.repository_volume}
         cls.clock = clock
 
-    def test_week_end_history_and_current_observation_keep_distinct_sources(self):
+    def test_weekly_activity_sums_both_ordinary_endpoints_and_keeps_current_stock(self):
         self.assertEqual(self.dashboard.rows["weekly"].periods, (
             Period(date(2026, 1, 1), date(2026, 1, 5)), Period(date(2026, 1, 5), date(2026, 1, 12)),
         ))
         volume = self.volumes[TABULARIUM]
-        self.assertEqual([scope.value for scope in volume.history], [100, 200])
-        self.assertEqual([scope.day for scope in volume.history], ["2026-01-04", "2026-01-11"])
-        self.assertTrue(all(scope.provenance == "reconstructed" for scope in volume.history))
+        self.assertEqual(volume.activity, (Point({TABULARIUM: 40}, 8, 8), Point({TABULARIUM: 14}, 14, 14)))
         self.assertEqual((volume.observed.value, volume.observed.provenance, volume.observed.observed_at),
                          (400, "observed", self.clock))
 
-    def test_missing_history_and_unconfirmed_observation_are_not_carried(self):
+    def test_missing_activity_and_unconfirmed_current_observation_are_not_carried(self):
         appdock = self.volumes["1252551768"]
-        self.assertEqual(appdock.history[0].value, 10)
-        self.assertIsNone(appdock.history[1].value)
-        self.assertEqual(appdock.history[1].status, "not_observed")
-        self.assertFalse(appdock.history[1].state_carried)
+        self.assertEqual(appdock.activity[0], Point({"1252551768": 9}, 8, 8))
+        self.assertEqual(appdock.activity[1], Point({}, 0, 14))
+        self.assertIsNone(appdock.activity[1].total)
         self.assertEqual(appdock.observed.value, 30)
         unknown = self.volumes["4"].observed
         self.assertIsNone(unknown.value)
         self.assertEqual(unknown.status, "not_observed")
         self.assertFalse(unknown.state_carried)
 
-    def test_zero_partial_and_before_creation_remain_distinct(self):
+    def test_zero_partial_and_before_applicable_history_remain_distinct(self):
         zero = self.volumes["2"]
-        self.assertTrue(all((scope.value, scope.status) == (0, "complete") for scope in zero.history))
+        self.assertTrue(all((point.total, point.complete) == (0, True) for point in zero.activity))
         self.assertEqual((zero.observed.value, zero.observed.status), (0, "complete"))
         partial = self.volumes["1"]
-        self.assertEqual([(scope.value, scope.status) for scope in partial.history],
-                         [(40, "partial"), (60, "partial")])
+        self.assertEqual(partial.activity, (Point({"1": 8}, 7, 8), Point({"1": 13}, 13, 14)))
+        self.assertTrue(all(not point.complete for point in partial.activity))
         self.assertEqual((partial.observed.value, partial.observed.status, partial.observed.observed_at),
                          (50, "partial", self.clock))
         newborn = self.volumes["3"]
-        self.assertEqual(newborn.history, (None, None))
+        self.assertEqual(newborn.activity, (None, None))
         self.assertEqual((newborn.observed.value, newborn.observed.status, newborn.observed.observed_at),
                          (7, "complete", self.clock))
+
+    def test_imported_history_precedes_creation_and_matches_weekly_sector_volume(self):
+        imported = self.volumes[TABULARIUM].activity[0]
+        self.assertEqual((imported.total, imported.complete), (40, True))
+        for index, weekly in enumerate(self.dashboard.rows["weekly"].volume):
+            totals = {}
+            complete = expected = 0
+            for row in self.dashboard.repository_volume:
+                point = row.activity[index]
+                if point is None:
+                    continue
+                if point.total is not None:
+                    totals[row.sector] = totals.get(row.sector, 0) + point.total
+                complete += point.complete_scopes
+                expected += point.expected_scopes
+            self.assertEqual(weekly, Point(totals, complete, expected))
 
     def test_portfolio_labels_groups_and_current_size_order(self):
         rows = self.dashboard.repository_volume
@@ -668,7 +725,7 @@ class ReadmeDashboardTests(unittest.TestCase):
                          ("repository-volume.png", self.dashboard.rows["weekly"].periods,
                           self.dashboard.repository_volume))
         self.assertEqual(repository_volume.kwargs,
-                         {"series": self.dashboard.sector_labels, "title": "Repository file volume"})
+                         {"series": self.dashboard.sector_labels, "title": "Weekly changed file volume by repository"})
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):
