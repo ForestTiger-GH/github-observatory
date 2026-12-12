@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
 import metadata
-from readme_data import Period, Point, read_dashboard, reporting_periods
+from readme_data import Period, Point, RepositoryVolume, read_dashboard, reporting_periods
 
 
 TABULARIUM = "1375017353"
@@ -232,6 +232,175 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         first, gap, last = right.lines[0].get_ydata()
         self.assertEqual((first, last), (1.5, 0.5))
         self.assertTrue(isnan(gap))
+
+    def test_repository_volume_distinguishes_coverage_and_normalizes_each_history(self):
+        from matplotlib.colors import to_rgba
+        from readme_charts import _SECTOR_COLORS, render_repository_volume
+
+        periods = reporting_periods(date(2026, 2, 15))["weekly"]
+        rows = []
+        for rid, multiplier, current in (("1", 1, 1_000_000), ("2", 10, 1)):
+            history = (None, *(
+                analytics.Scope((period.end - timedelta(days=1)).isoformat(), rid, "", value, status)
+                for period, (value, status) in zip(periods[1:], (
+                    (0, "complete"), (None, "not_observed"), (500 * multiplier, "partial"),
+                    (25 * multiplier, "complete"), (50 * multiplier, "complete"), (100 * multiplier, "complete"),
+                ), strict=True)
+            ))
+            observed = analytics.Scope("2026-02-15", rid, "", current, "complete",
+                                       observed_at="2026-02-16T02:03:00Z", provenance="observed")
+            rows.append(RepositoryVolume(rid, f"Repository {rid}", "data", history, observed))
+        with patch("readme_charts._save_png") as save:
+            render_repository_volume(Path("unused.png"), periods, rows,
+                                     series={"data": "Data"}, title="Repository file volume")
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        labels = [text.get_text() for text in figure.texts]
+        self.assertIn("Latest observed", labels)
+        self.assertIn("16 Feb 2026 UTC", labels)
+        self.assertTrue(any("1 Jan 2026–15 Feb 2026 UTC" in label for label in labels))
+        cells = figure.axes[0].patches
+        self.assertEqual(len(cells), 14)
+        for index in range(7):
+            self.assertEqual(cells[index].get_facecolor(), cells[index + 7].get_facecolor())
+            self.assertEqual(cells[index].get_hatch(), cells[index + 7].get_hatch())
+        self.assertEqual(cells[0].get_facecolor()[3], 0)
+        self.assertGreater(cells[1].get_facecolor()[3], 0)
+        self.assertFalse(cells[1].get_hatch())
+        self.assertTrue(cells[2].get_hatch())
+        self.assertTrue(cells[3].get_hatch())
+        self.assertNotEqual(cells[2].get_hatch(), cells[3].get_hatch())
+        self.assertEqual(cells[6].get_facecolor(), to_rgba(_SECTOR_COLORS["data"]))
+        quarter, half, peak = (cells[index].get_facecolor() for index in (4, 5, 6))
+        for low, middle, high in zip(quarter[:3], half[:3], peak[:3], strict=True):
+            self.assertAlmostEqual(high - middle, 2 * (middle - low))
+
+    def test_repository_volume_accepts_empty_and_unmeasured_histories(self):
+        from readme_charts import render_repository_volume
+
+        periods = reporting_periods(date(2026, 1, 4))["weekly"]
+        unknown = analytics.Scope("2026-01-04", "1", "", None, "not_observed")
+        zero = analytics.Scope("2026-01-04", "2", "", 0, "complete")
+        for calendar, rows in (
+            ((), ()),
+            (periods, (RepositoryVolume("1", "Unknown", "others", (unknown,), unknown),
+                       RepositoryVolume("2", "Empty", "others", (zero,), zero))),
+        ):
+            with self.subTest(rows=len(rows)), patch("readme_charts._save_png") as save:
+                render_repository_volume(Path("unused.png"), calendar, rows,
+                                         series={"others": "Others"}, title="Repository file volume")
+            save.assert_called_once()
+            figure = save.call_args.args[0]
+            self.addCleanup(figure.clear)
+            self.assertEqual(figure.bbox.width, 1800)
+            if rows:
+                self.assertIsNotNone(figure.axes[0].patches[0].get_hatch())
+                self.assertFalse(figure.axes[0].patches[1].get_hatch())
+                self.assertIn("date unknown", [text.get_text() for text in figure.texts])
+
+
+class ReadmeRepositoryVolumeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        root = Path(directory.name)
+        evidence = root / "observations"
+        appdock = "1252551768"
+        repositories = (appdock, TABULARIUM, "1", "2", "3", "4")
+        clock = "2026-01-12T02:03:00Z"
+        metadata.write(metadata.path_for(evidence), [
+            metadata.row(rid, repository=f"owner/{name}", visibility="public",
+                         created_at=f"2026-01-{12 if rid == '3' else 1:02d}T00:00:00Z")
+            for rid, name in ((appdock, "renamed-app"), (TABULARIUM, "tabularium"),
+                              ("1", "omega"), ("2", "zero"), ("3", "new"), ("4", "missing"))
+        ])
+
+        def stock(rid, amount, *, partial=False):
+            return [
+                daily.row("coverage.stock_bytes", rid, value=1 if amount else 0,
+                          status="partial" if partial else "complete", observed_at=clock,
+                          time_basis="source_observation", expected=2 if partial else None),
+                daily.row("file_bytes_present", rid, value=amount, **PYTHON_FILE),
+            ]
+
+        reconstructed = [
+            row for rid, amount in ((appdock, 10), (TABULARIUM, 100), ("1", 40), ("2", 0), ("4", 20))
+            for row in stock(rid, amount, partial=rid == "1")
+        ]
+        _, historical_checks = daily.merge_state(evidence, "2026-01-04", reconstructed, source="reconstructed")
+        _, old_observed_checks = daily.merge_state(evidence, "2026-01-04", stock("4", 9))
+        daily.write_day(evidence, "2026-01-04", [
+            *historical_checks, *old_observed_checks, *commit_counts(TABULARIUM, 0, 0),
+        ])
+        _, historical_checks = daily.merge_state(
+            evidence, "2026-01-11", [*stock(TABULARIUM, 200), *stock("1", 60, partial=True), *stock("2", 0)],
+            source="reconstructed",
+        )
+        observed = [
+            row for rid, amount in ((appdock, 30), (TABULARIUM, 400), ("1", 50), ("2", 0), ("3", 7))
+            for row in stock(rid, amount, partial=rid == "1")
+        ]
+        _, observed_checks = daily.merge_state(evidence, "2026-01-11", observed)
+        daily.write_day(evidence, "2026-01-11", [
+            *historical_checks, *observed_checks,
+            observation("coverage.discovery", value=len(repositories)),
+            *(observation("repository_present", rid, value=1) for rid in repositories),
+        ])
+        cls.dashboard = read_dashboard(root, through=date(2026, 1, 11))
+        cls.volumes = {entry.repository_id: entry for entry in cls.dashboard.repository_volume}
+        cls.clock = clock
+
+    def test_week_end_history_and_current_observation_keep_distinct_sources(self):
+        self.assertEqual(self.dashboard.rows["weekly"].periods, (
+            Period(date(2026, 1, 1), date(2026, 1, 5)), Period(date(2026, 1, 5), date(2026, 1, 12)),
+        ))
+        volume = self.volumes[TABULARIUM]
+        self.assertEqual([scope.value for scope in volume.history], [100, 200])
+        self.assertEqual([scope.day for scope in volume.history], ["2026-01-04", "2026-01-11"])
+        self.assertTrue(all(scope.provenance == "reconstructed" for scope in volume.history))
+        self.assertEqual((volume.observed.value, volume.observed.provenance, volume.observed.observed_at),
+                         (400, "observed", self.clock))
+
+    def test_missing_history_and_unconfirmed_observation_are_not_carried(self):
+        appdock = self.volumes["1252551768"]
+        self.assertEqual(appdock.history[0].value, 10)
+        self.assertIsNone(appdock.history[1].value)
+        self.assertEqual(appdock.history[1].status, "not_observed")
+        self.assertFalse(appdock.history[1].state_carried)
+        self.assertEqual(appdock.observed.value, 30)
+        unknown = self.volumes["4"].observed
+        self.assertIsNone(unknown.value)
+        self.assertEqual(unknown.status, "not_observed")
+        self.assertFalse(unknown.state_carried)
+
+    def test_zero_partial_and_before_creation_remain_distinct(self):
+        zero = self.volumes["2"]
+        self.assertTrue(all((scope.value, scope.status) == (0, "complete") for scope in zero.history))
+        self.assertEqual((zero.observed.value, zero.observed.status), (0, "complete"))
+        partial = self.volumes["1"]
+        self.assertEqual([(scope.value, scope.status) for scope in partial.history],
+                         [(40, "partial"), (60, "partial")])
+        self.assertEqual((partial.observed.value, partial.observed.status, partial.observed.observed_at),
+                         (50, "partial", self.clock))
+        newborn = self.volumes["3"]
+        self.assertEqual(newborn.history, (None, None))
+        self.assertEqual((newborn.observed.value, newborn.observed.status, newborn.observed.observed_at),
+                         (7, "complete", self.clock))
+
+    def test_portfolio_labels_groups_and_current_size_order(self):
+        rows = self.dashboard.repository_volume
+        self.assertEqual([(entry.repository_id, entry.name, entry.sector) for entry in rows], [
+            ("1252551768", "AppDock", "platforms"), (TABULARIUM, "Tabularium", "data"),
+            ("1", "omega", "others"), ("3", "new", "others"),
+            ("2", "zero", "others"), ("4", "missing", "others"),
+        ])
+
+    def test_empty_archive_keeps_repository_volume_empty(self):
+        with tempfile.TemporaryDirectory() as output:
+            dashboard = read_dashboard(Path(output), through=date(2026, 1, 11))
+        self.assertIsNone(dashboard.as_of)
+        self.assertEqual(dashboard.repository_volume, ())
 
 
 class ReadmeDashboardTests(unittest.TestCase):
@@ -457,23 +626,26 @@ class ReadmeDashboardTests(unittest.TestCase):
             "portfolio-total-commits.png", "portfolio-total-files.png",
             *(f"{period}-{metric}.png" for period in ("monthly", "weekly", "daily")
               for metric in ("commits", "files", "volume")),
-            "tabularium-viewers.png", "material-roles.png", "implementation-languages.png",
+            "repository-volume.png", "tabularium-viewers.png", "material-roles.png", "implementation-languages.png",
         ])
-        self.assertEqual([width for _, width in images], ["100%"] * 14)
+        self.assertEqual([width for _, width in images], ["100%"] * 15)
         image_lines = [line for line in readme.splitlines() if "<img" in line]
-        self.assertEqual(len(image_lines), 14)
+        self.assertEqual(len(image_lines), 15)
         self.assertTrue(all(re.fullmatch(linked_image, line) for line in image_lines))
         self.assertEqual(readme.count("6 January 2026 UTC"), 1)
         self.assertEqual(readme.count("UTC"), 1)
         totals_section = readme[readme.index("### Portfolio totals"):readme.index("### Monthly")]
         self.assertIn("January 2026", totals_section)
-        for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Tabularium audience")):
+        for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Repository file volume")):
             body = readme.split(f"### {title}\n", 1)[1]
-            following = f"### {next_title}" if next_title != "Tabularium audience" else f"## {next_title}"
+            following = f"### {next_title}" if next_title != "Repository file volume" else f"## {next_title}"
             section = body.split(following, 1)[0]
             content = [line for line in section.splitlines() if line.strip()]
             self.assertEqual(len(content), 4)
             self.assertTrue(all(re.fullmatch(linked_image, line) for line in content[1:]))
+        repository_section = readme.split("## Repository file volume\n", 1)[1].split("## Tabularium audience\n", 1)[0]
+        self.assertEqual(repository_section.count("<img"), 1)
+        self.assertIn("repository-volume.png", repository_section)
 
     def test_portfolio_totals_and_nine_sector_bar_charts_dispatch(self):
         from render_readme import build_charts
@@ -483,6 +655,7 @@ class ReadmeDashboardTests(unittest.TestCase):
             build_charts(self.dashboard, Path(output))
         renderer.render_portfolio_commits.assert_called_once()
         renderer.render_portfolio_stock.assert_called_once()
+        renderer.render_repository_volume.assert_called_once()
         totals = self.dashboard.totals
         commits = renderer.render_portfolio_commits.call_args
         stock = renderer.render_portfolio_stock.call_args
@@ -490,6 +663,12 @@ class ReadmeDashboardTests(unittest.TestCase):
                          ("portfolio-total-commits.png", totals.periods, totals.commits))
         self.assertEqual((stock.args[0].name, *stock.args[1:]),
                          ("portfolio-total-files.png", totals.periods, totals.files, totals.volume))
+        repository_volume = renderer.render_repository_volume.call_args
+        self.assertEqual((repository_volume.args[0].name, *repository_volume.args[1:]),
+                         ("repository-volume.png", self.dashboard.rows["weekly"].periods,
+                          self.dashboard.repository_volume))
+        self.assertEqual(repository_volume.kwargs,
+                         {"series": self.dashboard.sector_labels, "title": "Repository file volume"})
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):
@@ -515,7 +694,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         from render_readme import dashboard_markdown
 
         markdown = dashboard_markdown(self.dashboard)
-        for call in [commits, stock, *calls, renderer.render_language_bars.call_args]:
+        for call in [commits, stock, repository_volume, *calls, renderer.render_language_bars.call_args]:
             self.assertIn(f'alt="{call.kwargs["title"]}"', markdown)
 
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
@@ -528,12 +707,15 @@ class ReadmeDashboardTests(unittest.TestCase):
             "readme_charts._save_png", wraps=readme_charts._save_png,
         ) as save:
             build_charts(self.dashboard, Path(output))
-            self.assertEqual(save.call_count, 14)
+            self.assertEqual(save.call_count, 15)
             for call in save.call_args_list:
                 figure = call.args[0]
                 self.addCleanup(figure.clear)
                 with self.subTest(header=call.args[1].name):
-                    self.assertEqual(len(figure.texts), 1)
+                    if call.args[1].name == "repository-volume.png":
+                        self.assertGreater(len(figure.texts), 1)
+                    else:
+                        self.assertEqual(len(figure.texts), 1)
                     title = figure.texts[0]
                     self.assertTrue(title.get_text())
                     self.assertEqual(to_rgba(title.get_color()), (1, 1, 1, 1))
@@ -544,7 +726,7 @@ class ReadmeDashboardTests(unittest.TestCase):
                     self.assertLess(bounds.y1, figure.bbox.height)
                     self.assertGreater(bounds.y0, figure.axes[0].bbox.y1)
             files = sorted((Path(output) / ASSETS).iterdir())
-            self.assertEqual(len(files), 14)
+            self.assertEqual(len(files), 15)
             for path in files:
                 with self.subTest(asset=path.name), path.open("rb") as image:
                     self.assertEqual(path.suffix, ".png")
@@ -554,6 +736,8 @@ class ReadmeDashboardTests(unittest.TestCase):
                     self.assertEqual(width, 1800)
                     if path.name == "implementation-languages.png":
                         self.assertGreaterEqual(height, 540)
+                    elif path.name == "repository-volume.png":
+                        self.assertGreaterEqual(height, 400)
                     else:
                         self.assertEqual(height, 660)
 

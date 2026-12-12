@@ -37,11 +37,13 @@ ROWS = (
 )
 TOTAL_COMMITS = 'portfolio-total-commits'
 TOTAL_FILES = 'portfolio-total-files'
+REPOSITORY_VOLUME = 'repository-volume'
 TABULARIUM = 'tabularium-viewers'
 ROLES = 'material-roles'
 LANGUAGES = 'implementation-languages'
 TOTAL_COMMITS_TITLE = 'Cumulative commits'
 TOTAL_FILES_TITLE = 'Portfolio tracked files and volume'
+REPOSITORY_VOLUME_TITLE = 'Repository file volume'
 TABULARIUM_TITLE = 'Tabularium · Daily unique viewers'
 ROLES_TITLE = 'Monthly file operations by material role'
 LANGUAGES_TITLE = 'Implementation files by language'
@@ -85,6 +87,11 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
 
     observed_viewer_days = sum(point.complete for point in dashboard.viewers)
     parts.extend([
+        '## Repository file volume',
+        'Weekly reconstructed file sizes at period end. The right-hand column shows observed sizes from the '
+        'reporting collection, with their own observation dates. Each row uses a linear scale relative to its '
+        'largest confirmed weekly size.',
+        wide_image(REPOSITORY_VOLUME, REPOSITORY_VOLUME_TITLE),
         '## Tabularium audience',
         'Daily unique viewers over the last six calendar months, from archived GitHub Traffic. '
         f'**{observed_viewer_days:,} days observed**.',
@@ -111,7 +118,8 @@ def update_readme(template: str, dashboard: Dashboard) -> str:
 
 def build_charts(dashboard: Dashboard, output: Path) -> None:
     from readme_charts import (
-        render_language_bars, render_portfolio_commits, render_portfolio_stock, render_time_series,
+        render_language_bars, render_portfolio_commits, render_portfolio_stock, render_repository_volume,
+        render_time_series,
     )
 
     (output / ASSETS).mkdir(parents=True, exist_ok=True)
@@ -132,6 +140,10 @@ def build_charts(dashboard: Dashboard, output: Path) -> None:
                 series=dashboard.sector_labels,
                 title=f'{row_title} {metric_title.lower()} by sector', interval=key, wide=True,
             )
+    render_repository_volume(
+        output / chart_path(REPOSITORY_VOLUME), dashboard.rows['weekly'].periods, dashboard.repository_volume,
+        series=dashboard.sector_labels, title=REPOSITORY_VOLUME_TITLE,
+    )
     render_time_series(
         output / chart_path(TABULARIUM), dashboard.rows['daily'].periods, dashboard.viewers,
         unit='unique viewers', style='line', series={'tabularium': 'Tabularium'},

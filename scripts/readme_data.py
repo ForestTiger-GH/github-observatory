@@ -13,7 +13,7 @@ import analytics
 import daily
 import metadata
 from classification import FILE_ROLES, RULES_ROOT, read_json
-from portfolio import load_repository_groups
+from portfolio import RepositoryGroups, load_repository_groups
 
 
 _DAY = timedelta(days=1)
@@ -64,6 +64,17 @@ class Row:
 
 
 @dataclass(frozen=True)
+class RepositoryVolume:
+    """One repository's weekly reconstructed sizes and independently observed size."""
+
+    repository_id: str
+    name: str
+    sector: str
+    history: tuple[analytics.Scope | None, ...]
+    observed: analytics.Scope
+
+
+@dataclass(frozen=True)
 class Dashboard:
     as_of: date | None
     repository_count: int
@@ -75,6 +86,7 @@ class Dashboard:
     viewers: tuple[Point, ...]
     languages: tuple[tuple[str, int, bool], ...]
     language_total: Point
+    repository_volume: tuple[RepositoryVolume, ...]
 
 
 def _shift_month(value: date, months: int) -> date:
@@ -244,6 +256,44 @@ def _languages(
     return tuple(languages), measure()
 
 
+def _repository_volume(
+    context: analytics.ReadContext, periods: tuple[Period, ...], repositories: tuple[str, ...],
+    created: Mapping[str, date], names: Mapping[str, str], taxonomy: RepositoryGroups,
+) -> tuple[RepositoryVolume, ...]:
+    history: dict[str, list[analytics.Scope | None]] = {rid: [] for rid in repositories}
+    for period in periods:
+        day = period.end - _DAY
+        eligible = tuple(rid for rid in repositories if created.get(rid, date.min) <= day)
+        evidence = analytics.query(
+            context.root, "file_bytes_present", day, repository_ids=eligible,
+            snapshot_source="reconstructed", context=context,
+        )
+        measured = {scope.repository_id: scope for scope in evidence.scopes}
+        for rid in repositories:
+            # Only dates before creation lack a scope; measurement gaps retain theirs.
+            history[rid].append(measured[rid] if rid in eligible else None)
+
+    observed = analytics.query(
+        context.root, "file_bytes_present", periods[-1].end - _DAY, repository_ids=repositories,
+        snapshot_source="observed", context=context,
+    )
+    rows = [
+        RepositoryVolume(
+            scope.repository_id,
+            taxonomy.reference_labels.get(scope.repository_id, names.get(scope.repository_id, scope.repository_id)),
+            taxonomy.sector(scope.repository_id), tuple(history[scope.repository_id]), scope,
+        )
+        for scope in observed.scopes
+    ]
+    group_order = {sector: index for index, sector in enumerate(taxonomy.sector_labels)}
+    return tuple(sorted(rows, key=lambda row: (
+        group_order[row.sector],
+        not isinstance(row.observed.value, int),
+        -row.observed.value if isinstance(row.observed.value, int) else 0,
+        row.name.casefold(), int(row.repository_id),
+    )))
+
+
 def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard:
     """Derive a single portfolio report from a checked-out observations archive."""
     repo_root = Path(repo_root)
@@ -256,13 +306,15 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     if as_of is None:
         empty = Row((), (), (), ())
         rows = dict.fromkeys(("monthly", "weekly", "daily"), empty)
-        return Dashboard(None, 0, taxonomy.sector_labels, role_labels, rows, empty, (), (), (), Point({}, 0, 0))
+        return Dashboard(None, 0, taxonomy.sector_labels, role_labels, rows, empty, (), (), (), Point({}, 0, 0), ())
 
     periods = reporting_periods(as_of)
     repository_ids = set(repositories)
-    created = {row["repository_id"]: date.fromisoformat(row["created_at"][:10])
-               for row in metadata.read(metadata.path_for(root))
-               if row["created_at"] and row["repository_id"] in repository_ids}
+    descriptions = {row["repository_id"]: row for row in metadata.read(metadata.path_for(root))
+                    if row["repository_id"] in repository_ids}
+    created = {rid: date.fromisoformat(row["created_at"][:10])
+               for rid, row in descriptions.items() if row["created_at"]}
+    names = {rid: row["repository"].rsplit("/", 1)[-1] for rid, row in descriptions.items() if row["repository"]}
     history_start = _history_start(root, as_of, repositories, created)
     first_chart_day = min(row[0].start for row in periods.values())
     start = min(history_start, first_chart_day)
@@ -315,4 +367,5 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     )
     languages, language_total = _languages(context, as_of, repositories)
     return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
-                     _role_series(context, periods["monthly"], repositories), viewers, languages, language_total)
+                     _role_series(context, periods["monthly"], repositories), viewers, languages, language_total,
+                     _repository_volume(context, periods["weekly"], repositories, created, names, taxonomy))

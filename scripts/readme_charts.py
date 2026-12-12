@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Sequence
@@ -10,16 +10,16 @@ from typing import TYPE_CHECKING, Mapping, Sequence
 import numpy as np
 from matplotlib import rc_context
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.dates import date2num, num2date
 from matplotlib.figure import Figure
 from matplotlib.image import BboxImage
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 
 if TYPE_CHECKING:
-    from readme_data import Period, Point
+    from readme_data import Period, Point, RepositoryVolume
 
 
 _INK = "#dce8f8"
@@ -296,6 +296,149 @@ def render_portfolio_stock(path: Path, periods: Sequence[Period], files: Sequenc
         volume_line = _portfolio_line(right, periods, volume, unit="MiB", label="Blob volume",
                                       color=_VOLUME_ACCENT, marker="D")
         _portfolio_legend(figure, files_line, volume_line)
+        _save_png(figure, path)
+
+
+def render_repository_volume(path: Path, periods: Sequence[Period], repositories: Sequence[RepositoryVolume], *,
+                             series: Mapping[str, str], title: str) -> None:
+    """Draw weekly reconstructed stock separately from the latest observed sizes."""
+    if any(len(repository.history) != len(periods) for repository in repositories):
+        raise ValueError("Every repository requires one state per chart period")
+    if any(repository.sector not in series for repository in repositories):
+        raise ValueError("Chart series must include all repository groups")
+
+    def day_label(day: date) -> str:
+        return f"{day.day} {_MONTH_LABELS[day.month - 1]} {day.year}"
+
+    def size_label(value: int) -> str:
+        for unit, divisor in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
+            if value >= divisor:
+                return f"{value / divisor:,.2f} {unit}"
+        return f"{value:,} B"
+
+    observed_dates = []
+    for repository in repositories:
+        scope = repository.observed
+        instant = datetime.fromisoformat(scope.observed_at) if scope.observed_at else None
+        observed_dates.append(instant.astimezone(timezone.utc).date() if instant is not None else None)
+    numeric_dates = [day for day, repository in zip(observed_dates, repositories)
+                     if isinstance(repository.observed.value, int)]
+    shared_date = numeric_dates[0] if numeric_dates and len(set(numeric_dates)) == 1 else None
+    dated_rows = bool(numeric_dates) and shared_date is None
+
+    positions = []
+    separators = []
+    previous = None
+    cursor = 0.0
+    for repository in repositories:
+        if previous is not None and previous != repository.sector:
+            separators.append(cursor + 0.225)
+            cursor += 0.45
+        positions.append(cursor)
+        cursor += 1
+        previous = repository.sector
+    row_height = 38 if dated_rows else 28
+    plot_height = max(cursor, 3) * row_height
+    width, header, footer = 1800, 190, 160
+    height = ceil(header + plot_height + footer)
+    left, right, value_right = 390, 1550, 1728
+    colors = _series_colors(series, roles=False)
+    zero_color = "#263b56"
+    gap_color = "#152338"
+    hatch_color = "#6e839f"
+    base = np.array(to_rgb(_DARK))
+
+    with rc_context(_RC):
+        figure = _figure(width / _PNG_DPI, (height - 60) / _PNG_DPI, title=title)
+
+        def label(x: float, y: float, text: str, **kwargs) -> None:
+            options = {"color": _MUTED, "fontsize": 9, "va": "center", **kwargs}
+            figure.text(x / width, 1 - y / height, text, **options)
+
+        history_dates = (f"{day_label(periods[0].start)}–{day_label(periods[-1].end - timedelta(days=1))} UTC"
+                         if periods else "No reporting weeks")
+        label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = week-end file size")
+        handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, name))
+                   for key, name in series.items()]
+        if handles:
+            figure.legend(handles=handles, loc="center", bbox_to_anchor=(0.04, 1 - 127 / height, 0.92, 0),
+                          mode="expand", ncols=len(handles), fontsize=8.1, handlelength=0.9,
+                          handletextpad=0.5, borderaxespad=0, frameon=False, labelcolor=_INK)
+
+        axes = figure.add_axes((left / width, footer / height, (right - left) / width, plot_height / height))
+        axes.set_facecolor("none")
+        axes.set_xlim(0, max(len(periods), 1))
+        axes.set_ylim(max(cursor, 3), 0)
+        axes.set_axis_off()
+        label(left - 12, 170, "Repository", ha="right")
+        label(value_right, 147, "Latest observed", ha="right", fontsize=8)
+        label(value_right, 170,
+              day_label(shared_date) + " UTC" if shared_date else
+              "Dates below · UTC" if dated_rows else "Date unavailable", ha="right", fontsize=7.4)
+
+        if periods:
+            calendar_start = periods[0].start - timedelta(days=periods[0].start.weekday())
+            month = periods[0].start.replace(day=1)
+            end = periods[-1].end
+            while month < end:
+                following = date(month.year + month.month // 12, month.month % 12 + 1, 1)
+                middle = max(month, periods[0].start) + (min(following, end) - max(month, periods[0].start)) / 2
+                x = (middle - calendar_start).days / 7
+                label(left + x / len(periods) * (right - left), 170,
+                      _MONTH_LABELS[month.month - 1], ha="center")
+                month = following
+
+        for y in separators:
+            axes.axhline(y, color=_MONTH_GRID, linewidth=0.6, alpha=0.7)
+        for repository, y, observed_day in zip(repositories, positions, observed_dates):
+            color = colors[repository.sector]
+            maximum = max((scope.value for scope in repository.history
+                           if scope is not None and scope.status == "complete" and isinstance(scope.value, int)),
+                          default=0)
+            for column, scope in enumerate(repository.history):
+                hatch = None
+                edge = _GRID
+                if scope is None:
+                    face = "none"
+                elif not isinstance(scope.value, int):
+                    face, edge, hatch = gap_color, hatch_color, "///"
+                elif scope.status != "complete":
+                    face, edge, hatch = gap_color, hatch_color, "..."
+                elif scope.value == 0:
+                    face = zero_color
+                else:
+                    strength = 0.18 + 0.82 * scope.value / maximum
+                    face = base + (np.array(to_rgb(color)) - base) * strength
+                axes.add_patch(Rectangle((column + 0.035, y + 0.055), 0.93, 0.89,
+                                         facecolor=face, edgecolor=edge, linewidth=0.35, hatch=hatch))
+
+            center = header + (y + 0.5) * row_height
+            label(left - 12, center, repository.name, ha="right", color=color)
+            scope = repository.observed
+            amount = (size_label(scope.value) if scope.status == "complete" else "≥ " + size_label(scope.value)) \
+                if isinstance(scope.value, int) else "—"
+            label(value_right, center - 6 if dated_rows else center, amount, ha="right", color=_INK)
+            if dated_rows and isinstance(scope.value, int):
+                label(value_right, center + 11, day_label(observed_day) if observed_day else "date unknown",
+                      ha="right", fontsize=6.4)
+        if not repositories:
+            axes.text(0.5, 0.5, "No repositories in this reporting portfolio", transform=axes.transAxes,
+                      color=_MUTED, fontsize=10, ha="center", va="center")
+
+        label(72, height - 122,
+              "Color: repository group. Intensity: weekly size / that repository's maximum (linear).")
+        coverage = [Patch(facecolor="none", edgecolor=_GRID, label="Before creation"),
+                    Patch(facecolor=zero_color, edgecolor=_GRID, label="Confirmed zero"),
+                    Patch(facecolor=gap_color, edgecolor=hatch_color, hatch="///", label="No evidence"),
+                    Patch(facecolor=gap_color, edgecolor=hatch_color, hatch="...", label="Known subtotal")]
+        figure.legend(handles=coverage, loc="center left", bbox_to_anchor=(0.04, 1 - (height - 86) / height),
+                      ncols=4, fontsize=8.3, columnspacing=2, handlelength=1.1,
+                      handletextpad=0.6, borderaxespad=0, frameon=False, labelcolor=_INK)
+        label(72, height - 49,
+              "History: reconstructed Git trees at week close; boundary weeks may be partial. Sizes: stored blob bytes per path.")
+        label(72, height - 22,
+              "Right column: latest observed state, dated by acquisition. ≥ denotes a known subtotal; — denotes missing evidence.",
+              fontsize=8)
         _save_png(figure, path)
 
 

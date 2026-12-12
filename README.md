@@ -48,6 +48,12 @@ Daily measurements for the last six calendar months. File charts cover ordinary 
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-volume.png"><img src="assets/readme/daily-volume.png" width="100%" alt="Daily changed file endpoint volume by sector"></a>
 
+## Repository file volume
+
+Weekly reconstructed file sizes at period end. The right-hand column shows observed sizes from the reporting collection, with their own observation dates. Each row uses a linear scale relative to its largest confirmed weekly size.
+
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/repository-volume.png"><img src="assets/readme/repository-volume.png" width="100%" alt="Repository file volume"></a>
+
 ## Tabularium audience
 
 Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **93 days observed**.
