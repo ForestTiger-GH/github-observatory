@@ -328,7 +328,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
     plot_height = max(cursor, 3) * row_height
     width, header, footer = 1800, 190, 160
     height = ceil(header + plot_height + footer)
-    left, right, value_right = 390, 1550, 1728
+    left, right, value_right = 390, 1610, 1728
     colors = _series_colors(series, roles=False)
     zero_color = "#263b56"
     gap_color = "#152338"
