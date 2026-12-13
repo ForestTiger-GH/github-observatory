@@ -43,7 +43,7 @@ ROLES = 'material-roles'
 LANGUAGES = 'implementation-languages'
 TOTAL_COMMITS_TITLE = 'Cumulative commits'
 TOTAL_FILES_TITLE = 'Portfolio tracked files and volume'
-REPOSITORY_VOLUME_TITLE = 'Weekly commits by repository'
+REPOSITORY_VOLUME_TITLE = 'Weekly changed file volume by repository'
 TABULARIUM_TITLE = 'Tabularium · Daily unique viewers'
 ROLES_TITLE = 'Monthly file operations by material role'
 LANGUAGES_TITLE = 'Implementation files by language'
@@ -87,10 +87,10 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
 
     observed_viewer_days = sum(point.complete for point in dashboard.viewers)
     parts.extend([
-        '## Repository commits and file volume',
-        'Weekly commit counts, including merges, using the same measure as the Weekly commits chart. '
-        'Each row is scaled to its own maximum weekly count. The right-hand column shows current observed file volume '
-        'in MiB, rounded to one decimal place.',
+        '## Repository file volume',
+        'Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. '
+        'Each row uses a logarithmic scale relative to its own maximum weekly volume. '
+        'The right-hand column shows current observed file volume in MiB, rounded to one decimal place.',
         wide_image(REPOSITORY_VOLUME, REPOSITORY_VOLUME_TITLE),
         '## Tabularium audience',
         'Daily unique viewers over the last six calendar months, from archived GitHub Traffic. '

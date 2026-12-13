@@ -65,7 +65,7 @@ class Row:
 
 @dataclass(frozen=True)
 class RepositoryVolume:
-    """One repository's weekly commits and independently observed size."""
+    """One repository's weekly changed bytes and independently observed size."""
 
     repository_id: str
     name: str
@@ -258,14 +258,14 @@ def _languages(
 
 def _repository_volume(
     context: analytics.ReadContext, periods: tuple[Period, ...], repositories: tuple[str, ...],
-    applicable_from: Mapping[str, date], commits_by_day: Mapping[date, list[analytics.Scope]],
+    applicable_from: Mapping[str, date], bytes_by_day: Mapping[date, list[analytics.Scope]],
     names: Mapping[str, str], taxonomy: RepositoryGroups,
 ) -> tuple[RepositoryVolume, ...]:
     activity: dict[str, list[Point | None]] = {rid: [] for rid in repositories}
     for period in periods:
         scopes_by_repository: dict[str, list[analytics.Scope]] = defaultdict(list)
         for day in _days(period):
-            for scope in commits_by_day.get(day, ()):
+            for scope in bytes_by_day.get(day, ()):
                 if day >= applicable_from[scope.repository_id]:
                     scopes_by_repository[scope.repository_id].append(scope)
         for rid in repositories:
@@ -371,4 +371,4 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
                      _role_series(context, periods["monthly"], repositories), viewers, languages, language_total,
                      _repository_volume(context, periods["weekly"], repositories, applicable_from,
-                                        commits_by_day, names, taxonomy))
+                                        bytes_by_day, names, taxonomy))
