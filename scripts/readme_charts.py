@@ -301,7 +301,7 @@ def render_portfolio_stock(path: Path, periods: Sequence[Period], files: Sequenc
 
 def render_repository_volume(path: Path, periods: Sequence[Period], repositories: Sequence[RepositoryVolume], *,
                              series: Mapping[str, str], title: str) -> None:
-    """Draw weekly changed file volume alongside current repository sizes."""
+    """Draw weekly commit counts alongside current repository sizes."""
     if any(len(repository.activity) != len(periods) for repository in repositories):
         raise ValueError("Every repository requires one activity point per chart period")
     if any(repository.sector not in series for repository in repositories):
@@ -344,7 +344,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
 
         history_dates = (f"{day_label(periods[0].start)}–{day_label(periods[-1].end - timedelta(days=1))} UTC"
                          if periods else "No reporting weeks")
-        label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = weekly changed file volume")
+        label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = weekly commits")
         handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, name))
                    for key, name in series.items()]
         if handles:
@@ -404,7 +404,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                       color=_MUTED, fontsize=10, ha="center", va="center")
 
         label(72, height - 122,
-              "Color: repository group. Intensity: weekly changed volume / that repository's maximum (linear).")
+              "Color: repository group. Intensity: weekly commits / that repository's maximum (linear).")
         coverage = [Patch(facecolor="none", edgecolor=_GRID, label="Before history"),
                     Patch(facecolor=zero_color, edgecolor=_GRID, label="Confirmed zero"),
                     Patch(facecolor=gap_color, edgecolor=_GRID, label="No evidence"),
@@ -413,9 +413,9 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                       ncols=4, fontsize=8.3, columnspacing=2, handlelength=1.1,
                       handletextpad=0.6, borderaxespad=0, frameon=False, labelcolor=_INK)
         label(72, height - 49,
-              "Cells: ordinary-commit file sizes before + after changes. Right: current file volume. Boundary weeks may be partial.")
+              "Cells: weekly commits, including merges. Right: current file volume. Boundary weeks may be partial.")
         label(72, height - 22,
-              "All values in MiB, rounded to one decimal place. ≥ denotes a known subtotal; — denotes a missing size.",
+              "File volumes in MiB, rounded to one decimal place. ≥ denotes a known subtotal; — denotes a missing size.",
               fontsize=8)
         _save_png(figure, path)
 

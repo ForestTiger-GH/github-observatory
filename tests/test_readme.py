@@ -248,7 +248,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
             rows.append(RepositoryVolume(rid, f"Repository {rid}", "data", activity, observed))
         with patch("readme_charts._save_png") as save:
             render_repository_volume(Path("unused.png"), periods, rows,
-                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
+                                     series={"data": "Data"}, title="Weekly commits by repository")
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         labels = [text.get_text() for text in figure.texts]
@@ -259,6 +259,8 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertNotIn("16 Feb 2026 UTC", labels)
         self.assertFalse(any("KiB" in label or "GiB" in label for label in labels))
         self.assertTrue(any("1 Jan 2026–15 Feb 2026 UTC" in label for label in labels))
+        self.assertAlmostEqual(figure.axes[0].bbox.x0, 390)
+        self.assertAlmostEqual(figure.axes[0].bbox.x1, 1610)
         cells = figure.axes[0].patches
         self.assertEqual(len(cells), 14)
         for index in range(7):
@@ -287,7 +289,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                                          analytics.Scope("2026-01-25", rid, "", 1 << 30, "complete")))
         with patch("readme_charts._save_png") as save:
             render_repository_volume(Path("unused.png"), periods, rows,
-                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
+                                     series={"data": "Data"}, title="Weekly commits by repository")
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         colors = [cell.get_facecolor() for cell in figure.axes[0].patches]
@@ -317,7 +319,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         ):
             with self.subTest(rows=len(rows)), patch("readme_charts._save_png") as save:
                 render_repository_volume(Path("unused.png"), calendar, rows,
-                                         series={"others": "Others"}, title="Weekly changed file volume by repository")
+                                         series={"others": "Others"}, title="Weekly commits by repository")
             save.assert_called_once()
             figure = save.call_args.args[0]
             self.addCleanup(figure.clear)
@@ -342,7 +344,7 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         metadata.write(metadata.path_for(evidence), [
             metadata.row(rid, repository=f"owner/{name}", visibility="public",
                          created_at=f"2026-01-{created:02d}T00:00:00Z")
-            for rid, name, created in ((appdock, "renamed-app", 1), (TABULARIUM, "tabularium", 6),
+            for rid, name, created in ((appdock, "renamed-app", 3), (TABULARIUM, "tabularium", 6),
                                        ("1", "omega", 1), ("2", "zero", 1), ("3", "new", 12),
                                        ("4", "missing", 1))
         ])
@@ -366,20 +368,18 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         ]
         _, observed_checks = daily.merge_state(evidence, "2026-01-11", observed)
         for day in range(1, 12):
-            before, after = {1: (10, 20), 4: (3, 7), 5: (4, 6), 11: (1, 3)}.get(day, (0, 0))
+            ordinary, merge = {1: (3, 1), 4: (2, 3), 5: (0, 2), 11: (4, 1)}.get(day, (0, 0))
             rows = [
-                *commit_counts(TABULARIUM, int(bool(before + after)), int(day == 4)),
-                *file_flow(TABULARIUM, int(bool(before + after)), before, after),
-                *commit_counts("2", 0, 0), *commit_counts("1", int(day in (3, 10)), 0),
-                *file_flow("2", 0, 0, 0),
+                *commit_counts(TABULARIUM, ordinary, merge), *commit_counts("2", 0, 0),
             ]
-            if day in (3, 10):
-                rows.extend(file_flow("1", 1, 8 if day == 3 else 13, None))
-            else:
-                rows.extend(file_flow("1", 0, 0, 0))
+            if day not in (2, 9):
+                rows.extend(commit_counts("1", {3: 8, 10: 13}.get(day, 0), 0))
             if day <= 4:
-                before, after = {1: (2, 4), 4: (1, 2)}.get(day, (0, 0))
-                rows.extend(commit_counts(appdock, int(bool(before + after)), 0))
+                before, after = {1: (10, 20), 4: (3, 7)}.get(day, (0, 0))
+                rows.extend(file_flow(TABULARIUM, int(bool(before + after)), before, after))
+            if day in (3, 4):
+                before, after = {3: (2, 4), 4: (1, 2)}[day]
+                rows.extend(commit_counts(appdock, {3: 2, 4: 1}[day], 0))
                 rows.extend(file_flow(appdock, int(bool(before + after)), before, after))
             if day == 4:
                 rows.extend([*old_observed_checks,
@@ -395,18 +395,19 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         cls.volumes = {entry.repository_id: entry for entry in cls.dashboard.repository_volume}
         cls.clock = clock
 
-    def test_weekly_activity_sums_both_ordinary_endpoints_and_keeps_current_stock(self):
+    def test_weekly_activity_includes_merge_without_requiring_file_flow(self):
         self.assertEqual(self.dashboard.rows["weekly"].periods, (
             Period(date(2026, 1, 1), date(2026, 1, 5)), Period(date(2026, 1, 5), date(2026, 1, 12)),
         ))
         volume = self.volumes[TABULARIUM]
-        self.assertEqual(volume.activity, (Point({TABULARIUM: 40}, 8, 8), Point({TABULARIUM: 14}, 14, 14)))
+        self.assertEqual(volume.activity, (Point({TABULARIUM: 9}, 8, 8), Point({TABULARIUM: 7}, 14, 14)))
+        self.assertIsNone(self.dashboard.rows["weekly"].volume[1].total)
         self.assertEqual((volume.observed.value, volume.observed.provenance, volume.observed.observed_at),
                          (400, "observed", self.clock))
 
-    def test_missing_activity_and_unconfirmed_current_observation_are_not_carried(self):
+    def test_first_week_excludes_pre_creation_gaps_without_carrying_later_values(self):
         appdock = self.volumes["1252551768"]
-        self.assertEqual(appdock.activity[0], Point({"1252551768": 9}, 8, 8))
+        self.assertEqual(appdock.activity[0], Point({"1252551768": 3}, 4, 4))
         self.assertEqual(appdock.activity[1], Point({}, 0, 14))
         self.assertIsNone(appdock.activity[1].total)
         self.assertEqual(appdock.observed.value, 30)
@@ -420,7 +421,7 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         self.assertTrue(all((point.total, point.complete) == (0, True) for point in zero.activity))
         self.assertEqual((zero.observed.value, zero.observed.status), (0, "complete"))
         partial = self.volumes["1"]
-        self.assertEqual(partial.activity, (Point({"1": 8}, 7, 8), Point({"1": 13}, 13, 14)))
+        self.assertEqual(partial.activity, (Point({"1": 8}, 6, 8), Point({"1": 13}, 12, 14)))
         self.assertTrue(all(not point.complete for point in partial.activity))
         self.assertEqual((partial.observed.value, partial.observed.status, partial.observed.observed_at),
                          (50, "partial", self.clock))
@@ -429,10 +430,12 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
         self.assertEqual((newborn.observed.value, newborn.observed.status, newborn.observed.observed_at),
                          (7, "complete", self.clock))
 
-    def test_imported_history_precedes_creation_and_matches_weekly_sector_volume(self):
+    def test_imported_history_precedes_creation_and_matches_weekly_sector_commits(self):
         imported = self.volumes[TABULARIUM].activity[0]
-        self.assertEqual((imported.total, imported.complete), (40, True))
-        for index, weekly in enumerate(self.dashboard.rows["weekly"].volume):
+        self.assertEqual((imported.total, imported.complete), (9, True))
+        # Weekly retains two scopes per pre-history day: AppDock Jan 1–2 and New Jan 1–11.
+        before_history = (2 * (2 + 4), 2 * 7)
+        for index, weekly in enumerate(self.dashboard.rows["weekly"].commits):
             totals = {}
             complete = expected = 0
             for row in self.dashboard.repository_volume:
@@ -443,7 +446,9 @@ class ReadmeRepositoryVolumeTests(unittest.TestCase):
                     totals[row.sector] = totals.get(row.sector, 0) + point.total
                 complete += point.complete_scopes
                 expected += point.expected_scopes
-            self.assertEqual(weekly, Point(totals, complete, expected))
+            self.assertEqual(weekly.totals, totals)
+            self.assertEqual(weekly.complete_scopes, complete)
+            self.assertEqual(weekly.expected_scopes, expected + before_history[index])
 
     def test_portfolio_labels_groups_and_current_size_order(self):
         rows = self.dashboard.repository_volume
@@ -693,14 +698,14 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertEqual(readme.count("UTC"), 1)
         totals_section = readme[readme.index("### Portfolio totals"):readme.index("### Monthly")]
         self.assertIn("January 2026", totals_section)
-        for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Repository file volume")):
+        for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Repository commits and file volume")):
             body = readme.split(f"### {title}\n", 1)[1]
-            following = f"### {next_title}" if next_title != "Repository file volume" else f"## {next_title}"
+            following = f"### {next_title}" if title != "Daily" else f"## {next_title}"
             section = body.split(following, 1)[0]
             content = [line for line in section.splitlines() if line.strip()]
             self.assertEqual(len(content), 4)
             self.assertTrue(all(re.fullmatch(linked_image, line) for line in content[1:]))
-        repository_section = readme.split("## Repository file volume\n", 1)[1].split("## Tabularium audience\n", 1)[0]
+        repository_section = readme.split("## Repository commits and file volume\n", 1)[1].split("## Tabularium audience\n", 1)[0]
         self.assertEqual(repository_section.count("<img"), 1)
         self.assertIn("repository-volume.png", repository_section)
 
@@ -725,7 +730,7 @@ class ReadmeDashboardTests(unittest.TestCase):
                          ("repository-volume.png", self.dashboard.rows["weekly"].periods,
                           self.dashboard.repository_volume))
         self.assertEqual(repository_volume.kwargs,
-                         {"series": self.dashboard.sector_labels, "title": "Weekly changed file volume by repository"})
+                         {"series": self.dashboard.sector_labels, "title": "Weekly commits by repository"})
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):

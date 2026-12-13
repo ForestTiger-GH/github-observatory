@@ -48,11 +48,11 @@ Daily measurements for the last six calendar months. File charts cover ordinary 
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/daily-volume.png"><img src="assets/readme/daily-volume.png" width="100%" alt="Daily changed file endpoint volume by sector"></a>
 
-## Repository file volume
+## Repository commits and file volume
 
-Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. Each row is scaled to its own maximum weekly volume. The right-hand column shows current observed file volume. All sizes use MiB, rounded to one decimal place.
+Weekly commit counts, including merges, using the same measure as the Weekly commits chart. Each row is scaled to its own maximum weekly count. The right-hand column shows current observed file volume in MiB, rounded to one decimal place.
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/repository-volume.png"><img src="assets/readme/repository-volume.png" width="100%" alt="Weekly changed file volume by repository"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/repository-volume.png"><img src="assets/readme/repository-volume.png" width="100%" alt="Weekly commits by repository"></a>
 
 ## Tabularium audience
 
