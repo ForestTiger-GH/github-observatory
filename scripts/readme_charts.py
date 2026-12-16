@@ -19,6 +19,7 @@ from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 
 if TYPE_CHECKING:
+    from portfolio import RepositoryGroups
     from readme_data import Period, Point, PortfolioSegment, RepositoryVolume
 
 
@@ -27,9 +28,8 @@ _MUTED = "#b0c2d9"
 _GRID = "#2c405b"
 _MONTH_GRID = "#35516e"
 _DARK = "#101c30"
-_ACCENT = "#79bcff"
 _AMBER = "#f5bb70"
-_ROLE_COLORS = {
+ROLE_COLORS = {
     "implementation": "#57dcd3",
     "documentation": "#b296f1",
     "data": "#599de9",
@@ -38,17 +38,6 @@ _ROLE_COLORS = {
     "other": "#9baabb",
     "unknown": "#71849d",
 }
-_SECTOR_COLORS = {
-    "platforms": "#13b8cb",
-    "intelligent_architecture_infrastructure": "#26b785",
-    "cognitive_engineering": "#9566df",
-    "data": "#4384df",
-    "business": "#db805d",
-    "trading": "#e9b64e",
-    "others": "#8495ad",
-}
-_SECTOR_LABELS = {"intelligent_architecture_infrastructure": "Architecture & Infrastructure"}
-_EXTRA_COLORS = ("#df92aa", "#9dd6ac", "#90a5ef", "#e6bca0")
 _MONTH_LABELS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _RC = {"font.family": "DejaVu Sans"}
 _PNG_DPI = 160
@@ -139,15 +128,6 @@ def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool) -> None
     axes.grid(axis="x", color=_MONTH_GRID, linewidth=0.65)
 
 
-def _series_colors(series: Mapping[str, str], *, roles: bool) -> dict[str, str]:
-    palette = _ROLE_COLORS if roles else _SECTOR_COLORS
-    spare_colors = iter(_EXTRA_COLORS)
-    colors = {}
-    for key in series:
-        colors[key] = palette[key] if key in palette else next(spare_colors, _MUTED)
-    return colors
-
-
 def _coverage_handles(*, daily_gaps: bool = False) -> list[Line2D]:
     if daily_gaps:
         gap = Line2D([], [], linestyle="none", marker="|", markersize=7, markeredgewidth=1.8,
@@ -192,11 +172,11 @@ def _stacks(axes, bounds: Sequence[tuple[date, date]], points: Sequence[Point], 
     _coverage_marks(axes, positions, points, divisor)
 
 
-def _time_line(axes, periods: Sequence[Period], points: Sequence[Point]) -> None:
+def _time_line(axes, periods: Sequence[Period], points: Sequence[Point], color: str) -> None:
     positions = [date2num(period.end) - 0.5 for period in periods]
     values = [point.total if point.complete else float("nan") for point in points]
-    axes.plot(positions, values, color=_ACCENT, linewidth=1.6, marker="o", markersize=2.5, zorder=3)
-    axes.fill_between(positions, 0, values, color=_ACCENT, alpha=0.11)
+    axes.plot(positions, values, color=color, linewidth=1.6, marker="o", markersize=2.5, zorder=3)
+    axes.fill_between(positions, 0, values, color=color, alpha=0.11)
     _coverage_marks(axes, positions, points, 1)
     # Keep the lead-in before observations began blank. A missing day has no y value.
     first = next((i for i, point in enumerate(points) if point.complete), len(points))
@@ -210,7 +190,7 @@ def _time_line(axes, periods: Sequence[Period], points: Sequence[Point]) -> None
 
 def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[Point], *,
                        title: str, interval: str, unit: str, style: str,
-                       series: Mapping[str, str], wide: bool = False) -> None:
+                       series: Mapping[str, str], colors: Mapping[str, str], wide: bool = False) -> None:
     """Draw independent time panels with aligned month boundaries and coverage marks."""
     if len(periods) != len(points):
         raise ValueError("Every chart period requires an evidence point")
@@ -218,6 +198,8 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
         raise ValueError(f"Unknown chart style {style}")
     if any(not point.totals.keys() <= series.keys() for point in points):
         raise ValueError("Chart series must include all point categories")
+    if not series.keys() <= colors.keys() or (style == "line" and len(series) != 1):
+        raise ValueError("Supply a color for each series and one series for a line chart")
     bounds = _calendar_bounds(periods, interval)
     divisor = 1_048_576 if unit == "MiB" else 1
     highest = max((point.total or 0 for point in points), default=0) / divisor
@@ -235,13 +217,12 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
         axes.yaxis.set_major_formatter(FuncFormatter(_formatter))
         axes.grid(axis="y", color=_GRID, linewidth=0.6)
         if style == "line":
-            _time_line(axes, periods, points)
-            handles = [Line2D([], [], color=_ACCENT, label=label) for label in series.values()]
+            key = next(iter(series))
+            _time_line(axes, periods, points, colors[key])
+            handles = [Line2D([], [], color=colors[key], label=series[key])]
         else:
-            colors = _series_colors(series, roles=(unit == "file operations"))
-            _stacks(axes, bounds, points, colors, divisor)
-            handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, label))
-                       for key, label in series.items()]
+            _stacks(axes, bounds, points, {key: colors[key] for key in series}, divisor)
+            handles = [Patch(color=colors[key], label=label) for key, label in series.items()]
         handles.extend(_coverage_handles(daily_gaps=style == "line"))
         figure.legend(handles=handles, loc="lower center",
                       bbox_to_anchor=(0.5, 0.015 * scale), fontsize=10.4 if wide else 10.0,
@@ -268,13 +249,13 @@ def _checkpoint_axis(axes, periods: Sequence[Period]) -> None:
 
 def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequence[Point],
                            segments: Sequence[PortfolioSegment], *, latest: int | None,
-                           unit: str, title: str, series: Mapping[str, str],
+                           unit: str, title: str, taxonomy: RepositoryGroups,
                            observed_days: frozenset[date] = frozenset()) -> None:
     """Draw the total over a fixed stack, with the same top-to-bottom order in the value column."""
     if len(periods) != len(points) or any(len(segment.values) != len(points) for segment in segments):
         raise ValueError("Every portfolio segment requires one value per checkpoint")
-    colors = _series_colors(series, roles=False)
-    fills = [colors[s.sector] if s.sector is not None else "#526680" for s in segments]
+    fills = [taxonomy.repository_color(s.repository_id) if s.repository_id is not None
+             else taxonomy.remainder_color for s in segments]
     divisor = 1_048_576 if unit == "MiB" else 1
 
     def amount(value: int) -> str:
@@ -357,12 +338,12 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
 
 
 def render_repository_volume(path: Path, periods: Sequence[Period], repositories: Sequence[RepositoryVolume], *,
-                             series: Mapping[str, str], title: str) -> None:
+                             taxonomy: RepositoryGroups, title: str) -> None:
     """Draw weekly changed file volume alongside current repository sizes."""
     if any(len(repository.activity) != len(periods) for repository in repositories):
         raise ValueError("Every repository requires one activity point per chart period")
-    if any(repository.sector not in series for repository in repositories):
-        raise ValueError("Chart series must include all repository groups")
+    if any(row.sector != taxonomy.sector(row.repository_id) for row in repositories):
+        raise ValueError("Repository rows must use the chart's sector assignments")
 
     def day_label(day: date) -> str:
         return f"{day.day} {_MONTH_LABELS[day.month - 1]} {day.year}"
@@ -386,7 +367,8 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
     width, header, footer = 1800, 190, 160
     height = ceil(header + plot_height + footer)
     left, right, value_right = 390, 1610, 1728
-    colors = _series_colors(series, roles=False)
+    project_marks = {row.repository_id: taxonomy.projects_for(row.repository_id) for row in repositories}
+    visible_projects = set().union(*project_marks.values())
     zero_color = "#263b56"
     gap_color = "#152338"
     subtotal_color = "#344762"
@@ -395,15 +377,23 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
     with rc_context(_RC):
         figure = _figure(width / _PNG_DPI, (height - 60) / _PNG_DPI, title=title)
 
-        def label(x: float, y: float, text: str, **kwargs) -> None:
+        renderer = FigureCanvasAgg(figure).get_renderer()
+
+        def label(x: float, y: float, text: str, **kwargs):
             options = {"color": _MUTED, "fontsize": 9, "va": "center", **kwargs}
-            figure.text(x / width, 1 - y / height, text, **options)
+            return figure.text(x / width, 1 - y / height, text, **options)
 
         history_dates = (f"{day_label(periods[0].start)}–{day_label(periods[-1].end - timedelta(days=1))} UTC"
                          if periods else "No reporting weeks")
-        label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = weekly changed file volume")
-        handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, name))
-                   for key, name in series.items()]
+        subtitle = label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = weekly changed file volume")
+        if visible_projects:
+            projects = "      ".join(f"{symbol}  {taxonomy.cohort_labels[code]}"
+                                     for code, symbol in taxonomy.project_symbols.items() if code in visible_projects)
+            legend = label(value_right, 81, "Projects     " + projects, ha="right", color=taxonomy.project_color)
+            space = value_right - subtitle.get_window_extent(renderer).x1 - 36
+            legend.set_fontsize(min(9, 9 * space / legend.get_window_extent(renderer).width))
+        handles = [Patch(color=taxonomy.sector_colors[key], label=name)
+                   for key, name in taxonomy.chart_labels.items()]
         if handles:
             figure.legend(handles=handles, loc="center", bbox_to_anchor=(0.04, 1 - 127 / height, 0.92, 0),
                           mode="expand", ncols=len(handles), fontsize=8.1, handlelength=0.9,
@@ -432,7 +422,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
         for y in separators:
             axes.axhline(y, color=_MONTH_GRID, linewidth=0.6, alpha=0.7)
         for repository, y in zip(repositories, positions):
-            color = colors[repository.sector]
+            color = taxonomy.repository_color(repository.repository_id)
             maximum = max((point.total for point in repository.activity if point is not None and point.complete),
                           default=0)
             for column, point in enumerate(repository.activity):
@@ -453,7 +443,15 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                                          facecolor=face, edgecolor=_GRID, linewidth=0.35))
 
             center = header + (y + 0.5) * row_height
-            label(left - 12, center, repository.name, ha="right", color=color)
+            projects = project_marks[repository.repository_id]
+            marks = " ".join(taxonomy.project_symbols[code] for code in projects)
+            badge = label(0, center, marks, ha="right", color=taxonomy.project_color) if marks else None
+            limit = 28 + (badge.get_window_extent(renderer).width + 10 if badge else 0)
+            name = label(left - 12, center, repository.name, ha="right", color=color)
+            while name.get_window_extent(renderer).x0 < limit and len(name.get_text()) > 2:
+                name.set_text(name.get_text().rstrip("…")[:-1] + "…")
+            if badge:
+                badge.set_x((name.get_window_extent(renderer).x0 - 10) / width)
             scope = repository.observed
             amount = (size_label(scope.value) if scope.status == "complete" else "≥ " + size_label(scope.value)) \
                 if isinstance(scope.value, int) else "—"
@@ -463,7 +461,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                       color=_MUTED, fontsize=10, ha="center", va="center")
 
         label(72, height - 122,
-              "Color: repository group. Intensity: weekly changed volume relative to that repository's maximum (logarithmic).")
+              "Each repository has a fixed shade of its sector color. Intensity shows weekly volume relative to its own peak (logarithmic).")
         coverage = [Patch(facecolor="none", edgecolor=_GRID, label="Before history"),
                     Patch(facecolor=zero_color, edgecolor=_GRID, label="Confirmed zero"),
                     Patch(facecolor=gap_color, edgecolor=_GRID, label="No evidence"),

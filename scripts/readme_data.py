@@ -18,7 +18,7 @@ from portfolio import RepositoryGroups, load_repository_groups
 
 _DAY = timedelta(days=1)
 _START = date(2026, 1, 1)
-_TABULARIUM_ID = "1375017353"
+TABULARIUM_ID = "1375017353"
 _ROLE_GROUPS = {
     "implementation": ("Implementation", {"implementation"}),
     "documentation": ("Docs & research", {"documentation", "research", "knowledge", "specification"}),
@@ -79,7 +79,7 @@ class PortfolioSegment:
     """A fixed repository or the residual group over all complete checkpoints."""
 
     name: str
-    sector: str | None
+    repository_id: str | None
     values: tuple[int | None, ...]
 
 
@@ -87,7 +87,7 @@ class PortfolioSegment:
 class Dashboard:
     as_of: date | None
     repository_count: int
-    sector_labels: Mapping[str, str]
+    taxonomy: RepositoryGroups
     role_labels: Mapping[str, str]
     rows: Mapping[str, Row]
     totals: Row
@@ -198,10 +198,10 @@ def portfolio_segments(
     totals = points[latest].totals
     leaders = sorted((rid for rid, value in totals.items() if value > 0),
                      key=lambda rid: (-totals[rid], int(rid)))[:6]
-    labels = {row.repository_id: (row.name, row.sector) for row in repositories}
+    labels = {row.repository_id: row.name for row in repositories}
     segments = [
-        PortfolioSegment(*labels[rid], tuple(point.totals.get(rid, 0) if point.complete else None
-                                             for point in points))
+        PortfolioSegment(labels[rid], rid, tuple(point.totals.get(rid, 0) if point.complete else None
+                                                 for point in points))
         for rid in leaders
     ]
     remainder = tuple(sum(value for rid, value in point.totals.items() if rid not in leaders)
@@ -358,7 +358,7 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     if as_of is None:
         empty = Row((), (), (), ())
         rows = dict.fromkeys(("monthly", "weekly", "daily"), empty)
-        return Dashboard(None, 0, taxonomy.sector_labels, role_labels, rows, empty, (), (), (), Point({}, 0, 0), ())
+        return Dashboard(None, 0, taxonomy, role_labels, rows, empty, (), (), (), Point({}, 0, 0), ())
 
     periods = reporting_periods(as_of)
     repository_ids = set(repositories)
@@ -414,13 +414,13 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
         tuple(files), tuple(volume),
     )
     viewers = tuple(
-        _aggregate(analytics.query(root, "unique_views", period.start, repository_ids=(_TABULARIUM_ID,),
+        _aggregate(analytics.query(root, "unique_views", period.start, repository_ids=(TABULARIUM_ID,),
                                    context=context).scopes,
                    lambda _: "tabularium")
         for period in periods["daily"]
     )
     languages, language_total = _languages(context, as_of, repositories)
-    return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
+    return Dashboard(as_of, len(repositories), taxonomy, role_labels, rows, totals,
                      _role_series(context, periods["monthly"], repositories), viewers, languages, language_total,
                      _repository_volume(context, periods["weekly"], repositories, applicable_from,
                                         bytes_by_day, names, taxonomy), frozenset(observed_stock_days))

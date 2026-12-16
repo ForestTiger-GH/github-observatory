@@ -165,22 +165,29 @@ class PortfolioClassificationTests(unittest.TestCase):
     def test_explicit_and_unassigned_other_repositories(self):
         groups = load_repository_groups()
         self.assertEqual({key: len(members) for key, members in groups.sectors.items()}, {
-            "platforms": 3, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 14,
-            "data": 6, "business": 3, "trading": 3, "others": 1,
+            "platforms": 5, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 14,
+            "data": 4, "business": 3, "trading": 5, "others": 2,
         })
+        self.assertEqual(groups.chart_labels["platforms"], "Platforms & Systems")
         self.assertEqual(groups.sector("1169689333"), "platforms")
+        self.assertEqual(groups.sector("1457151892"), "platforms")
+        self.assertEqual(groups.sector("1144531837"), "platforms")
         self.assertEqual(groups.sector("990158962"), "trading")
         self.assertEqual(groups.sector("1169689579"), "trading")
         self.assertEqual(groups.sector("1423739485"), "trading")
-        self.assertEqual(groups.sector("347684425"), "business")
-        self.assertEqual(groups.sector("1381835317"), "data")
-        self.assertEqual(groups.sector("1144531837"), "data")
+        self.assertEqual(groups.sector("347684425"), "trading")
+        self.assertEqual(groups.sector("344921764"), "trading")
+        self.assertEqual(groups.sectors["business"], {"1016958961", "1485145222", "1493781934"})
+        self.assertEqual(groups.sector("1381835317"), "others")
+        self.assertTrue(groups.assigned("1381835317"))
         self.assertEqual(groups.sector("1371796532"), "others")
         self.assertTrue(groups.assigned("1371796532"))
         self.assertEqual(list(groups.sector_labels)[-1], "others")
-        for identifier in ("1457151892", "1460005411", "1463067557"):
+        for identifier in ("1460005411", "1463067557", "9999999999"):
             self.assertEqual(groups.sector(identifier), "others")
             self.assertFalse(groups.assigned(identifier))
+        self.assertEqual(groups.repository_color("9999999999"), groups.sector_colors["others"])
+        self.assertEqual(groups.projects_for("9999999999"), ())
 
     def test_repository_groups_follow_sector_order_and_membership(self):
         config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
@@ -197,7 +204,7 @@ class PortfolioClassificationTests(unittest.TestCase):
             self.assertEqual(next(iter(reordered.sector_labels)), "data")
             self.assertEqual(reordered.sectors, before.sectors)
 
-            sectors["others"]["members"]["1463067557"] = "Tablinum"
+            config["repositories"]["1463067557"]["sector"] = "others"
             path.write_text(json.dumps(config))
             updated = load_repository_groups(path)
             self.assertFalse(reordered.assigned("1463067557"))
@@ -205,26 +212,65 @@ class PortfolioClassificationTests(unittest.TestCase):
 
     def test_distinct_grouping_and_material_scope(self):
         groups = load_repository_groups()
-        armada = groups.cohort_members("armada")
+        capital = groups.cohort_members("capital_management")
         methodology = groups.cohort_members("methodology")
         extended = groups.cohort_members("methodology_extended")
-        self.assertEqual(armada, {"1124795931", "1423739485", "1169689579", "1169689333", "990158962"})
+        self.assertEqual(capital, {"1124795931", "1423739485", "1169689579", "1169689333", "990158962"})
+        self.assertEqual(groups.cohort_members("cybersecurity"), {"1414868554"})
+        self.assertEqual(groups.cohort_members("private"), {"1463067557", "1485145222", "1371796532", "1493781934"})
+        self.assertEqual(groups.projects_for("1423739485"), ("capital_management",))
+        self.assertEqual(groups.projects_for("1414868554"), ("cybersecurity",))
+        self.assertEqual(groups.projects_for("1463067557"), ("private",))
+        self.assertEqual(groups.projects_for("1341646865"), ())
         self.assertEqual(methodology, {"1341646865", "1353779596", "1414868554", "1423739485"})
         self.assertEqual(len(extended), 15)
         self.assertTrue(methodology < extended)
-        self.assertEqual(len(groups.cohort_members("armada", "methodology")), 8)
+        self.assertEqual(len(groups.cohort_members("capital_management", "methodology")), 8)
         knowledge = groups.material_views["cognitive_knowledge_bases"]
         self.assertEqual(knowledge.candidate_repositories, methodology | {"1252551768", "1169689579", "1124795931", "1144531837"})
         self.assertIsNone(groups.material_views["programming"].candidate_repositories)
 
-    def test_primary_sector_is_unique(self):
+    def test_shades_follow_the_sector_and_stay_fixed_across_renames_and_reordering(self):
         config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
-        config["sectors"]["trading"]["members"]["1169689333"] = "Lepilot"
+        rid = "1169689333"
+        config["repositories"][rid].update(name="Renamed", shade=50)
+        config["repositories"] = dict(reversed(config["repositories"].items()))
+        config["sectors"]["platforms"]["color"] = "#115599"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "groups.json"
             path.write_text(json.dumps(config))
-            with self.assertRaisesRegex(ValueError, "only one primary sector"):
-                load_repository_groups(path)
+            changed = load_repository_groups(path)
+            self.assertEqual(changed.repository_color(rid), "#88aacc")
+            self.assertEqual(changed.repository_color("1252551768"), "#115599")
+            self.assertEqual(changed.projects_for(rid), ("capital_management",))
+            config["repositories"][rid]["sector"] = "data"
+            config["sectors"]["data"]["color"] = "#ff1133"
+            path.write_text(json.dumps(config))
+            moved = load_repository_groups(path)
+            self.assertEqual(moved.repository_color(rid), "#ff8899")
+            self.assertEqual(moved.projects_for(rid), changed.projects_for(rid))
+
+    def test_portfolio_rejects_bad_colors_sectors_and_project_memberships(self):
+        original = (RULES_ROOT / "repository_groups.json").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "groups.json"
+            for section, key, field, value, reason in (
+                ("repositories", "1169689333", "sector", ["trading", "platforms"], "one known primary sector"),
+                ("repositories", "1169689333", "sector", "missing", "one known primary sector"),
+                ("repositories", "1169689333", "shade", 101, "shade percentage"),
+                ("repositories", "1169689333", "shade", True, "shade percentage"),
+                ("repositories", "1169689333", "projects", ["private", "private"], "duplicate project"),
+                ("repositories", "1169689333", "projects", ["unknown"], "unknown"),
+                ("sectors", "platforms", "color", "#abcxy0", "RRGGBB"),
+                ("projects", "private", "symbol", "", "visible symbol"),
+                ("projects", "private", "symbol", "▲", "visible symbol"),
+            ):
+                with self.subTest(field=field, value=value):
+                    config = json.loads(original)
+                    config[section][key][field] = value
+                    path.write_text(json.dumps(config))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        load_repository_groups(path)
 
 
 if __name__ == "__main__":

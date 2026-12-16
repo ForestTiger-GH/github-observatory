@@ -357,11 +357,33 @@ class AnalyticsTests(unittest.TestCase):
             *(self.row("views", rid, value=1) for rid in repo_ids),
             *(self.row("unique_views", rid, value=1) for rid in repo_ids),
         )
-        result = analytics.query(self.root, "views", DAY, cohorts=("armada", "methodology"))
+        result = analytics.query(self.root, "views", DAY, cohorts=("capital_management", "methodology"))
         self.assertEqual((result.exact, result.expected_scopes), (3, 3))
 
+    def test_overlapping_projects_count_once_and_intersect_with_the_sector_filter(self):
+        repo_ids = ("1124795931", "1423739485", "1485145222", "1381835317")
+        self.write(
+            DAY, *self.scope(*repo_ids),
+            *(self.row("coverage.traffic_views", rid) for rid in repo_ids),
+            *(self.row("views", rid, value=1) for rid in repo_ids),
+            *(self.row("unique_views", rid, value=1) for rid in repo_ids),
+        )
+        config = json.loads((portfolio.RULES_ROOT / "repository_groups.json").read_text())
+        config["repositories"]["1423739485"]["projects"] = ["private", "capital_management"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "groups.json"
+            path.write_text(json.dumps(config))
+            taxonomy = portfolio.load_repository_groups(path)
+        self.assertEqual(taxonomy.projects_for("1423739485"), ("capital_management", "private"))
+        options = dict(cohorts=("capital_management", "private"), taxonomy=taxonomy)
+        combined = analytics.query(self.root, "views", DAY, **options)
+        trading = analytics.query(self.root, "views", DAY, sectors=("trading",), **options)
+        self.assertEqual((combined.exact, combined.expected_scopes), (3, 3))
+        self.assertEqual((trading.exact, trading.expected_scopes), (1, 1))
+        self.assertEqual(trading.scopes[0].repository_id, "1423739485")
+
     def test_others_includes_both_explicit_and_unassigned_members(self):
-        repo_ids = ("1371796532", "1463067557", "1381835317")
+        repo_ids = ("1371796532", "1463067557", "1381835317", "1375017353")
         self.write(
             DAY, *self.scope(*repo_ids),
             *(self.row("coverage.traffic_views", rid) for rid in repo_ids),
@@ -370,10 +392,10 @@ class AnalyticsTests(unittest.TestCase):
         )
         taxonomy = portfolio.load_repository_groups()
         result = analytics.query(self.root, "views", DAY, sectors=("others",), taxonomy=taxonomy)
-        self.assertEqual((result.exact, result.expected_scopes), (2, 2))
+        self.assertEqual((result.exact, result.expected_scopes), (3, 3))
 
         config = json.loads((portfolio.RULES_ROOT / "repository_groups.json").read_text())
-        config["sectors"]["platforms"]["members"]["1463067557"] = "Tablinum"
+        config["repositories"]["1463067557"]["sector"] = "platforms"
         original = daily.read_day(self.root, DAY)
         with tempfile.TemporaryDirectory() as rules_dir:
             rules = pathlib.Path(rules_dir)
@@ -381,7 +403,7 @@ class AnalyticsTests(unittest.TestCase):
             with patch.object(portfolio, "RULES_ROOT", rules):
                 others = analytics.query(self.root, "views", DAY, sectors=("others",))
                 platforms = analytics.query(self.root, "views", DAY, sectors=("platforms",))
-        self.assertEqual((others.exact, platforms.exact), (1, 1))
+        self.assertEqual((others.exact, platforms.exact), (2, 1))
         self.assertEqual(daily.read_day(self.root, DAY), original)
 
 

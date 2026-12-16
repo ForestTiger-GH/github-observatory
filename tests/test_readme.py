@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import re
 import struct
 import sys
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
 import metadata
+from portfolio import RULES_ROOT, load_repository_groups
 from readme_data import Period, Point, RepositoryVolume, portfolio_segments, read_dashboard, reporting_periods
 
 
@@ -94,7 +96,7 @@ class PortfolioSegmentsTests(unittest.TestCase):
         self.assertEqual(latest, 2)
         self.assertEqual([layer.name for layer in layers],
                          [f"Repo {i}" for i in (9, 8, 7, 6, 5, 2)] + ["Other repositories"])
-        self.assertEqual([layer.sector for layer in layers], ["data"] * 6 + [None])
+        self.assertEqual([layer.repository_id for layer in layers], ["9", "8", "7", "6", "5", "2", None])
         self.assertEqual(layers[1].values, (0, None, 8, None))
         self.assertEqual(layers[-1].values, (60, None, 5, None))
         for i in (0, 2):
@@ -112,13 +114,17 @@ class PortfolioSegmentsTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
 class ReadmeChartLayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.taxonomy = load_repository_groups()
+
     def render_series(self, periods, points, *, interval="daily", style="stacked-events"):
         from readme_charts import render_time_series
 
         with patch("readme_charts._save_png") as save:
             render_time_series(
                 Path("unused.png"), periods, points, title="Commits by sector", interval=interval,
-                unit="commits", style=style, series={"data": "Data"}, wide=True,
+                unit="commits", style=style, series={"data": "Data"}, colors=self.taxonomy.sector_colors, wide=True,
             )
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
@@ -256,24 +262,25 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 self.assertAlmostEqual(figure.bbox.height, height)
                 self.assertEqual([text.get_text() for text in figure.texts], ["Implementation files by language"])
 
-    def test_portfolio_layers_share_group_colors_and_leave_gaps(self):
+    def test_portfolio_layers_use_stable_repository_shades_and_leave_gaps(self):
         from math import isnan
         from matplotlib.colors import to_hex
-        from readme_charts import _SECTOR_COLORS, render_portfolio_total
+        from readme_charts import render_portfolio_total
 
         day = date(2026, 5, 15)
         periods = reporting_periods(day)["monthly"]
         mib = 1 << 20
+        lin_core = "1124795931"
         points = (
-            Point({"1": mib}, 1, 1), Point({}, 0, 2), Point({"2": mib}, 1, 2),
-            Point({"1": mib, "2": mib}, 2, 2), Point({"1": mib, "2": mib // 2}, 2, 2),
+            Point({TABULARIUM: mib}, 1, 1), Point({}, 0, 2), Point({lin_core: mib}, 1, 2),
+            Point({TABULARIUM: mib, lin_core: mib}, 2, 2), Point({TABULARIUM: mib, lin_core: mib // 2}, 2, 2),
         )
         repositories = [RepositoryVolume(rid, name, "data", (), Mock())
-                        for rid, name in (("1", "A"), ("2", "LongName" * 10))]
+                        for rid, name in ((TABULARIUM, "A"), (lin_core, "LongName" * 10))]
         latest, layers = portfolio_segments(points, repositories)
         with patch("readme_charts._save_png") as save:
             render_portfolio_total(Path("unused.png"), periods, points, layers, latest=latest,
-                                   unit="MiB", title="Tracked file volume", series={"data": "Data"},
+                                   unit="MiB", title="Tracked file volume", taxonomy=self.taxonomy,
                                    observed_days=frozenset({day}))
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
@@ -282,8 +289,9 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         first, gap, partial, april, may = axes.lines[0].get_ydata()
         self.assertEqual((first, april, may), (1, 2, 1.5))
         self.assertTrue(isnan(gap) and isnan(partial))
-        self.assertEqual([to_hex(layer.get_facecolor()[0]) for layer in axes.collections[:2]],
-                         [_SECTOR_COLORS["data"]] * 2)
+        fills = [to_hex(layer.get_facecolor()[0]) for layer in axes.collections[:2]]
+        self.assertEqual(fills, [self.taxonomy.repository_color(rid) for rid in (lin_core, TABULARIUM)])
+        self.assertNotEqual(*fills)
         self.assertEqual([bar.get_x() + bar.get_width() / 2 for bar in axes.patches], [0, 0])
         self.assertEqual(list(axes.collections[2].get_offsets()[0]), [4, 1.5])
         labels = [text.get_text() for text in figure.texts]
@@ -302,7 +310,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 periods = reporting_periods(day)["monthly"]
                 points = (Point({}, 0, 1),) * len(periods)
                 render_portfolio_total(Path("unused.png"), periods, points, (), latest=None,
-                                       unit="Files", title="Tracked files", series={})
+                                       unit="Files", title="Tracked files", taxonomy=self.taxonomy)
                 figure = save.call_args.args[0]
                 self.addCleanup(figure.clear)
                 renderer = FigureCanvasAgg(figure).get_renderer()
@@ -317,10 +325,10 @@ class ReadmeChartLayoutTests(unittest.TestCase):
 
         periods = reporting_periods(date(2026, 2, 1))["monthly"]
         points = (Point({"1": 1234}, 1, 1), Point({}, 0, 1))
-        latest, layers = portfolio_segments(points, [RepositoryVolume("1", "A", "data", (), Mock())])
+        latest, layers = portfolio_segments(points, [RepositoryVolume("1", "A", "others", (), Mock())])
         with patch("readme_charts._save_png") as save:
             render_portfolio_total(Path("unused.png"), periods, points, layers, latest=latest,
-                                   unit="Files", title="Tracked files", series={"data": "Data"})
+                                   unit="Files", title="Tracked files", taxonomy=self.taxonomy)
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         labels = [text.get_text() for text in figure.texts]
@@ -330,7 +338,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
     def test_repository_volume_distinguishes_coverage_and_normalizes_each_activity_row(self):
         from math import log1p
         from matplotlib.colors import to_rgb, to_rgba
-        from readme_charts import _DARK, _SECTOR_COLORS, render_repository_volume
+        from readme_charts import _DARK, render_repository_volume
 
         periods = reporting_periods(date(2026, 2, 15))["weekly"]
         rows = []
@@ -340,10 +348,10 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                         *(Point({rid: value * multiplier}, 2, 2) for value in (1, 10, 100)))
             observed = analytics.Scope("2026-02-15", rid, "", current, "complete",
                                        observed_at="2026-02-16T02:03:00Z", provenance="observed")
-            rows.append(RepositoryVolume(rid, f"Repository {rid}", "data", activity, observed))
+            rows.append(RepositoryVolume(rid, f"Repository {rid}", "others", activity, observed))
         with patch("readme_charts._save_png") as save:
             render_repository_volume(Path("unused.png"), periods, rows,
-                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
+                                     taxonomy=self.taxonomy, title="Weekly changed file volume by repository")
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         labels = [text.get_text() for text in figure.texts]
@@ -367,8 +375,8 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertFalse(cells[1].get_hatch())
         self.assertTrue(all(not cell.get_hatch() for cell in cells))
         self.assertEqual(len({cell.get_facecolor() for cell in cells[:4]}), 4)
-        self.assertEqual(cells[6].get_facecolor(), to_rgba(_SECTOR_COLORS["data"]))
-        base, peak = to_rgb(_DARK), to_rgb(_SECTOR_COLORS["data"])
+        self.assertEqual(cells[6].get_facecolor(), to_rgba(self.taxonomy.sector_colors["others"]))
+        base, peak = to_rgb(_DARK), to_rgb(self.taxonomy.sector_colors["others"])
         strengths = []
         for index, ratio in zip((4, 5, 6), (0.01, 0.1, 1.0), strict=True):
             strength = 0.30 + 0.70 * log1p(100 * ratio) / log1p(100)
@@ -383,34 +391,72 @@ class ReadmeChartLayoutTests(unittest.TestCase):
 
     def test_repository_volume_uses_log_activity_ratios_and_keeps_zero_rows_dark(self):
         from matplotlib.colors import to_rgba
-        from readme_charts import _SECTOR_COLORS, render_repository_volume
+        from readme_charts import render_repository_volume
 
         periods = reporting_periods(date(2026, 1, 25))["weekly"]
         rows = []
         for rid, values in (("1", (100, 200, 150, 100)), ("2", (1000, 2000, 1500, 1000)),
                             ("3", (50, 50, 50, 50)), ("4", (0, 0, 0, 0))):
             activity = tuple(Point({rid: value}, 2, 2) for value in values)
-            rows.append(RepositoryVolume(rid, rid, "data", activity,
+            rows.append(RepositoryVolume(rid, rid, "others", activity,
                                          analytics.Scope("2026-01-25", rid, "", 1 << 30, "complete")))
         with patch("readme_charts._save_png") as save:
             render_repository_volume(Path("unused.png"), periods, rows,
-                                     series={"data": "Data"}, title="Weekly changed file volume by repository")
+                                     taxonomy=self.taxonomy, title="Weekly changed file volume by repository")
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         colors = [cell.get_facecolor() for cell in figure.axes[0].patches]
         self.assertEqual(colors[:4], colors[4:8])
         self.assertEqual(colors[0], colors[3])
-        self.assertEqual(colors[8:12], [to_rgba(_SECTOR_COLORS["data"])] * 4)
+        self.assertEqual(colors[8:12], [to_rgba(self.taxonomy.sector_colors["others"])] * 4)
         self.assertEqual(colors[12:], [colors[12]] * 4)
         self.assertNotEqual(colors[12], colors[0])
         self.assertNotEqual(colors[0], colors[1])
-        self.assertEqual(colors[1], to_rgba(_SECTOR_COLORS["data"]))
+        self.assertEqual(colors[1], to_rgba(self.taxonomy.sector_colors["others"]))
         for low, high, middle in zip(colors[0][:3], colors[1][:3], colors[2][:3], strict=True):
             self.assertGreater(middle, (low + high) / 2)
             self.assertLess(middle, high)
         labels = [text.get_text() for text in figure.texts]
         self.assertIn("1,024.0", labels)
         self.assertIn("MiB", labels)
+
+    def test_overlapping_projects_share_one_row_and_use_the_configured_legend_and_shade(self):
+        from matplotlib.colors import to_hex
+        from readme_charts import render_repository_volume
+
+        config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
+        config["repositories"][TABULARIUM].update(projects=["private", "capital_management"], shade=50)
+        config["sectors"]["data"]["color"] = "#115599"
+        config["project_color"] = "#ffeecc"
+        config["projects"]["private"]["symbol"] = "★"
+        with tempfile.TemporaryDirectory() as output:
+            root = Path(output)
+            (root / "classification").mkdir()
+            (root / "classification" / "repository_groups.json").write_text(json.dumps(config))
+            groups = read_dashboard(root).taxonomy
+        periods = reporting_periods(date(2026, 1, 4))["weekly"]
+        rows = [RepositoryVolume(TABULARIUM, "LongName" * 10, "data", (Point({TABULARIUM: 1}, 1, 1),),
+                                 analytics.Scope("2026-01-04", TABULARIUM, "", 100, "complete"))]
+        with patch("readme_charts._save_png") as save:
+            render_repository_volume(Path("unused.png"), periods, rows, taxonomy=groups, title="Weekly volume")
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        cell, = figure.axes[0].patches
+        self.assertEqual(to_hex(cell.get_facecolor()), "#88aacc")
+        marks, = [t for t in figure.texts if t.get_text() == groups.project_symbols["capital_management"] + " ★"]
+        self.assertEqual(marks.get_color(), "#ffeecc")
+        name, = [t for t in figure.texts if t.get_text().endswith("…")]
+        self.assertEqual(name.get_color(), "#88aacc")
+        renderer = figure.canvas.get_renderer()
+        self.assertGreater(marks.get_window_extent(renderer).x0, 0)
+        self.assertLess(marks.get_window_extent(renderer).x1, name.get_window_extent(renderer).x0)
+        self.assertEqual(marks.get_position()[1], name.get_position()[1])
+        legend, = [t for t in figure.texts if t.get_text().startswith("Projects")]
+        subtitle, = [t for t in figure.texts if "one cell" in t.get_text()]
+        self.assertIn("Capital Management", legend.get_text())
+        self.assertIn("★  Private", legend.get_text())
+        self.assertNotIn("Cybersecurity", legend.get_text())
+        self.assertGreater(legend.get_window_extent(renderer).x0, subtitle.get_window_extent(renderer).x1)
 
     def test_repository_volume_accepts_empty_and_unmeasured_activity(self):
         from readme_charts import render_repository_volume
@@ -425,7 +471,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         ):
             with self.subTest(rows=len(rows)), patch("readme_charts._save_png") as save:
                 render_repository_volume(Path("unused.png"), calendar, rows,
-                                         series={"others": "Others"}, title="Weekly changed file volume by repository")
+                                         taxonomy=self.taxonomy, title="Weekly changed file volume by repository")
             save.assert_called_once()
             figure = save.call_args.args[0]
             self.addCleanup(figure.clear)
@@ -901,18 +947,19 @@ class ReadmeDashboardTests(unittest.TestCase):
             self.assertEqual((call.args[0].name, *call.args[1:3]),
                              (f"portfolio-total-{metric}.png", totals.periods, getattr(totals, metric)))
             self.assertEqual(call.kwargs["unit"], unit)
-            self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
+            self.assertIs(call.kwargs["taxonomy"], self.dashboard.taxonomy)
         repository_volume = renderer.render_repository_volume.call_args
         self.assertEqual((repository_volume.args[0].name, *repository_volume.args[1:]),
                          ("repository-volume.png", self.dashboard.rows["weekly"].periods,
                           self.dashboard.repository_volume))
         self.assertEqual(repository_volume.kwargs,
-                         {"series": self.dashboard.sector_labels, "title": "Weekly changed file volume by repository"})
+                         {"taxonomy": self.dashboard.taxonomy, "title": "Weekly changed file volume by repository"})
         calls = renderer.render_time_series.call_args_list
         self.assertEqual(len(calls), 11)
         for index, call in enumerate(calls[:9]):
             self.assertEqual(call.kwargs["style"], "stacked-events")
-            self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
+            self.assertEqual(call.kwargs["series"], self.dashboard.taxonomy.chart_labels)
+            self.assertEqual(call.kwargs["colors"], self.dashboard.taxonomy.sector_colors)
             interval = ("monthly", "weekly", "daily")[index // 3]
             path_unit = "paths" if interval == "daily" else "path-days"
             metrics = ("commits", f"changed {path_unit}", "changed file endpoint volume")
@@ -925,6 +972,7 @@ class ReadmeDashboardTests(unittest.TestCase):
             self.assertEqual(call.args[0].suffix, ".png")
         self.assertEqual((calls[9].kwargs["interval"], calls[9].kwargs["title"]),
                          ("daily", "Tabularium · Daily unique viewers"))
+        self.assertEqual(calls[9].kwargs["colors"], {"tabularium": self.dashboard.taxonomy.repository_color(TABULARIUM)})
         self.assertEqual((calls[10].kwargs["interval"], calls[10].kwargs["title"]),
                          ("monthly", "Monthly file operations by material role"))
         renderer.render_language_bars.assert_called_once()

@@ -8,7 +8,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from readme_data import Dashboard, portfolio_segments, read_dashboard
+from readme_data import TABULARIUM_ID, Dashboard, portfolio_segments, read_dashboard
 
 
 START = '<!-- readme-dashboard:start -->'
@@ -88,7 +88,7 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     parts.extend([
         '### Portfolio totals',
         'Each chart tracks the six largest repositories by that metric at the latest complete checkpoint. '
-        'Colors indicate repository groups. The gray layer combines all remaining repositories.',
+        'Each repository keeps a fixed shade of its sector color. The remaining repositories form one layer.',
         'Commits accumulate from 1 January 2026. File counts and volume use month-end trees and the latest '
         'reporting day. Diamonds mark complete observed snapshots used when Git reconstruction is incomplete. '
         'Volume sums Git blob sizes per tracked path.',
@@ -104,7 +104,8 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     parts.extend([
         '## Repository file volume',
         'Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. '
-        'Each row uses a logarithmic scale relative to its own maximum weekly volume. '
+        'Symbols beside repository names show [project memberships](classification/repository_groups.json). '
+        'Projects can overlap. Each row uses a logarithmic scale relative to its own maximum weekly volume. '
         'The right-hand column shows current observed file volume in MiB, rounded to one decimal place.',
         wide_image(REPOSITORY_VOLUME, REPOSITORY_VOLUME_TITLE),
         '## Tabularium audience',
@@ -133,18 +134,19 @@ def update_readme(template: str, dashboard: Dashboard) -> str:
 
 def build_charts(dashboard: Dashboard, output: Path) -> None:
     from readme_charts import (
-        render_language_bars, render_portfolio_total, render_repository_volume,
+        ROLE_COLORS, render_language_bars, render_portfolio_total, render_repository_volume,
         render_time_series,
     )
 
     (output / ASSETS).mkdir(parents=True, exist_ok=True)
     totals = dashboard.totals
+    taxonomy = dashboard.taxonomy
     for metric, title, unit in PORTFOLIO_METRICS:
         points = getattr(totals, metric)
         latest, segments = portfolio_segments(points, dashboard.repository_volume)
         render_portfolio_total(
             output / chart_path(f'portfolio-total-{metric}'), totals.periods, points, segments,
-            latest=latest, unit=unit, title=title, series=dashboard.sector_labels,
+            latest=latest, unit=unit, title=title, taxonomy=taxonomy,
             observed_days=dashboard.observed_stock_days if metric != 'commits' else frozenset(),
         )
     for key, row_title, _ in ROWS:
@@ -154,21 +156,22 @@ def build_charts(dashboard: Dashboard, output: Path) -> None:
             render_time_series(
                 output / chart_path(f'{key}-{metric}'), row.periods, getattr(row, metric), unit=unit,
                 style='stacked-events',
-                series=dashboard.sector_labels,
+                series=taxonomy.chart_labels, colors=taxonomy.sector_colors,
                 title=f'{row_title} {metric_title.lower()} by sector', interval=key, wide=True,
             )
     render_repository_volume(
         output / chart_path(REPOSITORY_VOLUME), dashboard.rows['weekly'].periods, dashboard.repository_volume,
-        series=dashboard.sector_labels, title=REPOSITORY_VOLUME_TITLE,
+        taxonomy=taxonomy, title=REPOSITORY_VOLUME_TITLE,
     )
     render_time_series(
         output / chart_path(TABULARIUM), dashboard.rows['daily'].periods, dashboard.viewers,
         unit='unique viewers', style='line', series={'tabularium': 'Tabularium'},
+        colors={'tabularium': taxonomy.repository_color(TABULARIUM_ID)},
         title=TABULARIUM_TITLE, interval='daily', wide=True,
     )
     render_time_series(
         output / chart_path(ROLES), dashboard.rows['monthly'].periods, dashboard.roles,
-        unit='file operations', style='stacked-events', series=dashboard.role_labels,
+        unit='file operations', style='stacked-events', series=dashboard.role_labels, colors=ROLE_COLORS,
         title=ROLES_TITLE, interval='monthly', wide=True,
     )
     render_language_bars(output / chart_path(LANGUAGES), dashboard.languages, title=LANGUAGES_TITLE)

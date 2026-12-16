@@ -20,10 +20,22 @@ Changing measurement rules can require remeasurement of the affected history: th
 | --- | --- |
 | [languages.json](languages.json) | Maps stored file types to language labels. |
 | [format_groups.json](format_groups.json) | Maps stored file types to broader format groups. |
-| [repository_groups.json](repository_groups.json) | Assigns stable repository IDs to owner-defined portfolio categories. |
+| [repository_groups.json](repository_groups.json) | Defines portfolio sectors, projects, repository shades and chart symbols. |
 
 These mappings apply to existing observations at query time and do not require changing stored quantities. The language mapping is file-type based, not GitHub Linguist; official Linguist bytes remain independent provider evidence. The read interface also groups `data` and `collected_data` as `role_group="Data"`.
 
-Primary sectors are mutually exclusive. Unassigned repositories fall in Others and can be identified as unassigned. Cohorts may overlap; combined selections use set union. Material views describe candidate scopes and required evidence, rather than automatically computed views or additional discovery filters.
+## Edit the portfolio
+
+Edit [repository_groups.json](repository_groups.json) to change the grouping and appearance of existing observations. The daily README refresh applies the current settings to the whole time series. Preview locally with `python scripts/render_readme.py --output /tmp/observatory-preview`.
+
+| Setting | Effect |
+| --- | --- |
+| `sectors` | Sets display order, label, optional short `chart_label` and base `color` in `#RRGGBB`. Keep `others` last. |
+| `repositories` | One entry per stable GitHub ID. Edit the display `name`, one primary `sector`, a `shade` and the list of `projects`. An unknown ID or a null sector falls in Others and stays identifiable as unassigned. |
+| `shade` | Integer percentage of white mixed into the sector color. Zero keeps the base color. Ranking and row order have no effect. The weekly heatmap uses this shade at the peak of each row. |
+| `projects` | Defines labels and distinct single-character symbols in legend order. Use glyphs supported by DejaVu Sans. Each repository can belong to zero or more projects across sectors. |
+| `project_color`, `remainder_color` | Set the shared symbol color and the separate aggregate layer for repositories outside each top six. |
+
+Use the existing `cohorts` selector for projects and analytical cohorts. For example, `cohorts=("capital_management", "private")` selects their union once per repository. Adding `sectors=("business",)` restricts the result to Business. Only projects receive symbols. Material views describe candidate scopes and required evidence.
 
 See [the observation contract](../SCHEMA.md) for coordinate semantics and [the query guide](../profiles/README.md) for applicable selectors. [classification.py](../scripts/classification.py) implements measurement classification; [portfolio.py](../scripts/portfolio.py) and [analytics.py](../scripts/analytics.py) implement read-time interpretation.
