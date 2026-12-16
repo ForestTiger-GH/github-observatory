@@ -105,8 +105,8 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     parts.extend([
         '## Repository file volume',
         'Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. '
-        'Symbols beside repository names show [project memberships](classification/repository_groups.json). '
-        'Projects can overlap. Each row uses a logarithmic scale relative to its own maximum weekly volume. '
+        'The [Area](classification/repository_groups.json) legend explains the symbols beside repository names. '
+        'A repository can belong to several areas. Each row uses a logarithmic scale relative to its own maximum weekly volume. '
         'The right-hand column shows current observed file volume in MiB, rounded to one decimal place.',
         wide_image(REPOSITORY_VOLUME, REPOSITORY_VOLUME_TITLE),
         '## Tabularium audience',

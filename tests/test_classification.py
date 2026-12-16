@@ -216,7 +216,8 @@ class PortfolioClassificationTests(unittest.TestCase):
         capital = groups.cohort_members("capital_management")
         methodology = groups.cohort_members("methodology")
         extended = groups.cohort_members("methodology_extended")
-        self.assertEqual(capital, {"1124795931", "1423739485", "1169689579", "1169689333", "990158962"})
+        self.assertEqual(capital, {"1124795931", "1169024420", "1423739485", "1169689579", "1169689333", "990158962"})
+        self.assertEqual(groups.projects_for("1169024420"), ("capital_management",))
         self.assertEqual(groups.cohort_members("cybersecurity"), {"1414868554"})
         self.assertEqual(groups.cohort_members("private"), {"1463067557", "1485145222", "1371796532", "1493781934"})
         self.assertEqual(groups.projects_for("1423739485"), ("capital_management",))
@@ -226,7 +227,7 @@ class PortfolioClassificationTests(unittest.TestCase):
         self.assertEqual(methodology, {"1341646865", "1353779596", "1414868554", "1423739485"})
         self.assertEqual(len(extended), 15)
         self.assertTrue(methodology < extended)
-        self.assertEqual(len(groups.cohort_members("capital_management", "methodology")), 8)
+        self.assertEqual(groups.cohort_members("capital_management", "methodology"), capital | methodology)
         knowledge = groups.material_views["cognitive_knowledge_bases"]
         self.assertEqual(knowledge.candidate_repositories, methodology | {"1252551768", "1169689579", "1124795931", "1144531837"})
         self.assertIsNone(groups.material_views["programming"].candidate_repositories)

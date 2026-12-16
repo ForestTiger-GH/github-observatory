@@ -436,7 +436,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
         subtitle = label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  "
                          "one cell = weekly changed file volume")
         if markers:
-            caption = label(0, 81, "Projects", ha="right")
+            caption = label(0, 81, "Area", ha="right")
             entries = [(code, label(0, 81, taxonomy.cohort_labels[code], ha="right")) for code in markers]
             needed = caption.get_window_extent(renderer).width + sum(
                 item.get_window_extent(renderer).width + 48 for _, item in entries)

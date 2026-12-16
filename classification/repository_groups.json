@@ -52,7 +52,7 @@
     "1381835317": {"name": "github-observatory", "sector": "others", "shade": 0, "projects": []},
     "1371796532": {"name": "analytics", "sector": "others", "shade": 21, "projects": ["private"]},
     "1463067557": {"name": "Tablinum", "sector": null, "shade": 32, "projects": ["private"]},
-    "1169024420": {"name": "lincore-dock-private", "sector": "others", "shade": 40, "projects": []},
+    "1169024420": {"name": "lincore-dock-private", "sector": "others", "shade": 40, "projects": ["capital_management"]},
     "1460005411": {"name": "ForestTiger-GH", "sector": null, "shade": 48, "projects": []}
   },
   "cohorts": {

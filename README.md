@@ -54,7 +54,7 @@ Daily measurements for the last six calendar months. File charts cover ordinary 
 
 ## Repository file volume
 
-Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. Symbols beside repository names show [project memberships](classification/repository_groups.json). Projects can overlap. Each row uses a logarithmic scale relative to its own maximum weekly volume. The right-hand column shows current observed file volume in MiB, rounded to one decimal place.
+Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. The [Area](classification/repository_groups.json) legend explains the symbols beside repository names. A repository can belong to several areas. Each row uses a logarithmic scale relative to its own maximum weekly volume. The right-hand column shows current observed file volume in MiB, rounded to one decimal place.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/repository-volume.png"><img src="assets/readme/repository-volume.png" width="100%" alt="Weekly changed file volume by repository"></a>
 

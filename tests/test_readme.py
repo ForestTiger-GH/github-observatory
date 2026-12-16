@@ -546,7 +546,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         for mark in marks:
             twin, = [icon for icon in icons if icon is not mark and icon.get_label() == mark.get_label()]
             self.assertIs(mark.get_marker(), twin.get_marker())
-        legend, = [t for t in figure.texts if t.get_text().startswith("Projects")]
+        legend, = [t for t in figure.texts if t.get_text() == "Area"]
         subtitle, = [t for t in figure.texts if "one cell" in t.get_text()]
         texts = [t.get_text() for t in figure.texts]
         self.assertIn("Capital Management", texts)
