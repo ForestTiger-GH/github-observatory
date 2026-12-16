@@ -312,9 +312,11 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 self.assertAlmostEqual(figure.bbox.height, height)
                 self.assertEqual([text.get_text() for text in figure.texts], ["Implementation files by language"])
 
-    def test_portfolio_layers_use_stable_repository_shades_and_leave_gaps(self):
+    def test_portfolio_layers_use_uniform_opacity_and_stable_shades_and_leave_gaps(self):
         from math import isnan
-        from matplotlib.colors import to_hex
+        from matplotlib.colors import to_rgba
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import Rectangle
         from readme_charts import render_portfolio_total
 
         day = date(2026, 5, 15)
@@ -339,22 +341,19 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         first, gap, partial, april, may = axes.lines[0].get_ydata()
         self.assertEqual((first, april, may), (1, 2, 1.5))
         self.assertTrue(isnan(gap) and isnan(partial))
-        fills = [to_hex(layer.cmap(0.5)) for layer in axes.images]
-        self.assertEqual(fills, [self.taxonomy.repository_color(rid) for rid in (lin_core, TABULARIUM)])
+        fills = [to_rgba(self.taxonomy.repository_color(rid), 0.60) for rid in (lin_core, TABULARIUM)]
         self.assertNotEqual(*fills)
-        for layer, center in zip(axes.images, (0.375, 1.25), strict=True):
-            low, high = layer.cmap(0.0), layer.cmap(1.0)
-            self.assertEqual(low[:3], high[:3])
-            self.assertTrue(0 < low[3] < high[3] < 1)
-            mask = layer.get_clip_path().get_fully_transformed_path()
-            self.assertFalse(mask.contains_point(axes.transData.transform((1.5, center))))
-            self.assertTrue(mask.contains_point(axes.transData.transform((3.5, center))))
-            # At the midpoint between April and May both layers have their own half-tone.
-            samples = layer.get_array()
-            row = int(center / axes.get_ylim()[1] * samples.shape[0])
-            self.assertAlmostEqual(samples[row, int(3.5 / 4 * samples.shape[1])], 0.5, delta=0.01)
+        self.assertFalse(axes.images)
+        for layer, fill, center in zip(axes.collections[:2], fills, (0.375, 1.25), strict=True):
+            self.assertEqual(layer.get_facecolors().tolist(), [list(fill)])
+            self.assertFalse(any(path.contains_point((1.5, center)) for path in layer.get_paths()))
+            self.assertTrue(any(path.contains_point((3.5, center)) for path in layer.get_paths()))
         self.assertEqual([bar.get_x() + bar.get_width() / 2 for bar in axes.patches], [0, 0])
-        self.assertEqual([to_hex(bar.get_facecolor()) for bar in axes.patches], fills)
+        self.assertEqual([bar.get_facecolor() for bar in axes.patches], fills)
+        swatches = [a.get_facecolor() for a in figure.artists if isinstance(a, Rectangle)]
+        connectors = [a.get_color() for a in figure.artists if isinstance(a, Line2D) and len(a.get_xdata()) == 4]
+        self.assertEqual(swatches, fills[::-1])
+        self.assertEqual(connectors, swatches)
         self.assertEqual(list(axes.collections[2].get_offsets()[0]), [4, 1.5])
         labels = [text.get_text() for text in figure.texts]
         self.assertIn("1.0", labels)

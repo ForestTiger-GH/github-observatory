@@ -34,7 +34,7 @@ _MONTH_GRID = "#35516e"
 _DARK = "#101c30"
 _AMBER = "#f5bb70"
 _BAR_OPACITY = 0.81
-_LAYER_OPACITY = (0.58, 0.88)
+_LAYER_OPACITY = 0.60
 _HEATMAP_PEAK_SLATE = "#4b5f77"
 _HEATMAP_LABEL_SLATE = "#879bb3"
 ROLE_COLORS = {
@@ -255,26 +255,6 @@ def _checkpoint_axis(axes, periods: Sequence[Period]) -> None:
     axes.yaxis.set_major_formatter(FuncFormatter(_formatter))
 
 
-def _portfolio_layer(axes, x, lower, upper, fill: str) -> None:
-    """Fade each layer from bottom to top along its own changing boundaries."""
-    area = axes.fill_between(x, lower, upper, facecolor="none", edgecolor=_DARK, linewidth=0.65, zorder=2)
-    if not np.any(np.isfinite(upper[:-1]) & np.isfinite(upper[1:])):
-        return
-
-    # Sample the two boundaries at pixel centers. The original paths clip gaps and thin edges.
-    width, height = round(axes.bbox.width), round(axes.bbox.height)
-    top = axes.get_ylim()[1]
-    xs = (np.arange(width) + 0.5) * x[-1] / width
-    ys = (np.arange(height)[:, None] + 0.5) * top / height
-    low, high = np.interp(xs, x, lower), np.interp(xs, x, upper)
-    fraction = np.divide(ys - low, high - low, where=high > low,
-                         out=np.zeros((height, width), dtype=np.float32))
-    colors = LinearSegmentedColormap.from_list("layer", [to_rgba(fill, a) for a in _LAYER_OPACITY])
-    image = axes.imshow(fraction, extent=(0, x[-1], 0, top), origin="lower", aspect="auto",
-                        cmap=colors, vmin=0, vmax=1, interpolation="bilinear", zorder=1)
-    image.set_clip_path(MarkerPath.make_compound_path(*area.get_paths()), axes.transData)
-
-
 def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequence[Point],
                            segments: Sequence[PortfolioSegment], *, latest: int | None,
                            unit: str, title: str, taxonomy: RepositoryGroups,
@@ -282,8 +262,11 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
     """Draw the total over a fixed stack, with the same top-to-bottom order in the value column."""
     if len(periods) != len(points) or any(len(segment.values) != len(points) for segment in segments):
         raise ValueError("Every portfolio segment requires one value per checkpoint")
-    fills = [taxonomy.repository_color(s.repository_id) if s.repository_id is not None
-             else taxonomy.remainder_color for s in segments]
+    fills = [
+        to_rgba(taxonomy.repository_color(s.repository_id) if s.repository_id is not None
+                else taxonomy.remainder_color, _LAYER_OPACITY)
+        for s in segments
+    ]
     divisor = 1_048_576 if unit == "MiB" else 1
 
     def amount(value: int) -> str:
@@ -315,10 +298,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
         for segment, fill in reversed(list(zip(segments, fills))):
             values = np.asarray(segment.values, dtype=float) / divisor
             upper = lower + values
-            _portfolio_layer(axes, x, lower, upper, fill)
+            axes.fill_between(x, lower, upper, facecolor=fill, edgecolor=_DARK, linewidth=0.65)
             if isolated.any():
                 axes.bar(x[isolated], values[isolated], bottom=lower[isolated], width=0.2,
-                         color=to_rgba(fill, sum(_LAYER_OPACITY) / 2), edgecolor=_DARK, linewidth=0.65)
+                         color=fill, edgecolor=_DARK, linewidth=0.65)
             if latest is not None:
                 centers.append((lower[latest] + upper[latest]) / 2)
             lower = upper
@@ -349,10 +332,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
                     figure.add_artist(Line2D(
                         [start / width, 1114 / width, 1200 / width, left / width],
                         [level / height] * 2 + [1 - y / height] * 2,
-                        transform=figure.transFigure, color=fill, alpha=_LAYER_OPACITY[1], linewidth=1.2,
+                        transform=figure.transFigure, color=fill, linewidth=1.2,
                     ))
                 figure.add_artist(Rectangle((left / width, 1 - (y + 10) / height),
-                                            20 / width, 20 / height, color=fill, alpha=_LAYER_OPACITY[1], linewidth=0))
+                                            20 / width, 20 / height, color=fill, linewidth=0))
                 name = label(left + 34, y, segment.name)
                 value = label(right, y, amount(segment.values[latest]), ha="right")
                 limit = value.get_window_extent(renderer).x0 - 20

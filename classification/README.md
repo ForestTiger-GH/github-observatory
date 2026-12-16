@@ -37,7 +37,7 @@ Edit [repository_groups.json](repository_groups.json) to change the grouping and
 | `project_color`, `remainder_color` | Set the shared symbol color and the separate aggregate layer for repositories outside each top six. |
 | `remainder_prefixes` | Case-insensitive name prefixes, without wildcards. Matches against the repository name or display label go directly into Other repositories on the three portfolio totals charts. The next eligible repositories fill the six positions. All metrics, sector totals and heatmap rows retain the matched repositories. |
 
-[The chart renderer](../scripts/readme_charts.py) sets bar opacity, the opacity range within each portfolio layer and the two heatmap slate tones. These display settings leave the underlying palette unchanged.
+[The chart renderer](../scripts/readme_charts.py) sets bar opacity, uniform portfolio layer opacity and the two heatmap slate tones. These display settings leave the underlying palette unchanged.
 
 Use the existing `cohorts` selector for projects and analytical cohorts. For example, `cohorts=("capital_management", "private")` selects their union once per repository. Adding `sectors=("business",)` restricts the result to Business. Only projects receive symbols. Material views describe candidate scopes and required evidence.
 
