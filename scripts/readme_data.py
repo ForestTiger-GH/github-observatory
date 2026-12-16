@@ -19,6 +19,7 @@ from portfolio import RepositoryGroups, load_repository_groups
 _DAY = timedelta(days=1)
 _START = date(2026, 1, 1)
 TABULARIUM_ID = "1375017353"
+PORTFOLIO_LEADER_LIMIT = 8
 _ROLE_GROUPS = {
     "implementation": ("Implementation", {"implementation"}),
     "documentation": ("Docs & research", {"documentation", "research", "knowledge", "specification"}),
@@ -197,10 +198,10 @@ def portfolio_segments(
     if latest is None:
         return None, ()
     totals = points[latest].totals
-    # Apply the presentation rule before taking six, never before summing the portfolio.
+    # Apply exclusions before ranking so the full portfolio still contributes to the total.
     labels = {row.repository_id: row.name for row in repositories if not row.remainder_only}
     leaders = sorted((rid for rid, value in totals.items() if value > 0 and rid in labels),
-                     key=lambda rid: (-totals[rid], int(rid)))[:6]
+                     key=lambda rid: (-totals[rid], int(rid)))[:PORTFOLIO_LEADER_LIMIT]
     segments = [
         PortfolioSegment(labels[rid], rid, tuple(point.totals.get(rid, 0) if point.complete else None
                                                  for point in points))

@@ -12,7 +12,7 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ### Portfolio totals
 
-Each chart tracks the six largest eligible repositories by that metric at the latest complete checkpoint. Each keeps a fixed shade of its sector color. The “Other repositories” layer combines repositories matching [configured prefixes](classification/repository_groups.json) with the rest of the portfolio.
+Each chart shows the top 8 eligible repositories for its metric at the latest complete checkpoint. Each keeps a fixed shade of its sector color. The “Other repositories” layer combines repositories matching [configured prefixes](classification/repository_groups.json) with the rest of the portfolio.
 
 Commits accumulate from 1 January 2026. File counts and volume use month-end trees and the latest reporting day. Diamonds mark complete observed snapshots used when Git reconstruction is incomplete. Volume sums Git blob sizes per tracked path.
 

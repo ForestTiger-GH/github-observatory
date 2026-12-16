@@ -89,14 +89,14 @@ class PortfolioSegmentsTests(unittest.TestCase):
         points = (
             Point({"1": 60, "2": 1, "9": 6}, 3, 3),
             Point({}, 0, 3),
-            Point({"10": 3, "9": 9, "8": 8, "7": 7, "6": 6, "5": 5, "2": 3, "1": 2}, 8, 8),
-            Point({"1": 99}, 1, 8),
+            Point({"10": 3, "9": 9, "8": 8, "7": 7, "6": 6, "5": 5, "4": 4, "3": 4, "2": 3, "1": 2}, 10, 10),
+            Point({"1": 99}, 1, 10),
         )
         latest, layers = portfolio_segments(points, repositories)
         self.assertEqual(latest, 2)
         self.assertEqual([layer.name for layer in layers],
-                         [f"Repo {i}" for i in (9, 8, 7, 6, 5, 2)] + ["Other repositories"])
-        self.assertEqual([layer.repository_id for layer in layers], ["9", "8", "7", "6", "5", "2", None])
+                         [f"Repo {i}" for i in (9, 8, 7, 6, 5, 3, 4, 2)] + ["Other repositories"])
+        self.assertEqual([layer.repository_id for layer in layers], ["9", "8", "7", "6", "5", "3", "4", "2", None])
         self.assertEqual(layers[1].values, (0, None, 8, None))
         self.assertEqual(layers[-1].values, (60, None, 5, None))
         for i in (0, 2):
@@ -106,10 +106,10 @@ class PortfolioSegmentsTests(unittest.TestCase):
         self.assertEqual(updated[0].values, (60, None, 2, None, 99))
         self.assertEqual(updated[1].values[-1], 0)
 
-    def test_remainder_prefixes_preserve_history_and_fill_all_six_positions(self):
+    def test_remainder_prefixes_preserve_history_and_fill_all_eight_positions(self):
         # Cover a display alias, a newly discovered repository and a name containing a non-prefix.
         names = {"1": "MANDAT-new", "1365000063": "renamed", "2": "MaDaRaIi-Pilot", "3": "non-mandat",
-                 **{str(i): f"Repo-{i}" for i in range(4, 10)}}
+                 **{str(i): f"Repo-{i}" for i in range(4, 12)}}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             evidence = root / "observations"
@@ -124,12 +124,12 @@ class PortfolioSegmentsTests(unittest.TestCase):
             rows = read_dashboard(root, through=date(2026, 1, 1)).repository_volume
         self.assertEqual({row.repository_id for row in rows}, set(names))
         self.assertEqual({row.repository_id for row in rows if row.remainder_only}, {"1", "2", "1365000063"})
-        points = (Point({"1": 10, "4": 20}, 2, 2), Point({}, 0, 10),
-                  Point({rid: 10 - i for i, rid in enumerate(names)}, 10, 10))
+        points = (Point({"1": 10, "4": 20}, 2, 2), Point({}, 0, 12),
+                  Point({rid: 12 - i for i, rid in enumerate(names)}, 12, 12))
         latest, layers = portfolio_segments(points, rows)
         self.assertEqual(latest, 2)
-        self.assertEqual([layer.repository_id for layer in layers], ["3", "4", "5", "6", "7", "8", None])
-        self.assertEqual(layers[-1].values, (10, None, 10 + 9 + 8 + 1))
+        self.assertEqual([layer.repository_id for layer in layers], ["3", "4", "5", "6", "7", "8", "9", "10", None])
+        self.assertEqual(layers[-1].values, (10, None, 12 + 11 + 10 + 1))
         for i in (0, 2):
             self.assertEqual(sum(layer.values[i] for layer in layers), points[i].total)
         _, only_remainder = portfolio_segments([Point({"1": 7}, 1, 1)], rows)
@@ -346,10 +346,12 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertFalse(axes.images)
         for layer, fill, center in zip(axes.collections[:2], fills, (0.375, 1.25), strict=True):
             self.assertEqual(layer.get_facecolors().tolist(), [list(fill)])
+            self.assertEqual(len(layer.get_edgecolors()), 0)
             self.assertFalse(any(path.contains_point((1.5, center)) for path in layer.get_paths()))
             self.assertTrue(any(path.contains_point((3.5, center)) for path in layer.get_paths()))
         self.assertEqual([bar.get_x() + bar.get_width() / 2 for bar in axes.patches], [0, 0])
         self.assertEqual([bar.get_facecolor() for bar in axes.patches], fills)
+        self.assertTrue(all(bar.get_edgecolor()[3] == 0 for bar in axes.patches))
         swatches = [a.get_facecolor() for a in figure.artists if isinstance(a, Rectangle)]
         connectors = [a.get_color() for a in figure.artists if isinstance(a, Line2D) and len(a.get_xdata()) == 4]
         self.assertEqual(swatches, fills[::-1])
@@ -360,6 +362,25 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertIn("0.5", labels)
         self.assertEqual(labels[-2:], ["Total", "1.5"])
         self.assertTrue(any(label.endswith("…") for label in labels))
+
+    def test_eight_leaders_and_remainder_fit_above_the_portfolio_total(self):
+        from readme_charts import render_portfolio_total
+
+        periods = reporting_periods(date(2026, 2, 1))["monthly"]
+        repositories = [RepositoryVolume(str(i), f"Repo {i}", "others", (), Mock()) for i in range(1, 11)]
+        points = (Point({str(i): 11 - i for i in range(1, 11)}, 10, 10),) * len(periods)
+        latest, layers = portfolio_segments(points, repositories)
+        with patch("readme_charts._save_png") as save:
+            render_portfolio_total(Path("unused.png"), periods, points, layers, latest=latest,
+                                   unit="Files", title="Tracked files", taxonomy=self.taxonomy)
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        renderer = figure.canvas.get_renderer()
+        names = ["Repository", *(f"Repo {i}" for i in range(1, 9)), "Other repositories", "Total"]
+        boxes = [text.get_window_extent(renderer) for text in figure.texts if text.get_text() in names]
+        self.assertEqual(len(boxes), len(names))
+        self.assertTrue(all(upper.y0 > lower.y1 for upper, lower in zip(boxes, boxes[1:])))
+        self.assertGreater(boxes[-2].y0, figure.artists[-1].get_window_extent(renderer).y1)
 
     def test_portfolio_axis_keeps_both_endpoints_and_labels_readable_across_years(self):
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -1017,6 +1038,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertEqual(readme.count("6 January 2026 UTC"), 1)
         self.assertEqual(readme.count("UTC"), 1)
         totals_section = readme[readme.index("### Portfolio totals"):readme.index("### Monthly")]
+        self.assertIn("top 8 eligible repositories", totals_section)
         self.assertIn("January 2026", totals_section)
         for title, next_title in (("Monthly", "Weekly"), ("Weekly", "Daily"), ("Daily", "Repository file volume")):
             body = readme.split(f"### {title}\n", 1)[1]

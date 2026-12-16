@@ -8,7 +8,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from readme_data import TABULARIUM_ID, Dashboard, portfolio_segments, read_dashboard
+from readme_data import PORTFOLIO_LEADER_LIMIT, TABULARIUM_ID, Dashboard, portfolio_segments, read_dashboard
 
 
 START = '<!-- readme-dashboard:start -->'
@@ -87,7 +87,7 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     )
     parts.extend([
         '### Portfolio totals',
-        'Each chart tracks the six largest eligible repositories by that metric at the latest complete checkpoint. '
+        f'Each chart shows the top {PORTFOLIO_LEADER_LIMIT} eligible repositories for its metric at the latest complete checkpoint. '
         'Each keeps a fixed shade of its sector color. The “Other repositories” layer combines '
         'repositories matching [configured prefixes](classification/repository_groups.json) with the rest of the portfolio.',
         'Commits accumulate from 1 January 2026. File counts and volume use month-end trees and the latest '

@@ -34,8 +34,8 @@ Edit [repository_groups.json](repository_groups.json) to change the grouping and
 | `repositories` | One entry per stable GitHub ID. Edit the display `name`, one primary `sector`, a `shade` and the list of `projects`. An unknown ID or a null sector falls in Others and stays identifiable as unassigned. |
 | `shade` | Integer percentage pinned by repository ID. Within each sector the largest by tracked bytes starts at zero and smaller repositories have higher values. Portfolio charts mix this percentage of white into the sector color. The weekly heatmap mixes in slate for peaks and a lighter slate for names. Each row keeps its own logarithmic scale. |
 | `projects` | Defines labels and distinct single-character symbols in legend order. The renderer draws 🛡 and 🔒 as monochrome paths. Other symbols, including $, use DejaVu Sans. A repository can belong to multiple projects across sectors. |
-| `project_color`, `remainder_color` | Set the shared symbol color and the separate aggregate layer for repositories outside each top six. |
-| `remainder_prefixes` | Case-insensitive name prefixes, without wildcards. Matches against the repository name or display label go directly into Other repositories on the three portfolio totals charts. The next eligible repositories fill the six positions. All metrics, sector totals and heatmap rows retain the matched repositories. |
+| `project_color`, `remainder_color` | Set the shared symbol color and the color of the Other repositories layer. |
+| `remainder_prefixes` | Case-insensitive name prefixes, without wildcards. Matches against the repository name or display label go directly into Other repositories on the three portfolio totals charts. Eligible repositories fill the positions up to [the ranking limit](../scripts/readme_data.py). All metrics, sector totals and heatmap rows retain the matched repositories. |
 
 [The chart renderer](../scripts/readme_charts.py) sets bar opacity, uniform portfolio layer opacity and the two heatmap slate tones. These display settings leave the underlying palette unchanged.
 

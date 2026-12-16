@@ -298,10 +298,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
         for segment, fill in reversed(list(zip(segments, fills))):
             values = np.asarray(segment.values, dtype=float) / divisor
             upper = lower + values
-            axes.fill_between(x, lower, upper, facecolor=fill, edgecolor=_DARK, linewidth=0.65)
+            axes.fill_between(x, lower, upper, facecolor=fill, edgecolor="none", linewidth=0)
             if isolated.any():
                 axes.bar(x[isolated], values[isolated], bottom=lower[isolated], width=0.2,
-                         color=fill, edgecolor=_DARK, linewidth=0.65)
+                         color=fill, edgecolor="none", linewidth=0)
             if latest is not None:
                 centers.append((lower[latest] + upper[latest]) / 2)
             lower = upper
@@ -325,8 +325,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
             label(left, 99, "Repository", color=_MUTED, fontsize=10)
             label(right, 99, unit, ha="right", color=_MUTED, fontsize=10)
             renderer = FigureCanvasAgg(figure).get_renderer()
+            first_row, last_row = 151, 493
+            row_step = min(57, (last_row - first_row) / max(1, len(segments) - 1))
             for i, (segment, fill, center) in enumerate(zip(segments, fills, reversed(centers))):
-                y = 151 + i * 57
+                y = first_row + i * row_step
                 if latest == len(points) - 1 and segment.values[latest]:
                     start, level = axes.transData.transform((latest, center))
                     figure.add_artist(Line2D(
