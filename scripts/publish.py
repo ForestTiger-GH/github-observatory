@@ -45,6 +45,7 @@ DIAGNOSTIC_COUNTS = {
     "native_bytes", "native_objects", "elapsed_seconds", "pending_count",
     "oldest_pending_days", "oldest_pending_runs", "accessible_repositories", "known_repositories",
     "complete_history_repositories", "new_empty_history_ranges", "stock_recovery_repositories",
+    "view_buckets_missing", "view_buckets_invalid", "view_buckets_recovered",
 }
 BASE_DEPENDENCIES = ("observations", "metadata", "classification", "scripts", ".github/workflows", ".gitattributes")
 ANALYTICAL_RULES = frozenset(f"classification/{name}.json" for name in (
@@ -572,6 +573,26 @@ def _verify_metadata_history_transition(
                 raise PublicationError("candidate_independent_metadata_history_changed")
 
 
+def _only_view_recoveries(before: list[dict], after: list[dict], day: str, target: str,
+                          source_clocks: dict[str, str]) -> bool:
+    """Allow only verified late views pairs and preserve all other dated evidence."""
+    previous = {row["repository_id"]: row for row in before if row["metric"] == "coverage.traffic_views"}
+    recovered = set()
+    for row in after:
+        rid = row["repository_id"]
+        if (row["metric"] == "coverage.traffic_views" and row["status"] == "complete"
+                and row["time_basis"] == "source_observation" and row["observed_at"] == source_clocks.get(rid)
+                and daily.recoverable_views(previous.get(rid), day, target, row["observed_at"])
+                and row["repository"] == previous[rid]["repository"]):
+            recovered.add(rid)
+
+    def protected(rows):
+        return [row for row in rows
+                if row["repository_id"] not in recovered or METRICS[row["metric"]].family != "views"]
+
+    return bool(recovered) and protected(before) == protected(after)
+
+
 def _verify_dated_scope(
     git, checkout: pathlib.Path, changes: set[str], base: str, manifest: dict, candidate: str | None,
 ) -> None:
@@ -597,7 +618,9 @@ def _verify_dated_scope(
         return
     previous = _git_blobs(git, checkout, daily_paths, base)
     current = _git_blobs(git, checkout, daily_paths, candidate)
-    for path in sorted(daily_paths):
+    # Read the target first. A late pair must share that repository's new views acquisition.
+    view_clocks = {}
+    for path in sorted(daily_paths, key=lambda p: (p != target_path, p)):
         before, after = day_evidence(previous, path), day_evidence(current, path)
         earlier = {daily.row_key(row) for row in before}
         after = [row for row in after if not (
@@ -617,8 +640,17 @@ def _verify_dated_scope(
 
             if settled(before) != settled(after):
                 raise PublicationError("candidate_complete_traffic_changed")
+            previous_views = {row["repository_id"]: row for row in before if row["metric"] == "coverage.traffic_views"}
+            view_clocks = {
+                row["repository_id"]: row["observed_at"] for row in after
+                if row["metric"] == "coverage.traffic_views" and row["time_basis"] == "source_observation"
+                and (row["status"] == "complete" or
+                     (row["status"] == "not_observed" and row["reason"] == "bucket_omitted"))
+                and row != previous_views.get(row["repository_id"])
+            }
             continue
-        if before != after:
+        if before != after and not _only_view_recoveries(
+                before, after, pathlib.PurePosixPath(path).stem, manifest["end_date"], view_clocks):
             raise PublicationError("historical_dated_evidence_changed")
 
 
@@ -1196,6 +1228,9 @@ def _report(state_root: pathlib.Path | None) -> int:
             "accessible_repositories": "Accessible repositories", "known_repositories": "Known repositories",
             "complete_history_repositories": "Repositories with complete history", "new_empty_history_ranges": "New empty history ranges",
             "stock_recovery_repositories": "Repositories with historical Stock gaps",
+            "view_buckets_missing": "Repositories missing target-day views",
+            "view_buckets_invalid": "Invalid late views buckets skipped",
+            "view_buckets_recovered": "Omitted daily views buckets recovered",
         }
         for key, value in sorted(manifest["diagnostics"].items()):
             text = ", ".join(f"{label}={count}" for label, count in sorted(value.items())) if isinstance(value, dict) else value

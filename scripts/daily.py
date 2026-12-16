@@ -18,6 +18,7 @@ from typing import Any
 import classification
 from metrics import CHANNELS, FAMILIES, MATERIAL_AXES, METRICS, OPERATIONS, SPARSE_SCALARS, STATUSES, coverage_key, observation_key
 
+TRAFFIC_RECOVERY_DAYS = 14
 DAILY_FIELDS = (
     "repository_id", "repository", "metric", *MATERIAL_AXES, "channel", "item",
     "value", "status", "observed_at", "window_start_utc", "window_end_utc", "time_basis",
@@ -70,6 +71,18 @@ def _clock(value: str) -> dt.datetime:
     if not _INSTANT.fullmatch(value):
         raise ValueError("An observation instant must use canonical UTC Z notation")
     return dt.datetime.fromisoformat(value[:-1] + "+00:00")
+
+
+def recoverable_views(control: Mapping[str, str] | None, day: str, target: str, observed_at: str) -> bool:
+    """Only an explicit omission can become a late, directly observed views pair."""
+    if not (control and control["metric"] == "coverage.traffic_views"
+            and control["status"] == "not_observed" and control["reason"] == "bucket_omitted"
+            and control["time_basis"] == "source_observation" and control["observed_at"]):
+        return False
+    bucket, acquired = _day(day), _clock(observed_at)
+    return (bucket < _day(target) < acquired.date()
+            and (acquired.date() - bucket).days <= TRAFFIC_RECOVERY_DAYS
+            and _clock(control["observed_at"]) < acquired)
 
 
 def _cell(value: Any) -> str:

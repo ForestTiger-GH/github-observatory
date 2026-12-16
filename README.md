@@ -56,7 +56,7 @@ Weekly changed file volume in ordinary commits, using the same before-and-after 
 
 ## Tabularium audience
 
-Daily unique viewers over the last six calendar months, from archived GitHub Traffic. **94 days observed**.
+Daily unique viewers from GitHub Traffic over the last six calendar months. **94 days observed**. The latest measurement was **2 unique viewers on 13 December 2026**.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/tabularium-viewers.png"><img src="assets/readme/tabularium-viewers.png" width="100%" alt="Tabularium · Daily unique viewers"></a>
 
@@ -113,7 +113,7 @@ Start with [Repository statistics and profiles](profiles/README.md) for identity
 | Archive recovery | Recover historical source evidence from preserved Observatory observations. |
 | Verification and publication | Compare rebuilt facts with the pinned Git objects and admit the checked candidate against current `main`. |
 
-The scheduled [public collection workflow](.github/workflows/collect.yml) runs at 02:17 UTC; scheduled and manual dispatches choose the latest fully closed UTC day at startup. Daily Traffic admits the first valid result for that day; earlier buckets and missed days are preserved rather than replayed. Rolling top lists describe the current acquisition window.
+The [public collection workflow](.github/workflows/collect.yml) is scheduled for 02:17 UTC. Scheduled and manual runs use the latest fully closed UTC day at startup. Daily Traffic retains the first confirmed result. A later GitHub response can fill explicit gaps in daily views for the last 14 closed UTC days. Rolling top lists describe the current acquisition window.
 
 Run the [public historical workflow](.github/workflows/reconstruct.yml) on `main` to fill closed-day Git coverage. It verifies and publishes bounded intervals and resumes from admitted evidence. Local reconstruction and archive recovery also support protected candidates. Historical Traffic and official Linguist snapshots require preserved source observations, and the historical GitHub default head requires direct evidence.
 

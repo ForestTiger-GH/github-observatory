@@ -40,7 +40,7 @@ Keep the repository as a compact evidence collector, not an analytics product.
 Core rules:
 
 1. Repository discovery remains automatic; do not maintain a normal-operation allow-list.
-2. The scheduled collection is configured for **02:17 UTC** and targets the latest fully closed UTC day at actual startup. Keep source acquisition times and exclude open-day activity and Traffic buckets. Admit the first valid target-day Traffic bucket; ignore older returned buckets and preserve missed days.
+2. The scheduled collection is configured for **02:17 UTC** and targets the latest fully closed UTC day at actual startup. Keep this cutoff fixed, preserve source acquisition times and exclude open-day activity and Traffic buckets. Retain the first valid daily pair, including zeros. Older views may fill only explicit `not_observed` / `bucket_omitted` gaps within the last 14 closed UTC days using exact GitHub buckets. Preserve all other historical Traffic.
 3. Branch/ref names are internal resolution details and must not become stored observation dimensions.
 4. Do not persist repository contents, source files, commit messages, authors, emails, diffs, patches, changed Git paths, directory trees, issue/PR bodies, workflow logs, artifacts, secrets, or security findings. Public Traffic paths are the explicit source-specific audience exception; private navigation remains suppressed.
 5. Process pinned canonical trees and file changes transiently for joint material classification, counts, line statistics and exact blob-byte sizes. Store no file inventory. Exact complete totals require complete enumeration; partial known amounts retain explicit coverage. Count logical blob paths, including symlink blobs; gitlinks are separate references.

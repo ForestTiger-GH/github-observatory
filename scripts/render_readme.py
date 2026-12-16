@@ -58,6 +58,20 @@ def wide_image(name: str, alt: str) -> str:
     return f'<a href="{RAW_ROOT}/{path}"><img src="{path}" width="100%" alt="{alt}"></a>'
 
 
+def _audience_summary(dashboard: Dashboard) -> str:
+    observed = [(period.start, point.total)
+                for period, point in zip(dashboard.rows['daily'].periods, dashboard.viewers, strict=True)
+                if point.complete]
+    if not observed:
+        return 'No daily measurements available in this period.'
+    day, viewers = observed[-1]
+    day_label = f'{day.day} {calendar.month_name[day.month]} {day.year}'
+    days = 'day' if len(observed) == 1 else 'days'
+    unit = 'viewer' if viewers == 1 else 'viewers'
+    return (f'**{len(observed)} {days} observed**. '
+            f'The latest measurement was **{viewers:,} unique {unit} on {day_label}**.')
+
+
 def dashboard_markdown(dashboard: Dashboard) -> str:
     parts = ['## Portfolio activity and material stock']
     as_of = dashboard.as_of
@@ -85,7 +99,6 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
             for metric, metric_title, _ in (DAILY_METRICS if key == 'daily' else METRICS)
         )
 
-    observed_viewer_days = sum(point.complete for point in dashboard.viewers)
     parts.extend([
         '## Repository file volume',
         'Weekly changed file volume in ordinary commits, using the same before-and-after blob sizes as the Weekly charts. '
@@ -93,8 +106,8 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
         'The right-hand column shows current observed file volume in MiB, rounded to one decimal place.',
         wide_image(REPOSITORY_VOLUME, REPOSITORY_VOLUME_TITLE),
         '## Tabularium audience',
-        'Daily unique viewers over the last six calendar months, from archived GitHub Traffic. '
-        f'**{observed_viewer_days:,} days observed**.',
+        'Daily unique viewers from GitHub Traffic over the last six calendar months. '
+        + _audience_summary(dashboard),
         wide_image(TABULARIUM, TABULARIUM_TITLE),
         '## Material work by role',
         'Monthly file operations in ordinary commits, grouped by material purpose.',

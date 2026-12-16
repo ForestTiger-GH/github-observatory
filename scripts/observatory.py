@@ -33,7 +33,6 @@ from sources import (
 )
 
 UTC = dt.timezone.utc
-TRAFFIC_RECOVERY_DAYS = 14
 MAX_FLOW_DAYS_PER_RUN = 366
 MAX_COLLECTION_SECONDS = 12_600
 PUBLICATION_RESERVE_SECONDS = 1_200
@@ -384,9 +383,18 @@ def _verified_response(client: Any, base: str, repo: dict) -> Any:
     return response
 
 
+def _record_traffic(candidate: DailyCandidate, repo: dict, day: str, family: str,
+                    numbers: tuple[int, int], stamp: str) -> None:
+    rows = [daily.row(COVERAGE[family][0], repo["id"], status="complete", observed_at=stamp)]
+    rows.extend(daily.row(metric, repo["id"], value=number, status="complete", observed_at=stamp)
+                for metric, number in zip(AUDIENCE[family], numbers, strict=True))
+    candidate.replace(day, repo, family, rows)
+
+
 def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, target: str,
-                   *, clock, note) -> tuple[Any, Any]:
-    if repo.get("created_at") and canonical_clock(repo["created_at"])[:10] > target:
+                   *, scope_dates: set[str], inventory: Counter, clock, note) -> tuple[Any, Any]:
+    created = canonical_clock(repo["created_at"])[:10] if repo.get("created_at") else ""
+    if created > target:
         return None, None
     repoid = repo["id"]
     families = [family for family in ("views", "clones") if
@@ -410,7 +418,8 @@ def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, target: s
     for family in families:
         try:
             response = client.get(f"{base}/traffic/{family}", {"per": "day"})
-            observations[family] = traffic_bucket(response.data, family, target), received_at(response, clock())
+            numbers = traffic_bucket(response.data, family, target)
+            observations[family] = numbers, received_at(response, clock()), response.data
         except (GitHubAPIError, ValueError) as exc:
             reject(family, exc)
     if not observations:
@@ -421,14 +430,33 @@ def _dated_traffic(client: Any, candidate: DailyCandidate, repo: dict, target: s
         for family in observations:
             reject(family, exc)
         return initial, None
-    for family, (numbers, stamp) in observations.items():
-        if numbers is None:
+    for family, (numbers, stamp, payload) in observations.items():
+        if numbers is not None:
+            _record_traffic(candidate, repo, target, family, numbers, stamp)
+        elif family == "views":
+            # Keep the acquisition clock shared with any older pairs from this response.
+            candidate.replace(target, repo, family, _controls(
+                repoid, family, "not_observed", observed_at=stamp, reason="bucket_omitted"))
+            inventory["view_buckets_missing"] += 1
+        else:
             candidate.failure(target, repo, family, status="not_observed", observed_at=stamp, reason="bucket_omitted")
+        if family != "views":
             continue
-        rows = [daily.row(COVERAGE[family][0], repoid, status="complete", observed_at=stamp)]
-        rows.extend(daily.row(metric, repoid, value=number, status="complete", observed_at=stamp)
-                    for metric, number in zip(AUDIENCE[family], numbers))
-        candidate.replace(target, repo, family, rows)
+        for day in sorted(scope_dates):
+            if not created <= day < target:
+                continue
+            old = candidate.find(day, "coverage.traffic_views", repoid)
+            if not daily.recoverable_views(old, day, target, stamp):
+                continue
+            try:
+                pair = traffic_bucket(payload, "views", day)
+            except ValueError:
+                # Reject an invalid historical bucket independently of yesterday's data.
+                inventory["view_buckets_invalid"] += 1
+                continue
+            if pair is not None:
+                _record_traffic(candidate, repo, day, "views", pair, stamp)
+                inventory["view_buckets_recovered"] += 1
     return initial, verification
 
 
@@ -1328,7 +1356,7 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         raise ValueError("Daily collection targets the latest closed date")
     target_date = latest_closed_utc_date(instant)
     target = target_date.isoformat()
-    recent = (target_date - dt.timedelta(days=TRAFFIC_RECOVERY_DAYS - 1)).isoformat()
+    recent = (target_date - dt.timedelta(days=daily.TRAFFIC_RECOVERY_DAYS - 1)).isoformat()
     scope_dates = _recover_dates(recent, target)
 
     max_days = getattr(args, "max_days", 30)
@@ -1480,7 +1508,8 @@ def run_collection(mode: str, args: Any, client: Any = None, instant: dt.datetim
         previous = candidate.find(day, "coverage.discovery")
         if previous is None or previous["status"] != "complete":
             note(global_scope, "calendar", "discovery_gap")
-    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, target, clock=clock, note=note)
+    admissions = {repo["id"]: _dated_traffic(client, candidate, repo, target, scope_dates=scope_dates,
+                                             inventory=inventory, clock=clock, note=note)
                   for repo in repos}
     for repo in repos:
         _provider_snapshot(client, candidate, catalog, repo, target, admissions[repo["id"]], clock=clock, note=note)

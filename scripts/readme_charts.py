@@ -28,7 +28,7 @@ _GRID = "#2c405b"
 _MONTH_GRID = "#35516e"
 _DARK = "#101c30"
 _ACCENT = "#79bcff"
-_VOLUME_ACCENT = "#f5bb70"
+_AMBER = "#f5bb70"
 _ROLE_COLORS = {
     "implementation": "#57dcd3",
     "documentation": "#b296f1",
@@ -150,12 +150,17 @@ def _series_colors(series: Mapping[str, str], *, roles: bool) -> dict[str, str]:
     return colors
 
 
-def _coverage_handles() -> list[Line2D]:
+def _coverage_handles(*, daily_gaps: bool = False) -> list[Line2D]:
+    if daily_gaps:
+        gap = Line2D([], [], linestyle="none", marker="|", markersize=7, markeredgewidth=1.8,
+                     color=_AMBER, label="Missing daily data")
+    else:
+        gap = Line2D([], [], linestyle="none", marker="_", markersize=6, color=_MUTED, label="Gap · no evidence")
     return [
         Line2D([], [], linestyle="none", marker="o", markersize=4, color=_INK, label="Confirmed zero"),
         Line2D([], [], linestyle="none", marker="o", markersize=4,
                markerfacecolor=_DARK, markeredgecolor=_INK, label="Known subtotal"),
-        Line2D([], [], linestyle="none", marker="_", markersize=6, color=_MUTED, label="Gap · no evidence"),
+        gap,
     ]
 
 
@@ -195,6 +200,14 @@ def _time_line(axes, periods: Sequence[Period], points: Sequence[Point]) -> None
     axes.plot(positions, values, color=_ACCENT, linewidth=1.6, marker="o", markersize=2.5, zorder=3)
     axes.fill_between(positions, 0, values, color=_ACCENT, alpha=0.11)
     _coverage_marks(axes, positions, points, 1)
+    # Keep the lead-in before observations began blank. A missing day has no y value.
+    first = next((i for i, point in enumerate(points) if point.complete), len(points))
+    gaps = [x for x, point in zip(positions[first:], points[first:]) if point.total is None]
+    if gaps:
+        for x in gaps:
+            axes.axvspan(x - 0.5, x + 0.5, color=_AMBER, alpha=0.07, linewidth=0)
+        axes.vlines(gaps, 0.96, 1, transform=axes.get_xaxis_transform(),
+                    colors=_AMBER, linewidth=1.8, zorder=4)
 
 
 def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[Point], *,
@@ -231,7 +244,8 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
             _stacks(axes, bounds, points, colors, divisor)
             handles = [Patch(color=colors[key], label=_SECTOR_LABELS.get(key, label))
                        for key, label in series.items()]
-        figure.legend(handles=[*handles, *_coverage_handles()], loc="lower center",
+        handles.extend(_coverage_handles(daily_gaps=style == "line"))
+        figure.legend(handles=handles, loc="lower center",
                       bbox_to_anchor=(0.5, 0.015 * scale), fontsize=10.4 if wide else 10.0,
                       ncols=5 if wide else 3, columnspacing=1.1, handlelength=1.0,
                       handletextpad=0.45, frameon=False, labelcolor=_INK)
@@ -294,7 +308,7 @@ def render_portfolio_stock(path: Path, periods: Sequence[Period], files: Sequenc
         files_line = _portfolio_line(left, periods, files, unit="files", label="Tracked files",
                                      color=_ACCENT, marker="o")
         volume_line = _portfolio_line(right, periods, volume, unit="MiB", label="Blob volume",
-                                      color=_VOLUME_ACCENT, marker="D")
+                                      color=_AMBER, marker="D")
         _portfolio_legend(figure, files_line, volume_line)
         _save_png(figure, path)
 

@@ -88,11 +88,12 @@ class PublicationTests(unittest.TestCase):
             daily.row("coverage.state", "1", item="languages", status="complete", observed_at=f"{next_day}T{hour}:00:00Z"),
         ])
 
-    def write_views(self, day, count=None):
+    def write_views(self, day, count=None, *, omitted=False, stamp=None):
         next_day = (publish.dt.date.fromisoformat(day) + publish.dt.timedelta(days=1)).isoformat()
-        fields = {"observed_at": f"{next_day}T03:00:00Z", "repository": "owner/repo"}
+        fields = {"observed_at": stamp or f"{next_day}T03:00:00Z", "repository": "owner/repo"}
         if count is None:
-            rows = [daily.row("coverage.traffic_views", "1", status="not_observed", **fields)]
+            rows = [daily.row("coverage.traffic_views", "1", status="not_observed",
+                              reason="bucket_omitted" if omitted else "", **fields)]
         else:
             rows = [daily.row("coverage.traffic_views", "1", status="complete", **fields)]
             rows.extend(daily.row(metric, "1", value=count, status="complete", **fields)
@@ -425,6 +426,37 @@ class PublicationTests(unittest.TestCase):
         self.write_views(DAY, 0)
         self.stage(outcome=0)
         self.assertEqual(self.result(outcome=0).outcome, "committed")
+
+    def test_collection_can_recover_explicit_views_gaps_from_one_response_without_target_counts(self):
+        days = ("2026-11-18", "2026-11-30")
+        for day in days:
+            self.write_views(day, omitted=True)
+        self.include_in_base()
+        self.write_views(DAY, omitted=True)
+        for day, count in zip(days, (0, 3)):
+            self.write_views(day, count, stamp="2026-12-02T03:00:00Z")
+        self.stage(outcome=0, days=(*days, DAY))
+        self.assertEqual(self.result(outcome=0).outcome, "committed")
+
+    def test_collection_blocks_revisions_unobserved_dates_expired_or_unrelated_views(self):
+        dates = ("2026-11-17", "2026-11-22", "2026-11-23", "2026-11-24")
+        self.write_views(dates[0], omitted=True)
+        self.write_views(dates[1], 0)
+        self.write_views(dates[2])
+        self.write_views(dates[3], omitted=True)
+        self.include_in_base()
+        self.write_views(DAY, 4)
+        for day in (*dates, "2026-11-25"):
+            with self.subTest(day=day):
+                stamp = "2026-12-02T04:00:00Z" if day == dates[3] else "2026-12-02T03:00:00Z"
+                path = self.write_views(day, 1, stamp=stamp)
+                self.stage(days=(day, DAY))
+                with self.assertRaisesRegex(publish.PublicationError, "historical_dated_evidence_changed"):
+                    self.invoke()
+                self.assertEqual(self.remote_tip(), self.base)
+                if day in dates:
+                    self.git(["restore", "--staged", "--worktree", "--", str(path)])
+                    self.git(["restore", "--staged", "--", "observations"])
 
     def test_collection_rejects_state_writes_outside_the_target_date(self):
         relative = self.write_languages(OLD_DAY)

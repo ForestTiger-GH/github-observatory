@@ -17,7 +17,9 @@ python scripts/collect.py
 
 The second command writes admitted local evidence. It does not publish on its own. Use `--data-root` for an existing separate observations archive with its sibling `metadata/`. The workflow and CLI define the budgets for requests, execution time, material replay and native Git. Text measurement is enabled by default; LFS pointer inspection is optional.
 
-Collection discovers repositories, admits the target day's provider and Traffic observations, verifies the reachable Git graph and measures applicable stock and file changes. It reconciles earlier activity and records verified idle spans as compact ranges. The first valid target-day Traffic bucket is retained. A missed Traffic day can be filled from preserved source observations. Rolling popular lists are collected independently, with private navigation excluded.
+Collection discovers repositories, admits the target day's provider and Traffic observations, verifies the reachable Git graph and measures applicable stock and file changes. It reconciles earlier activity and records verified idle spans as compact ranges.
+
+The daily views request also fills explicit `bucket_omitted` gaps when GitHub returns the exact date within the last 14 closed UTC days. The startup cutoff stays fixed. Confirmed values, including zeros, are final. Other historical Traffic requires preserved source observations. Rolling popular lists are collected independently, with private navigation excluded.
 
 When historical state coverage is missing, `stock_recovery_plan` reports the repository ID and a bounded closed date range. Apply the range with `reconstruct.py --repository <id> --family stock --start ... --end ...` and verify the resulting candidate before publishing it.
 

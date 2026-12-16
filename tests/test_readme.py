@@ -194,6 +194,27 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 else:
                     self.assertEqual([bar.get_height() for bar in axes.patches], [7, 4])
 
+    def test_daily_line_marks_internal_and_trailing_gaps_above_the_data(self):
+        from math import isnan
+        from matplotlib.collections import LineCollection
+        from matplotlib.dates import date2num
+
+        periods = reporting_periods(date(2026, 12, 14))["daily"][-7:]
+        missing = Point({}, 0, 1)
+        points = (missing, Point({"data": 0}, 1, 1), missing, missing,
+                  Point({"data": 1}, 1, 1), Point({"data": 2}, 1, 1), missing)
+        figure = self.render_series(periods, points, style="line")
+        axes = figure.axes[0]
+        self.assertEqual([None if isnan(v) else v for v in axes.lines[0].get_ydata()],
+                         [None, 0, None, None, 1, 2, None])
+        marks, = [c for c in axes.collections if isinstance(c, LineCollection)]
+        self.assertEqual([segment[0, 0] for segment in marks.get_segments()],
+                         [date2num(periods[i].start) + 0.5 for i in (2, 3, 6)])
+        self.assertIs(marks.get_transform(), axes.get_xaxis_transform())
+        self.assertIn("Missing daily data", [text.get_text() for text in figure.legends[0].texts])
+        empty = self.render_series(periods, (missing,) * len(periods), style="line")
+        self.assertFalse(any(isinstance(c, LineCollection) for c in empty.axes[0].collections))
+
     def test_language_header_has_fixed_height_for_empty_and_long_rankings(self):
         from readme_charts import render_language_bars
 
@@ -657,6 +678,41 @@ class ReadmeDashboardTests(unittest.TestCase):
 
     def test_tabularium_uses_only_admitted_daily_unique_viewers(self):
         self.assertEqual([point.total for point in self.dashboard.viewers[-4:]], [None, 2, 0, None])
+
+    def test_dashboard_excludes_open_utc_day_even_when_requested_and_present_in_archive(self):
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for day, count in (("2026-01-05", 2), ("2026-01-06", 99)):
+                daily.write_day(root / "observations", day, [
+                    observation("coverage.discovery", value=1),
+                    observation("repository_present", TABULARIUM, value=1),
+                    observation("coverage.traffic_views", TABULARIUM),
+                    observation("views", TABULARIUM, value=count),
+                    observation("unique_views", TABULARIUM, value=count),
+                ])
+            with patch("readme_data.datetime") as clock:
+                clock.now.return_value = datetime(2026, 1, 6, 23, 59, 59, tzinfo=timezone.utc)
+                report = read_dashboard(root, through=date(2026, 1, 7))
+                clock.now.assert_called_once_with(timezone.utc)
+            self.assertEqual(report.as_of, date(2026, 1, 5))
+            self.assertEqual(report.rows["daily"].periods[-1].start, report.as_of)
+            self.assertEqual(report.viewers[-1].total, 2)
+
+    def test_audience_summary_uses_latest_complete_day_including_zero(self):
+        from dataclasses import replace
+        from render_readme import dashboard_markdown
+
+        summary = dashboard_markdown(self.dashboard)
+        self.assertIn("**2 days observed**", summary)
+        self.assertIn("**0 unique viewers on 5 January 2026**", summary)
+        missing = (Point({}, 0, 1),) * len(self.dashboard.viewers)
+        self.assertIn("No daily measurements available", dashboard_markdown(replace(self.dashboard, viewers=missing)))
+        one = missing[:-1] + (Point({"tabularium": 1}, 1, 1),)
+        latest = dashboard_markdown(replace(self.dashboard, viewers=one))
+        self.assertIn("**1 day observed**", latest)
+        self.assertIn("**1 unique viewer on 6 January 2026**", latest)
 
     def test_read_context_preserves_the_full_query_result(self):
         context = analytics.ReadContext(self.evidence, "2026-01-01", "2026-01-06")
