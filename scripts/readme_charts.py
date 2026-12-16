@@ -13,10 +13,14 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.dates import date2num, num2date
 from matplotlib.figure import Figure
+from matplotlib.font_manager import FontProperties
 from matplotlib.image import BboxImage
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
+from matplotlib.path import Path as MarkerPath
+from matplotlib.textpath import TextPath
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
+from matplotlib.transforms import Affine2D
 
 if TYPE_CHECKING:
     from portfolio import RepositoryGroups
@@ -337,6 +341,31 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
         _save_png(figure, path)
 
 
+def _project_marker(symbol: str) -> MarkerPath:
+    """Use centered monochrome paths so the daily renderer needs no emoji font."""
+    move, line, curve = MarkerPath.MOVETO, MarkerPath.LINETO, MarkerPath.CURVE3
+    if symbol == "\N{SHIELD}":
+        # A shield with an inset cutout on its right half.
+        return MarkerPath(
+            [(0, 10), (4, 8), (9, 7), (9, -5), (0, -10), (-9, -5), (-9, 7), (-4, 8), (0, 10),
+             (0, 7), (0, -7), (6, -3), (6, 5), (0, 7)],
+            [move] + [curve] * 8 + [move, line, curve, curve, line],
+        )
+    if symbol == "\N{LOCK}":
+        # Wind the shackle opening and keyhole opposite to the filled body.
+        return MarkerPath(
+            [(-8, -9), (-8, 1), (-6, 1), (-6, 4), (-6, 10), (0, 10), (6, 10), (6, 4),
+             (6, 1), (8, 1), (8, -9), (-8, -9),
+             (-3.5, 1), (3.5, 1), (3.5, 4), (3.5, 7.5), (0, 7.5), (-3.5, 7.5), (-3.5, 4), (-3.5, 1),
+             (-1, -7), (1, -7), (1, -4.5), (3, -1), (0, -1), (-3, -1), (-1, -4.5), (-1, -7)],
+            [move, line, line, line] + [curve] * 4 + [line] * 4
+            + [move, line, line, curve, curve, curve, curve, line] * 2,
+        )
+    glyph = TextPath((0, 0), symbol, prop=FontProperties(family="DejaVu Sans", weight="bold"))
+    box = glyph.get_extents()
+    return glyph.transformed(Affine2D().translate(-box.x0 - box.width / 2, -box.y0 - box.height / 2))
+
+
 def render_repository_volume(path: Path, periods: Sequence[Period], repositories: Sequence[RepositoryVolume], *,
                              taxonomy: RepositoryGroups, title: str) -> None:
     """Draw weekly changed file volume alongside current repository sizes."""
@@ -383,15 +412,36 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
             options = {"color": _MUTED, "fontsize": 9, "va": "center", **kwargs}
             return figure.text(x / width, 1 - y / height, text, **options)
 
+        markers = {code: _project_marker(symbol) for code, symbol in taxonomy.project_symbols.items()
+                   if code in visible_projects}
+
+        def badge(code: str, x: float, y: float, scale: float = 1) -> None:
+            figure.add_artist(Line2D(
+                [x / width], [1 - y / height], transform=figure.transFigure, linestyle="none",
+                marker=markers[code], markersize=9 * scale, markeredgewidth=0,
+                markerfacecolor=taxonomy.project_color, label=code,
+            ))
+
         history_dates = (f"{day_label(periods[0].start)}–{day_label(periods[-1].end - timedelta(days=1))} UTC"
                          if periods else "No reporting weeks")
-        subtitle = label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  one cell = weekly changed file volume")
-        if visible_projects:
-            projects = "      ".join(f"{symbol}  {taxonomy.cohort_labels[code]}"
-                                     for code, symbol in taxonomy.project_symbols.items() if code in visible_projects)
-            legend = label(value_right, 81, "Projects     " + projects, ha="right", color=taxonomy.project_color)
+        subtitle = label(72, 81, f"{history_dates}  ·  {len(repositories)} repositories  ·  "
+                         "one cell = weekly changed file volume")
+        if markers:
+            caption = label(0, 81, "Projects", ha="right")
+            entries = [(code, label(0, 81, taxonomy.cohort_labels[code], ha="right")) for code in markers]
+            needed = caption.get_window_extent(renderer).width + sum(
+                item.get_window_extent(renderer).width + 48 for _, item in entries)
             space = value_right - subtitle.get_window_extent(renderer).x1 - 36
-            legend.set_fontsize(min(9, 9 * space / legend.get_window_extent(renderer).width))
+            scale = min(1, space / needed)
+            edge = value_right
+            for code, item in reversed(entries):
+                item.set_fontsize(9 * scale)
+                item.set_x(edge / width)
+                start = item.get_window_extent(renderer).x0
+                badge(code, start - 18 * scale, 81, scale)
+                edge = start - 48 * scale
+            caption.set_fontsize(9 * scale)
+            caption.set_x(edge / width)
         handles = [Patch(color=taxonomy.sector_colors[key], label=name)
                    for key, name in taxonomy.chart_labels.items()]
         if handles:
@@ -444,14 +494,12 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
 
             center = header + (y + 0.5) * row_height
             projects = project_marks[repository.repository_id]
-            marks = " ".join(taxonomy.project_symbols[code] for code in projects)
-            badge = label(0, center, marks, ha="right", color=taxonomy.project_color) if marks else None
-            limit = 28 + (badge.get_window_extent(renderer).width + 10 if badge else 0)
+            limit = 28 + 26 * len(projects)
             name = label(left - 12, center, repository.name, ha="right", color=color)
             while name.get_window_extent(renderer).x0 < limit and len(name.get_text()) > 2:
                 name.set_text(name.get_text().rstrip("…")[:-1] + "…")
-            if badge:
-                badge.set_x((name.get_window_extent(renderer).x0 - 10) / width)
+            for index, code in enumerate(reversed(projects)):
+                badge(code, name.get_window_extent(renderer).x0 - 19 - 26 * index, center)
             scope = repository.observed
             amount = (size_label(scope.value) if scope.status == "complete" else "≥ " + size_label(scope.value)) \
                 if isinstance(scope.value, int) else "—"

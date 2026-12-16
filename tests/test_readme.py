@@ -106,6 +106,35 @@ class PortfolioSegmentsTests(unittest.TestCase):
         self.assertEqual(updated[0].values, (60, None, 2, None, 99))
         self.assertEqual(updated[1].values[-1], 0)
 
+    def test_remainder_prefixes_preserve_history_and_fill_all_six_positions(self):
+        # Cover a display alias, a newly discovered repository and a name containing a non-prefix.
+        names = {"1": "MANDAT-new", "1365000063": "renamed", "2": "MaDaRaIi-Pilot", "3": "non-mandat",
+                 **{str(i): f"Repo-{i}" for i in range(4, 10)}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            evidence = root / "observations"
+            metadata.write(metadata.path_for(evidence), [
+                metadata.row(rid, repository=f"owner/{name}", visibility="public", created_at="2026-01-01T00:00:00Z")
+                for rid, name in names.items()
+            ])
+            daily.write_day(evidence, "2026-01-01", [
+                observation("coverage.discovery", value=len(names)),
+                *(observation("repository_present", rid, value=1) for rid in names),
+            ])
+            rows = read_dashboard(root, through=date(2026, 1, 1)).repository_volume
+        self.assertEqual({row.repository_id for row in rows}, set(names))
+        self.assertEqual({row.repository_id for row in rows if row.remainder_only}, {"1", "2", "1365000063"})
+        points = (Point({"1": 10, "4": 20}, 2, 2), Point({}, 0, 10),
+                  Point({rid: 10 - i for i, rid in enumerate(names)}, 10, 10))
+        latest, layers = portfolio_segments(points, rows)
+        self.assertEqual(latest, 2)
+        self.assertEqual([layer.repository_id for layer in layers], ["3", "4", "5", "6", "7", "8", None])
+        self.assertEqual(layers[-1].values, (10, None, 10 + 9 + 8 + 1))
+        for i in (0, 2):
+            self.assertEqual(sum(layer.values[i] for layer in layers), points[i].total)
+        _, only_remainder = portfolio_segments([Point({"1": 7}, 1, 1)], rows)
+        self.assertEqual([(layer.repository_id, layer.values) for layer in only_remainder], [(None, (7,))])
+
     def test_empty_incomplete_and_confirmed_zero_are_distinct(self):
         self.assertEqual(portfolio_segments([], []), (None, ()))
         self.assertEqual(portfolio_segments([Point({"1": 4}, 1, 2)], []), (None, ()))
@@ -422,6 +451,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
 
     def test_overlapping_projects_share_one_row_and_use_the_configured_legend_and_shade(self):
         from matplotlib.colors import to_hex
+        from matplotlib.lines import Line2D
         from readme_charts import render_repository_volume
 
         config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
@@ -443,19 +473,27 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.addCleanup(figure.clear)
         cell, = figure.axes[0].patches
         self.assertEqual(to_hex(cell.get_facecolor()), "#88aacc")
-        marks, = [t for t in figure.texts if t.get_text() == groups.project_symbols["capital_management"] + " ★"]
-        self.assertEqual(marks.get_color(), "#ffeecc")
         name, = [t for t in figure.texts if t.get_text().endswith("…")]
         self.assertEqual(name.get_color(), "#88aacc")
         renderer = figure.canvas.get_renderer()
-        self.assertGreater(marks.get_window_extent(renderer).x0, 0)
-        self.assertLess(marks.get_window_extent(renderer).x1, name.get_window_extent(renderer).x0)
-        self.assertEqual(marks.get_position()[1], name.get_position()[1])
+        icons = [artist for artist in figure.artists if isinstance(artist, Line2D)]
+        self.assertEqual(len(icons), 4)
+        self.assertTrue(all(icon.get_markerfacecolor() == "#ffeecc" for icon in icons))
+        marks = sorted((icon for icon in icons if icon.get_ydata()[0] == name.get_position()[1]),
+                       key=lambda icon: icon.get_xdata()[0])
+        self.assertEqual([m.get_label() for m in marks], ["capital_management", "private"])
+        self.assertGreater(marks[0].get_window_extent(renderer).x0, 0)
+        self.assertLess(marks[0].get_window_extent(renderer).x1, marks[1].get_window_extent(renderer).x0)
+        self.assertLess(marks[1].get_window_extent(renderer).x1, name.get_window_extent(renderer).x0)
+        for mark in marks:
+            twin, = [icon for icon in icons if icon is not mark and icon.get_label() == mark.get_label()]
+            self.assertIs(mark.get_marker(), twin.get_marker())
         legend, = [t for t in figure.texts if t.get_text().startswith("Projects")]
         subtitle, = [t for t in figure.texts if "one cell" in t.get_text()]
-        self.assertIn("Capital Management", legend.get_text())
-        self.assertIn("★  Private", legend.get_text())
-        self.assertNotIn("Cybersecurity", legend.get_text())
+        texts = [t.get_text() for t in figure.texts]
+        self.assertIn("Capital Management", texts)
+        self.assertIn("Private", texts)
+        self.assertNotIn("Cybersecurity", texts)
         self.assertGreater(legend.get_window_extent(renderer).x0, subtitle.get_window_extent(renderer).x1)
 
     def test_repository_volume_accepts_empty_and_unmeasured_activity(self):

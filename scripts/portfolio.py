@@ -33,6 +33,7 @@ class RepositoryGroups:
     project_symbols: Mapping[str, str]
     project_color: str
     remainder_color: str
+    remainder_prefixes: tuple[str, ...]
     cohorts: Mapping[str, frozenset[str]]
     cohort_labels: Mapping[str, str]
     material_views: Mapping[str, MaterialView]
@@ -107,8 +108,12 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
     """Load one read-time taxonomy. Projects are also selectable as analytical cohorts."""
     document = read_json(Path(path) if path is not None else RULES_ROOT / "repository_groups.json")
     if set(document) != {"sectors", "projects", "repositories", "project_color", "remainder_color",
-                         "cohorts", "material_views"}:
+                         "remainder_prefixes", "cohorts", "material_views"}:
         raise ValueError("Unexpected portfolio group sections")
+
+    prefixes = document["remainder_prefixes"]
+    if not isinstance(prefixes, list) or any(not _text(p) or p != p.strip() for p in prefixes):
+        raise ValueError("Portfolio remainder prefixes must be a list of nonempty names")
 
     sector_labels = {}
     chart_labels = {}
@@ -181,7 +186,8 @@ def load_repository_groups(path: Path | str | None = None) -> RepositoryGroups:
         sector_labels=MappingProxyType(sector_labels), chart_labels=MappingProxyType(chart_labels),
         sector_colors=MappingProxyType(sector_colors), shades=MappingProxyType(shades),
         project_symbols=MappingProxyType(project_symbols), project_color=_color(document["project_color"]),
-        remainder_color=_color(document["remainder_color"]), cohorts=MappingProxyType(cohorts),
+        remainder_color=_color(document["remainder_color"]), remainder_prefixes=tuple(p.casefold() for p in prefixes),
+        cohorts=MappingProxyType(cohorts),
         cohort_labels=MappingProxyType(cohort_labels), material_views=MappingProxyType(views),
         reference_labels=MappingProxyType(reference_labels), _sector_by_repository=MappingProxyType(sector_by_repository),
     )

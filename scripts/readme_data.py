@@ -72,6 +72,7 @@ class RepositoryVolume:
     sector: str
     activity: tuple[Point | None, ...]
     observed: analytics.Scope
+    remainder_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -196,9 +197,10 @@ def portfolio_segments(
     if latest is None:
         return None, ()
     totals = points[latest].totals
-    leaders = sorted((rid for rid, value in totals.items() if value > 0),
+    # Apply the presentation rule before taking six, never before summing the portfolio.
+    labels = {row.repository_id: row.name for row in repositories if not row.remainder_only}
+    leaders = sorted((rid for rid, value in totals.items() if value > 0 and rid in labels),
                      key=lambda rid: (-totals[rid], int(rid)))[:6]
-    labels = {row.repository_id: row.name for row in repositories}
     segments = [
         PortfolioSegment(labels[rid], rid, tuple(point.totals.get(rid, 0) if point.complete else None
                                                  for point in points))
@@ -329,14 +331,13 @@ def _repository_volume(
         context.root, "file_bytes_present", periods[-1].end - _DAY, repository_ids=repositories,
         snapshot_source="observed", context=context,
     )
-    rows = [
-        RepositoryVolume(
-            scope.repository_id,
-            taxonomy.reference_labels.get(scope.repository_id, names.get(scope.repository_id, scope.repository_id)),
-            taxonomy.sector(scope.repository_id), tuple(activity[scope.repository_id]), scope,
-        )
-        for scope in observed.scopes
-    ]
+    rows = []
+    for scope in observed.scopes:
+        rid = scope.repository_id
+        name = names.get(rid, rid)
+        label = taxonomy.reference_labels.get(rid, name)
+        remainder_only = any(value.casefold().startswith(taxonomy.remainder_prefixes) for value in (name, label))
+        rows.append(RepositoryVolume(rid, label, taxonomy.sector(rid), tuple(activity[rid]), scope, remainder_only))
     group_order = {sector: index for index, sector in enumerate(taxonomy.sector_labels)}
     return tuple(sorted(rows, key=lambda row: (
         group_order[row.sector],

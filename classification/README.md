@@ -32,9 +32,10 @@ Edit [repository_groups.json](repository_groups.json) to change the grouping and
 | --- | --- |
 | `sectors` | Sets display order, label, optional short `chart_label` and base `color` in `#RRGGBB`. Keep `others` last. |
 | `repositories` | One entry per stable GitHub ID. Edit the display `name`, one primary `sector`, a `shade` and the list of `projects`. An unknown ID or a null sector falls in Others and stays identifiable as unassigned. |
-| `shade` | Integer percentage of white mixed into the sector color. Zero keeps the base color. Ranking and row order have no effect. The weekly heatmap uses this shade at the peak of each row. |
-| `projects` | Defines labels and distinct single-character symbols in legend order. Use glyphs supported by DejaVu Sans. Each repository can belong to zero or more projects across sectors. |
+| `shade` | Integer percentage of white mixed into the sector color. Within each sector the largest repository by tracked bytes starts at zero and smaller repositories get lighter shades. Values are pinned by ID until edited. The weekly heatmap uses this shade at the peak of each row. |
+| `projects` | Defines labels and distinct single-character symbols in legend order. The renderer draws 🛡 and 🔒 as monochrome paths. Other symbols, including $, use DejaVu Sans. A repository can belong to multiple projects across sectors. |
 | `project_color`, `remainder_color` | Set the shared symbol color and the separate aggregate layer for repositories outside each top six. |
+| `remainder_prefixes` | Case-insensitive name prefixes, without wildcards. Matches against the repository name or display label go directly into Other repositories on the three portfolio totals charts. The next eligible repositories fill the six positions. All metrics, sector totals and heatmap rows retain the matched repositories. |
 
 Use the existing `cohorts` selector for projects and analytical cohorts. For example, `cohorts=("capital_management", "private")` selects their union once per repository. Adding `sectors=("business",)` restricts the result to Business. Only projects receive symbols. Material views describe candidate scopes and required evidence.
 

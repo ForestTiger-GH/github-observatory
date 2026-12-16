@@ -166,7 +166,7 @@ class PortfolioClassificationTests(unittest.TestCase):
         groups = load_repository_groups()
         self.assertEqual({key: len(members) for key, members in groups.sectors.items()}, {
             "platforms": 5, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 14,
-            "data": 4, "business": 3, "trading": 5, "others": 2,
+            "data": 3, "business": 3, "trading": 5, "others": 3,
         })
         self.assertEqual(groups.chart_labels["platforms"], "Platforms & Systems")
         self.assertEqual(groups.sector("1169689333"), "platforms")
@@ -179,6 +179,7 @@ class PortfolioClassificationTests(unittest.TestCase):
         self.assertEqual(groups.sector("344921764"), "trading")
         self.assertEqual(groups.sectors["business"], {"1016958961", "1485145222", "1493781934"})
         self.assertEqual(groups.sector("1381835317"), "others")
+        self.assertIn("1169024420", groups.sectors["others"])
         self.assertTrue(groups.assigned("1381835317"))
         self.assertEqual(groups.sector("1371796532"), "others")
         self.assertTrue(groups.assigned("1371796532"))
@@ -234,6 +235,7 @@ class PortfolioClassificationTests(unittest.TestCase):
         config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
         rid = "1169689333"
         config["repositories"][rid].update(name="Renamed", shade=50)
+        config["repositories"]["1252551768"]["shade"] = 0
         config["repositories"] = dict(reversed(config["repositories"].items()))
         config["sectors"]["platforms"]["color"] = "#115599"
         with tempfile.TemporaryDirectory() as directory:
@@ -263,7 +265,8 @@ class PortfolioClassificationTests(unittest.TestCase):
                 ("repositories", "1169689333", "projects", ["unknown"], "unknown"),
                 ("sectors", "platforms", "color", "#abcxy0", "RRGGBB"),
                 ("projects", "private", "symbol", "", "visible symbol"),
-                ("projects", "private", "symbol", "▲", "visible symbol"),
+                ("projects", "private", "symbol", json.loads(original)["projects"]["capital_management"]["symbol"],
+                 "visible symbol"),
             ):
                 with self.subTest(field=field, value=value):
                     config = json.loads(original)
@@ -271,6 +274,17 @@ class PortfolioClassificationTests(unittest.TestCase):
                     path.write_text(json.dumps(config))
                     with self.assertRaisesRegex(ValueError, reason):
                         load_repository_groups(path)
+
+    def test_remainder_prefixes_are_case_insensitive_and_cannot_match_everything_by_accident(self):
+        config = json.loads((RULES_ROOT / "repository_groups.json").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "groups.json"
+            for bad in ([""], [" "], [" padded"], "pilot", [42]):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "remainder prefixes"):
+                    path.write_text(json.dumps({**config, "remainder_prefixes": bad}))
+                    load_repository_groups(path)
+            path.write_text(json.dumps({**config, "remainder_prefixes": ["My-Pilot"]}))
+            self.assertEqual(load_repository_groups(path).remainder_prefixes, ("my-pilot",))
 
 
 if __name__ == "__main__":
