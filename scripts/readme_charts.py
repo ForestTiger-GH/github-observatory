@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Mapping, Sequence
 import numpy as np
 from matplotlib import rc_context
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.colors import LinearSegmentedColormap, to_rgb, to_rgba
 from matplotlib.dates import date2num, num2date
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
@@ -33,6 +33,10 @@ _GRID = "#2c405b"
 _MONTH_GRID = "#35516e"
 _DARK = "#101c30"
 _AMBER = "#f5bb70"
+_BAR_OPACITY = 0.81
+_LAYER_OPACITY = (0.58, 0.88)
+_HEATMAP_PEAK_SLATE = "#4b5f77"
+_HEATMAP_LABEL_SLATE = "#879bb3"
 ROLE_COLORS = {
     "implementation": "#57dcd3",
     "documentation": "#b296f1",
@@ -171,7 +175,7 @@ def _stacks(axes, bounds: Sequence[tuple[date, date]], points: Sequence[Point], 
             present = [i for i, value in enumerate(values) if value > 0]
             axes.bar([positions[i] for i in present], [values[i] for i in present],
                      width=[widths[i] for i in present], bottom=[bottom[i] for i in present],
-                     color=color, linewidth=0, zorder=3)
+                     color=color, alpha=_BAR_OPACITY, linewidth=0, zorder=3)
         bottom = [a + b for a, b in zip(bottom, values)]
     _coverage_marks(axes, positions, points, divisor)
 
@@ -226,7 +230,7 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
             handles = [Line2D([], [], color=colors[key], label=series[key])]
         else:
             _stacks(axes, bounds, points, {key: colors[key] for key in series}, divisor)
-            handles = [Patch(color=colors[key], label=label) for key, label in series.items()]
+            handles = [Patch(color=colors[key], alpha=_BAR_OPACITY, label=label) for key, label in series.items()]
         handles.extend(_coverage_handles(daily_gaps=style == "line"))
         figure.legend(handles=handles, loc="lower center",
                       bbox_to_anchor=(0.5, 0.015 * scale), fontsize=10.4 if wide else 10.0,
@@ -249,6 +253,26 @@ def _checkpoint_axis(axes, periods: Sequence[Period]) -> None:
     axes.grid(axis="x", color=_MONTH_GRID, linewidth=0.55)
     axes.grid(axis="y", color=_GRID, linewidth=0.6)
     axes.yaxis.set_major_formatter(FuncFormatter(_formatter))
+
+
+def _portfolio_layer(axes, x, lower, upper, fill: str) -> None:
+    """Fade each layer from bottom to top along its own changing boundaries."""
+    area = axes.fill_between(x, lower, upper, facecolor="none", edgecolor=_DARK, linewidth=0.65, zorder=2)
+    if not np.any(np.isfinite(upper[:-1]) & np.isfinite(upper[1:])):
+        return
+
+    # Sample the two boundaries at pixel centers. The original paths clip gaps and thin edges.
+    width, height = round(axes.bbox.width), round(axes.bbox.height)
+    top = axes.get_ylim()[1]
+    xs = (np.arange(width) + 0.5) * x[-1] / width
+    ys = (np.arange(height)[:, None] + 0.5) * top / height
+    low, high = np.interp(xs, x, lower), np.interp(xs, x, upper)
+    fraction = np.divide(ys - low, high - low, where=high > low,
+                         out=np.zeros((height, width), dtype=np.float32))
+    colors = LinearSegmentedColormap.from_list("layer", [to_rgba(fill, a) for a in _LAYER_OPACITY])
+    image = axes.imshow(fraction, extent=(0, x[-1], 0, top), origin="lower", aspect="auto",
+                        cmap=colors, vmin=0, vmax=1, interpolation="bilinear", zorder=1)
+    image.set_clip_path(MarkerPath.make_compound_path(*area.get_paths()), axes.transData)
 
 
 def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequence[Point],
@@ -291,10 +315,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
         for segment, fill in reversed(list(zip(segments, fills))):
             values = np.asarray(segment.values, dtype=float) / divisor
             upper = lower + values
-            axes.fill_between(x, lower, upper, facecolor=fill, edgecolor=_DARK, linewidth=0.65)
+            _portfolio_layer(axes, x, lower, upper, fill)
             if isolated.any():
                 axes.bar(x[isolated], values[isolated], bottom=lower[isolated], width=0.2,
-                         color=fill, edgecolor=_DARK, linewidth=0.65)
+                         color=to_rgba(fill, sum(_LAYER_OPACITY) / 2), edgecolor=_DARK, linewidth=0.65)
             if latest is not None:
                 centers.append((lower[latest] + upper[latest]) / 2)
             lower = upper
@@ -325,10 +349,10 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
                     figure.add_artist(Line2D(
                         [start / width, 1114 / width, 1200 / width, left / width],
                         [level / height] * 2 + [1 - y / height] * 2,
-                        transform=figure.transFigure, color=fill, linewidth=1.2,
+                        transform=figure.transFigure, color=fill, alpha=_LAYER_OPACITY[1], linewidth=1.2,
                     ))
                 figure.add_artist(Rectangle((left / width, 1 - (y + 10) / height),
-                                            20 / width, 20 / height, color=fill, linewidth=0))
+                                            20 / width, 20 / height, color=fill, alpha=_LAYER_OPACITY[1], linewidth=0))
                 name = label(left + 34, y, segment.name)
                 value = label(right, y, amount(segment.values[latest]), ha="right")
                 limit = value.get_window_extent(renderer).x0 - 20
@@ -402,6 +426,8 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
     gap_color = "#152338"
     subtotal_color = "#344762"
     base = np.array(to_rgb(_DARK))
+    peak_slate = np.array(to_rgb(_HEATMAP_PEAK_SLATE))
+    label_slate = np.array(to_rgb(_HEATMAP_LABEL_SLATE))
 
     with rc_context(_RC):
         figure = _figure(width / _PNG_DPI, (height - 60) / _PNG_DPI, title=title)
@@ -472,7 +498,12 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
         for y in separators:
             axes.axhline(y, color=_MONTH_GRID, linewidth=0.6, alpha=0.7)
         for repository, y in zip(repositories, positions):
-            color = taxonomy.repository_color(repository.repository_id)
+            # Use the pinned rank to mute peaks, keeping weak weeks visible and names legible.
+            sector = np.array(to_rgb(taxonomy.sector_colors[repository.sector]))
+            shade = taxonomy.shades.get(repository.repository_id, 0) / 100
+            color = sector + (label_slate - sector) * shade
+            peak = sector + (peak_slate - sector) * shade
+            weak = base + (sector - base) * 0.30
             maximum = max((point.total for point in repository.activity if point is not None and point.complete),
                           default=0)
             for column, point in enumerate(repository.activity):
@@ -487,8 +518,8 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                 else:
                     # Log-scale the within-row ratio, independently of byte units.
                     ratio = point.total / maximum
-                    strength = 0.30 + 0.70 * log1p(100 * ratio) / log1p(100)
-                    face = base + (np.array(to_rgb(color)) - base) * strength
+                    strength = log1p(100 * ratio) / log1p(100)
+                    face = weak * (1 - strength) + peak * strength
                 axes.add_patch(Rectangle((column + 0.035, y + 0.055), 0.93, 0.89,
                                          facecolor=face, edgecolor=_GRID, linewidth=0.35))
 
@@ -509,7 +540,7 @@ def render_repository_volume(path: Path, periods: Sequence[Period], repositories
                       color=_MUTED, fontsize=10, ha="center", va="center")
 
         label(72, height - 122,
-              "Each repository has a fixed shade of its sector color. Intensity shows weekly volume relative to its own peak (logarithmic).")
+              "Intensity shows weekly volume relative to each row’s peak (logarithmic). Smaller repositories use muted sector colors.")
         coverage = [Patch(facecolor="none", edgecolor=_GRID, label="Before history"),
                     Patch(facecolor=zero_color, edgecolor=_GRID, label="Confirmed zero"),
                     Patch(facecolor=gap_color, edgecolor=_GRID, label="No evidence"),
@@ -543,13 +574,14 @@ def render_language_bars(path: Path, entries: Sequence[tuple[str, int, bool]], *
         axes.set_ylim((len(labels) - 0.5, -0.5) if labels else (0, 1))
         axes.set_xlim(0, maximum * 1.15 if maximum else 1)
         for position, (_, count, complete) in enumerate(entries):
-            axes.barh(position, count, color=color, height=0.56, alpha=1 if complete else 0.58, zorder=3)
+            axes.barh(position, count, color=color, height=0.56,
+                      alpha=_BAR_OPACITY * (1 if complete else 0.58), zorder=3)
             if not complete or not count:
                 axes.scatter(count, position, s=22, facecolors=_INK if complete else _DARK,
                              edgecolors=_INK, linewidths=0.7, clip_on=False, zorder=4)
             axes.annotate(f"{count:,}" if complete else f"≥ {count:,}", (count, position),
                           xytext=(6, 0), textcoords="offset points", va="center", color=_INK, fontsize=10)
-        handles = [Patch(color=color, label="Tracked files"), *_coverage_handles()[:2]]
+        handles = [Patch(color=color, alpha=_BAR_OPACITY, label="Tracked files"), *_coverage_handles()[:2]]
         figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.021 * height / total_height),
                       ncols=3, fontsize=10, frameon=False, labelcolor=_INK)
         _save_png(figure, path)

@@ -269,6 +269,8 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                   Point({"data": 1}, 1, 1), Point({"data": 2}, 1, 1), missing)
         figure = self.render_series(periods, points, style="line")
         axes = figure.axes[0]
+        self.assertIsNone(axes.lines[0].get_alpha())
+        self.assertEqual(axes.collections[0].get_alpha(), 0.11)
         self.assertEqual([None if isnan(v) else v for v in axes.lines[0].get_ydata()],
                          [None, 0, None, None, 1, 2, None])
         marks, = [c for c in axes.collections if isinstance(c, LineCollection)]
@@ -278,6 +280,25 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertIn("Missing daily data", [text.get_text() for text in figure.legends[0].texts])
         empty = self.render_series(periods, (missing,) * len(periods), style="line")
         self.assertFalse(any(isinstance(c, LineCollection) for c in empty.axes[0].collections))
+
+    def test_bar_opacity_matches_legends_and_preserves_partial_counts(self):
+        from matplotlib.colors import to_hex
+        from readme_charts import render_language_bars
+
+        periods = (Period(date(2026, 1, 1), date(2026, 1, 2)),)
+        series = self.render_series(periods, (Point({"data": 3}, 1, 1),))
+        bar, = series.axes[0].patches
+        self.assertEqual(to_hex(bar.get_facecolor()), self.taxonomy.sector_colors["data"])
+        self.assertEqual(bar.get_facecolor(), series.legends[0].get_patches()[0].get_facecolor())
+        self.assertTrue(0 < bar.get_alpha() < 1)
+        with patch("readme_charts._save_png") as save:
+            render_language_bars(Path("unused.png"), [("Python", 3, True), ("C", 2, False)], title="Languages")
+        languages = save.call_args.args[0]
+        self.addCleanup(languages.clear)
+        full, partial = languages.axes[0].patches
+        self.assertEqual(full.get_facecolor(), languages.legends[0].get_patches()[0].get_facecolor())
+        self.assertEqual(full.get_alpha(), bar.get_alpha())
+        self.assertTrue(0 < partial.get_alpha() < full.get_alpha())
 
     def test_language_header_has_fixed_height_for_empty_and_long_rankings(self):
         from readme_charts import render_language_bars
@@ -318,10 +339,22 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         first, gap, partial, april, may = axes.lines[0].get_ydata()
         self.assertEqual((first, april, may), (1, 2, 1.5))
         self.assertTrue(isnan(gap) and isnan(partial))
-        fills = [to_hex(layer.get_facecolor()[0]) for layer in axes.collections[:2]]
+        fills = [to_hex(layer.cmap(0.5)) for layer in axes.images]
         self.assertEqual(fills, [self.taxonomy.repository_color(rid) for rid in (lin_core, TABULARIUM)])
         self.assertNotEqual(*fills)
+        for layer, center in zip(axes.images, (0.375, 1.25), strict=True):
+            low, high = layer.cmap(0.0), layer.cmap(1.0)
+            self.assertEqual(low[:3], high[:3])
+            self.assertTrue(0 < low[3] < high[3] < 1)
+            mask = layer.get_clip_path().get_fully_transformed_path()
+            self.assertFalse(mask.contains_point(axes.transData.transform((1.5, center))))
+            self.assertTrue(mask.contains_point(axes.transData.transform((3.5, center))))
+            # At the midpoint between April and May both layers have their own half-tone.
+            samples = layer.get_array()
+            row = int(center / axes.get_ylim()[1] * samples.shape[0])
+            self.assertAlmostEqual(samples[row, int(3.5 / 4 * samples.shape[1])], 0.5, delta=0.01)
         self.assertEqual([bar.get_x() + bar.get_width() / 2 for bar in axes.patches], [0, 0])
+        self.assertEqual([to_hex(bar.get_facecolor()) for bar in axes.patches], fills)
         self.assertEqual(list(axes.collections[2].get_offsets()[0]), [4, 1.5])
         labels = [text.get_text() for text in figure.texts]
         self.assertIn("1.0", labels)
@@ -360,6 +393,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                                    unit="Files", title="Tracked files", taxonomy=self.taxonomy)
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
+        self.assertFalse(figure.axes[0].images)
         labels = [text.get_text() for text in figure.texts]
         self.assertIn("Last complete · 31 Jan 2026", labels)
         self.assertEqual(labels[-2:], ["Total", "1,234"])
@@ -449,6 +483,30 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertIn("1,024.0", labels)
         self.assertIn("MiB", labels)
 
+    def test_heatmap_mutes_smaller_peaks_without_losing_weak_weeks_or_coverage_marks(self):
+        from dataclasses import replace
+        from readme_charts import render_repository_volume
+
+        periods = reporting_periods(date(2026, 2, 15))["weekly"]
+        groups = replace(self.taxonomy, shades={"1": 0, "2": 48})
+        rows = []
+        for rid, scale in (("1", 1_000), ("2", 1)):
+            activity = (None, Point({}, 0, 1), Point({rid: 2}, 1, 2),
+                        *(Point({rid: scale * value}, 1, 1) for value in (0, 1, 100, 1_000)))
+            rows.append(RepositoryVolume(rid, rid, "others", activity,
+                                         analytics.Scope("2026-02-15", rid, "", scale, "complete")))
+        with patch("readme_charts._save_png") as save:
+            render_repository_volume(Path("unused.png"), periods, rows, taxonomy=groups, title="Weekly volume")
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        colors = [cell.get_facecolor() for cell in figure.axes[0].patches]
+        large, small = colors[:7], colors[7:]
+        self.assertEqual(large[:4], small[:4])
+        self.assertEqual(len(set(small)), 7)
+        self.assertLess(sum(small[4]), sum(small[5]))
+        self.assertLess(sum(small[5]), sum(small[6]))
+        self.assertLess(sum(small[6]), sum(large[6]))
+
     def test_overlapping_projects_share_one_row_and_use_the_configured_legend_and_shade(self):
         from matplotlib.colors import to_hex
         from matplotlib.lines import Line2D
@@ -472,9 +530,10 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
         cell, = figure.axes[0].patches
-        self.assertEqual(to_hex(cell.get_facecolor()), "#88aacc")
+        self.assertEqual(groups.repository_color(TABULARIUM), "#88aacc")
+        self.assertEqual(to_hex(cell.get_facecolor()), "#2e5a88")
         name, = [t for t in figure.texts if t.get_text().endswith("…")]
-        self.assertEqual(name.get_color(), "#88aacc")
+        self.assertEqual(to_hex(name.get_color()), "#4c78a6")
         renderer = figure.canvas.get_renderer()
         icons = [artist for artist in figure.artists if isinstance(artist, Line2D)]
         self.assertEqual(len(icons), 4)
