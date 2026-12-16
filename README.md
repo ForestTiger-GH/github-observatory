@@ -12,11 +12,15 @@ Repository discovery is automatic and covers repositories owned by the configure
 
 ### Portfolio totals
 
-The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. The file chart uses the reconstructed Git tree at the close of each period. Tracked file volume sums stored Git blob sizes per path.
+Each chart tracks the six largest repositories by that metric at the latest complete checkpoint. Colors indicate repository groups. The gray layer combines all remaining repositories.
+
+Commits accumulate from 1 January 2026. File counts and volume use month-end trees and the latest reporting day. Diamonds mark complete observed snapshots used when Git reconstruction is incomplete. Volume sums Git blob sizes per tracked path.
 
 <a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-commits.png"><img src="assets/readme/portfolio-total-commits.png" width="100%" alt="Cumulative commits"></a>
 
-<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-files.png"><img src="assets/readme/portfolio-total-files.png" width="100%" alt="Portfolio tracked files and volume"></a>
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-files.png"><img src="assets/readme/portfolio-total-files.png" width="100%" alt="Tracked files"></a>
+
+<a href="https://raw.githubusercontent.com/ForestTiger-GH/github-observatory/main/assets/readme/portfolio-total-volume.png"><img src="assets/readme/portfolio-total-volume.png" width="100%" alt="Tracked file volume"></a>
 
 ### Monthly
 

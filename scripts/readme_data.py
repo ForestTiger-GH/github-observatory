@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -75,6 +75,15 @@ class RepositoryVolume:
 
 
 @dataclass(frozen=True)
+class PortfolioSegment:
+    """A fixed repository or the residual group over all complete checkpoints."""
+
+    name: str
+    sector: str | None
+    values: tuple[int | None, ...]
+
+
+@dataclass(frozen=True)
 class Dashboard:
     as_of: date | None
     repository_count: int
@@ -87,6 +96,7 @@ class Dashboard:
     languages: tuple[tuple[str, int, bool], ...]
     language_total: Point
     repository_volume: tuple[RepositoryVolume, ...]
+    observed_stock_days: frozenset[date] = frozenset()
 
 
 def _shift_month(value: date, months: int) -> date:
@@ -162,22 +172,62 @@ def _cumulative_commits(
     applicable_from: Mapping[str, date],
 ) -> tuple[Point, ...]:
     points = []
-    known = complete = expected = 0
+    known: dict[str, int] = defaultdict(int)
+    complete = expected = 0
     for period in periods:
         monthly = _aggregate(
             (scope for day in _days(period) for scope in commits_by_day[day]
              if day >= applicable_from[scope.repository_id]),
-            lambda _: "portfolio",
+            lambda rid: rid,
         )
         complete += monthly.complete_scopes
         expected += monthly.expected_scopes
-        amount = monthly.total
-        if amount is None:
-            points.append(Point({}, complete, expected))
-        else:
-            known += amount
-            points.append(Point({"portfolio": known}, complete, expected))
+        for rid, amount in monthly.totals.items():
+            known[rid] += amount
+        points.append(Point(dict(known) if monthly.totals else {}, complete, expected))
     return tuple(points)
+
+
+def portfolio_segments(
+    points: Sequence[Point], repositories: Sequence[RepositoryVolume],
+) -> tuple[int | None, tuple[PortfolioSegment, ...]]:
+    """Rank one metric at its last complete checkpoint, then keep those IDs across time."""
+    latest = next((i for i in reversed(range(len(points))) if points[i].complete), None)
+    if latest is None:
+        return None, ()
+    totals = points[latest].totals
+    leaders = sorted((rid for rid, value in totals.items() if value > 0),
+                     key=lambda rid: (-totals[rid], int(rid)))[:6]
+    labels = {row.repository_id: (row.name, row.sector) for row in repositories}
+    segments = [
+        PortfolioSegment(*labels[rid], tuple(point.totals.get(rid, 0) if point.complete else None
+                                             for point in points))
+        for rid in leaders
+    ]
+    remainder = tuple(sum(value for rid, value in point.totals.items() if rid not in leaders)
+                      if point.complete else None for point in points)
+    if any(remainder):
+        segments.append(PortfolioSegment("Other repositories", None, remainder))
+    return latest, tuple(segments)
+
+
+def _stock_checkpoint(
+    context: analytics.ReadContext, day: date, repositories: tuple[str, ...],
+) -> tuple[Point, Point, bool]:
+    """Use one source for the whole checkpoint, with no carry-forward across dates."""
+    def measure(metric: str, source: str) -> Point:
+        evidence = analytics.query(context.root, metric, day, repository_ids=repositories,
+                                   snapshot_source=source, context=context)
+        return _aggregate(evidence.scopes, lambda rid: rid)
+
+    files = measure("files_present", "reconstructed")
+    volume = measure("file_bytes_present", "reconstructed")
+    if not (files.complete and volume.complete):
+        observed_files = measure("files_present", "observed")
+        observed_volume = measure("file_bytes_present", "observed")
+        if observed_files.complete and observed_volume.complete:
+            return observed_files, observed_volume, True
+    return files, volume, False
 
 
 def _file_scopes_by_day(
@@ -348,18 +398,20 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     }
 
     total_periods = periods["monthly"]
-    stock: dict[str, list[Point]] = {metric: [] for metric in ("files_present", "file_bytes_present")}
+    files, volume = [], []
+    observed_stock_days = set()
     for period in total_periods:
         day = period.end - _DAY
         eligible = tuple(rid for rid in repositories if created.get(rid, date.min) <= day)
-        for metric, points in stock.items():
-            evidence = analytics.query(root, metric, day, repository_ids=eligible,
-                                       snapshot_source="reconstructed", context=context)
-            points.append(_aggregate(evidence.scopes, taxonomy.sector))
+        count, size, observed = _stock_checkpoint(context, day, eligible)
+        files.append(count)
+        volume.append(size)
+        if observed:
+            observed_stock_days.add(day)
 
     totals = Row(
         total_periods, _cumulative_commits(total_periods, commits_by_day, applicable_from),
-        tuple(stock["files_present"]), tuple(stock["file_bytes_present"]),
+        tuple(files), tuple(volume),
     )
     viewers = tuple(
         _aggregate(analytics.query(root, "unique_views", period.start, repository_ids=(_TABULARIUM_ID,),
@@ -371,4 +423,4 @@ def read_dashboard(repo_root: Path, *, through: date | None = None) -> Dashboard
     return Dashboard(as_of, len(repositories), taxonomy.sector_labels, role_labels, rows, totals,
                      _role_series(context, periods["monthly"], repositories), viewers, languages, language_total,
                      _repository_volume(context, periods["weekly"], repositories, applicable_from,
-                                        bytes_by_day, names, taxonomy))
+                                        bytes_by_day, names, taxonomy), frozenset(observed_stock_days))

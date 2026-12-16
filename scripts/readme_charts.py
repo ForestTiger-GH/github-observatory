@@ -19,7 +19,7 @@ from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 
 if TYPE_CHECKING:
-    from readme_data import Period, Point, RepositoryVolume
+    from readme_data import Period, Point, PortfolioSegment, RepositoryVolume
 
 
 _INK = "#dce8f8"
@@ -106,7 +106,7 @@ def _calendar_bounds(periods: Sequence[Period], interval: str) -> tuple[tuple[da
     return tuple(bounds)
 
 
-def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool, year_labels: bool = False) -> None:
+def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool) -> None:
     if not bounds:
         axes.set_xticks([])
         return
@@ -121,8 +121,6 @@ def _date_axis(axes, bounds: Sequence[tuple[date, date]], *, wide: bool, year_la
 
     def label(value: float, _position: int) -> str:
         tick = num2date(value)
-        if year_labels and months > 24:
-            return str(tick.year) if tick.month == 1 or (_position == 0 and tick.month <= 9) else ""
         offset = tick.year * 12 + tick.month - 1 - first_month
         if offset % label_step and not (months > 12 and tick.month == 1):
             return ""
@@ -252,64 +250,109 @@ def render_time_series(path: Path, periods: Sequence[Period], points: Sequence[P
         _save_png(figure, path)
 
 
-def _portfolio_figure(periods: Sequence[Period], title: str, *, dual_axis: bool = False):
-    width, height = 11.25, 3.75
-    figure = _figure(width, height, title=title)
-    scale = height / figure.get_figheight()
-    axes = figure.add_axes((0.09, 0.26 * scale, 0.82 if dual_axis else 0.88, 0.67 * scale))
-    _style_axes(axes, fontsize=15)
-    _date_axis(axes, tuple((period.start, period.end) for period in periods), wide=True, year_labels=True)
+def _checkpoint_axis(axes, periods: Sequence[Period]) -> None:
+    """Label each monthly checkpoint with its own month, including the current partial month."""
+    count = len(periods)
+    axes.set_xlim((-0.5, 0.5) if count <= 1 else (-0.12, count - 1 + 0.12))
+    # Keep both ends visible and leave room for the second line of year labels.
+    step = max(1, ceil(count / 12))
+    ticks = np.linspace(0, count - 1, (count - 1) // step + 1).round().astype(int)
+    axes.set_xticks(ticks, [
+        _MONTH_LABELS[periods[i].start.month - 1] + (f"\n{periods[i].start.year}" if count > 12 else "")
+        for i in ticks
+    ])
+    axes.grid(axis="x", color=_MONTH_GRID, linewidth=0.55)
     axes.grid(axis="y", color=_GRID, linewidth=0.6)
-    return figure, axes
-
-
-def _portfolio_line(axes, periods: Sequence[Period], points: Sequence[Point], *,
-                    unit: str, label: str, color: str, marker: str) -> Line2D:
-    if len(periods) != len(points):
-        raise ValueError("Every chart period requires an evidence point")
-    divisor = 1_048_576 if unit == "MiB" else 1
-    positions = [date2num(period.end - timedelta(days=1)) for period in periods]
-    values = [point.total / divisor if point.complete else float("nan") for point in points]
-    highest = max((point.total or 0 for point in points), default=0) / divisor
-    axes.set_ylim(0, highest * 1.12 if highest else 1)
-    axes.set_ylabel(unit, color=color, fontsize=15)
-    axes.tick_params(axis="y", colors=color)
-    axes.yaxis.set_major_locator(MaxNLocator(4, integer=(unit != "MiB"), min_n_ticks=2))
     axes.yaxis.set_major_formatter(FuncFormatter(_formatter))
-    line, = axes.plot(positions, values, color=color, label=label, linewidth=2.2,
-                      marker=marker, markersize=3.2, zorder=3)
-    _coverage_marks(axes, positions, points, divisor, marker=marker, color=color, size_scale=3)
-    return line
 
 
-def _portfolio_legend(figure: Figure, *series: Line2D) -> None:
-    handles = [*series, *_coverage_handles()]
-    figure.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.025),
-                  fontsize=14, ncols=len(handles), columnspacing=1.1, handlelength=1.4,
-                  handletextpad=0.45, frameon=False, labelcolor=_INK)
+def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequence[Point],
+                           segments: Sequence[PortfolioSegment], *, latest: int | None,
+                           unit: str, title: str, series: Mapping[str, str],
+                           observed_days: frozenset[date] = frozenset()) -> None:
+    """Draw the total over a fixed stack, with the same top-to-bottom order in the value column."""
+    if len(periods) != len(points) or any(len(segment.values) != len(points) for segment in segments):
+        raise ValueError("Every portfolio segment requires one value per checkpoint")
+    colors = _series_colors(series, roles=False)
+    fills = [colors[s.sector] if s.sector is not None else "#526680" for s in segments]
+    divisor = 1_048_576 if unit == "MiB" else 1
 
+    def amount(value: int) -> str:
+        return f"{value / divisor:,.1f}" if unit == "MiB" else f"{value:,}"
 
-def render_portfolio_commits(path: Path, periods: Sequence[Period], points: Sequence[Point], *, title: str) -> None:
-    """Draw cumulative commit evidence at the last reporting day of each month."""
     with rc_context(_RC):
-        figure, axes = _portfolio_figure(periods, title)
-        line = _portfolio_line(axes, periods, points, unit="commits", label="Commits", color=_ACCENT, marker="o")
-        _portfolio_legend(figure, line)
-        _save_png(figure, path)
+        width, height = 1800, 660
+        figure = _figure(11.25, 3.75, title=title)
 
+        def label(x, y, text, **kwargs):
+            options = {"color": _INK, "fontsize": 11.5, "va": "center", **kwargs}
+            return figure.text(x / width, 1 - y / height, text, **options)
 
-def render_portfolio_stock(path: Path, periods: Sequence[Period], files: Sequence[Point],
-                           volume: Sequence[Point], *, title: str) -> None:
-    """Draw file counts and blob sizes on independent scales sharing one calendar."""
-    with rc_context(_RC):
-        figure, left = _portfolio_figure(periods, title, dual_axis=True)
-        right = left.twinx()
-        _style_axes(right, fontsize=15)
-        files_line = _portfolio_line(left, periods, files, unit="files", label="Tracked files",
-                                     color=_ACCENT, marker="o")
-        volume_line = _portfolio_line(right, periods, volume, unit="MiB", label="Blob volume",
-                                      color=_AMBER, marker="D")
-        _portfolio_legend(figure, files_line, volume_line)
+        axes = figure.add_axes((120 / width, 112 / height, 985 / width, 448 / height))
+        _style_axes(axes, fontsize=11.5)
+        _checkpoint_axis(axes, periods)
+        high = max((point.total or 0 for point in points), default=0) / divisor
+        axes.set_ylim(0, high * 1.08 if high else 1)
+        axes.yaxis.set_major_locator(MaxNLocator(5, integer=unit != "MiB", min_n_ticks=2))
+
+        x = np.arange(len(points))
+        totals = np.array([point.total / divisor if point.complete else np.nan for point in points])
+        valid = np.isfinite(totals)
+        # A single complete month between gaps needs a visible column of its own.
+        padded = np.pad(valid, 1)
+        isolated = valid & ~padded[:-2] & ~padded[2:]
+        lower = np.zeros(len(points))
+        centers = []
+        for segment, fill in reversed(list(zip(segments, fills))):
+            values = np.asarray(segment.values, dtype=float) / divisor
+            upper = lower + values
+            axes.fill_between(x, lower, upper, facecolor=fill, edgecolor=_DARK, linewidth=0.65)
+            if isolated.any():
+                axes.bar(x[isolated], values[isolated], bottom=lower[isolated], width=0.2,
+                         color=fill, edgecolor=_DARK, linewidth=0.65)
+            if latest is not None:
+                centers.append((lower[latest] + upper[latest]) / 2)
+            lower = upper
+        axes.plot(x, totals, color=_INK, linewidth=1.65, marker="o", markersize=3.3, zorder=3)
+        observed = [i for i, p in enumerate(periods) if p.end - timedelta(days=1) in observed_days]
+        if observed:
+            axes.scatter(observed, totals[observed], marker="D", s=38, color=_INK, zorder=6)
+        _coverage_marks(axes, x, points, divisor, size_scale=2)
+        if not valid.all():
+            label(120, 636, "Hollow points show known subtotals. Gaps indicate missing data.",
+                  color=_MUTED, fontsize=9)
+
+        left, right = 1220, 1728
+        if latest is None:
+            label(left, 320, "No complete checkpoint", color=_MUTED)
+        else:
+            if latest != len(points) - 1:
+                day = periods[latest].end - timedelta(days=1)
+                label(right, 38, f"Last complete · {day.day} {_MONTH_LABELS[day.month - 1]} {day.year}",
+                      ha="right", color=_MUTED, fontsize=10)
+            label(left, 99, "Repository", color=_MUTED, fontsize=10)
+            label(right, 99, unit, ha="right", color=_MUTED, fontsize=10)
+            renderer = FigureCanvasAgg(figure).get_renderer()
+            for i, (segment, fill, center) in enumerate(zip(segments, fills, reversed(centers))):
+                y = 151 + i * 57
+                if latest == len(points) - 1 and segment.values[latest]:
+                    start, level = axes.transData.transform((latest, center))
+                    figure.add_artist(Line2D(
+                        [start / width, 1114 / width, 1200 / width, left / width],
+                        [level / height] * 2 + [1 - y / height] * 2,
+                        transform=figure.transFigure, color=fill, linewidth=1.2,
+                    ))
+                figure.add_artist(Rectangle((left / width, 1 - (y + 10) / height),
+                                            20 / width, 20 / height, color=fill, linewidth=0))
+                name = label(left + 34, y, segment.name)
+                value = label(right, y, amount(segment.values[latest]), ha="right")
+                limit = value.get_window_extent(renderer).x0 - 20
+                while name.get_window_extent(renderer).x1 > limit and len(name.get_text()) > 2:
+                    name.set_text(name.get_text().rstrip("…")[:-1] + "…")
+            figure.add_artist(Line2D([left / width, right / width], [1 - 528 / height] * 2,
+                                     transform=figure.transFigure, color=_MONTH_GRID, linewidth=0.8))
+            label(left, 569, "Total", fontweight="semibold")
+            label(right, 569, amount(points[latest].total), ha="right", fontweight="semibold")
         _save_png(figure, path)
 
 

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analytics
 import daily
 import metadata
-from readme_data import Period, Point, RepositoryVolume, read_dashboard, reporting_periods
+from readme_data import Period, Point, RepositoryVolume, portfolio_segments, read_dashboard, reporting_periods
 
 
 TABULARIUM = "1375017353"
@@ -79,6 +79,35 @@ class ReadmePeriodsTests(unittest.TestCase):
         self.assertEqual([dates.num2date(tick).date() for tick in axes.get_xticks()], [
             date(2026, 2, 1), date(2026, 3, 1), date(2026, 4, 1),
         ])
+
+
+class PortfolioSegmentsTests(unittest.TestCase):
+    def test_latest_complete_leaders_keep_their_own_history_and_reconcile(self):
+        repositories = [RepositoryVolume(str(i), f"Repo {i}", "data", (), Mock()) for i in range(1, 11)]
+        points = (
+            Point({"1": 60, "2": 1, "9": 6}, 3, 3),
+            Point({}, 0, 3),
+            Point({"10": 3, "9": 9, "8": 8, "7": 7, "6": 6, "5": 5, "2": 3, "1": 2}, 8, 8),
+            Point({"1": 99}, 1, 8),
+        )
+        latest, layers = portfolio_segments(points, repositories)
+        self.assertEqual(latest, 2)
+        self.assertEqual([layer.name for layer in layers],
+                         [f"Repo {i}" for i in (9, 8, 7, 6, 5, 2)] + ["Other repositories"])
+        self.assertEqual([layer.sector for layer in layers], ["data"] * 6 + [None])
+        self.assertEqual(layers[1].values, (0, None, 8, None))
+        self.assertEqual(layers[-1].values, (60, None, 5, None))
+        for i in (0, 2):
+            self.assertEqual(sum(layer.values[i] for layer in layers), points[i].total)
+        _, updated = portfolio_segments(points + (Point({"1": 99, "2": 0}, 2, 2),), repositories)
+        self.assertEqual([layer.name for layer in updated], ["Repo 1", "Other repositories"])
+        self.assertEqual(updated[0].values, (60, None, 2, None, 99))
+        self.assertEqual(updated[1].values[-1], 0)
+
+    def test_empty_incomplete_and_confirmed_zero_are_distinct(self):
+        self.assertEqual(portfolio_segments([], []), (None, ()))
+        self.assertEqual(portfolio_segments([Point({"1": 4}, 1, 2)], []), (None, ()))
+        self.assertEqual(portfolio_segments([Point({"1": 0}, 1, 1)], []), (0, ()))
 
 
 @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
@@ -227,32 +256,76 @@ class ReadmeChartLayoutTests(unittest.TestCase):
                 self.assertAlmostEqual(figure.bbox.height, height)
                 self.assertEqual([text.get_text() for text in figure.texts], ["Implementation files by language"])
 
-    def test_portfolio_stock_uses_one_calendar_and_separate_units(self):
+    def test_portfolio_layers_share_group_colors_and_leave_gaps(self):
         from math import isnan
-        from matplotlib.dates import date2num
-        from readme_charts import render_portfolio_stock
+        from matplotlib.colors import to_hex
+        from readme_charts import _SECTOR_COLORS, render_portfolio_total
 
-        periods = (Period(date(2025, 11, 12), date(2025, 12, 1)),
-                   Period(date(2025, 12, 1), date(2026, 1, 1)),
-                   Period(date(2026, 1, 1), date(2026, 1, 7)))
-        files = tuple(Point({"data": n}, 1, 1) for n in (6, 5, 7))
-        volume = (Point({"data": 1_572_864}, 1, 1), Point({}, 0, 1), Point({"data": 524_288}, 1, 1))
+        day = date(2026, 5, 15)
+        periods = reporting_periods(day)["monthly"]
+        mib = 1 << 20
+        points = (
+            Point({"1": mib}, 1, 1), Point({}, 0, 2), Point({"2": mib}, 1, 2),
+            Point({"1": mib, "2": mib}, 2, 2), Point({"1": mib, "2": mib // 2}, 2, 2),
+        )
+        repositories = [RepositoryVolume(rid, name, "data", (), Mock())
+                        for rid, name in (("1", "A"), ("2", "LongName" * 10))]
+        latest, layers = portfolio_segments(points, repositories)
         with patch("readme_charts._save_png") as save:
-            render_portfolio_stock(Path("unused.png"), periods, files, volume, title="Portfolio tracked files and volume")
+            render_portfolio_total(Path("unused.png"), periods, points, layers, latest=latest,
+                                   unit="MiB", title="Tracked file volume", series={"data": "Data"},
+                                   observed_days=frozenset({day}))
         figure = save.call_args.args[0]
         self.addCleanup(figure.clear)
-        left, right = figure.axes
-        self.assertTrue(left.get_shared_x_axes().joined(left, right))
-        self.assertFalse(left.get_shared_y_axes().joined(left, right))
-        self.assertEqual((left.get_ylabel(), right.get_ylabel()), ("files", "MiB"))
-        self.assertEqual((left.yaxis.get_label_position(), right.yaxis.get_label_position()), ("left", "right"))
-        positions = [date2num(period.end - timedelta(days=1)) for period in periods]
-        self.assertEqual(list(left.lines[0].get_xdata()), positions)
-        self.assertEqual(list(right.lines[0].get_xdata()), positions)
-        self.assertEqual(list(left.lines[0].get_ydata()), [6, 5, 7])
-        first, gap, last = right.lines[0].get_ydata()
-        self.assertEqual((first, last), (1.5, 0.5))
-        self.assertTrue(isnan(gap))
+        axes, = figure.axes
+        self.assertEqual([tick.get_text() for tick in axes.get_xticklabels()], ["Jan", "Feb", "Mar", "Apr", "May"])
+        first, gap, partial, april, may = axes.lines[0].get_ydata()
+        self.assertEqual((first, april, may), (1, 2, 1.5))
+        self.assertTrue(isnan(gap) and isnan(partial))
+        self.assertEqual([to_hex(layer.get_facecolor()[0]) for layer in axes.collections[:2]],
+                         [_SECTOR_COLORS["data"]] * 2)
+        self.assertEqual([bar.get_x() + bar.get_width() / 2 for bar in axes.patches], [0, 0])
+        self.assertEqual(list(axes.collections[2].get_offsets()[0]), [4, 1.5])
+        labels = [text.get_text() for text in figure.texts]
+        self.assertIn("1.0", labels)
+        self.assertIn("0.5", labels)
+        self.assertEqual(labels[-2:], ["Total", "1.5"])
+        self.assertTrue(any(label.endswith("…") for label in labels))
+
+    def test_portfolio_axis_keeps_both_endpoints_and_labels_readable_across_years(self):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from readme_charts import render_portfolio_total
+
+        for day, last in ((date(2027, 1, 1), "Jan\n2027"), (date(2027, 10, 4), "Oct\n2027"),
+                          (date(2028, 12, 31), "Dec\n2028")):
+            with self.subTest(day=day), patch("readme_charts._save_png") as save:
+                periods = reporting_periods(day)["monthly"]
+                points = (Point({}, 0, 1),) * len(periods)
+                render_portfolio_total(Path("unused.png"), periods, points, (), latest=None,
+                                       unit="Files", title="Tracked files", series={})
+                figure = save.call_args.args[0]
+                self.addCleanup(figure.clear)
+                renderer = FigureCanvasAgg(figure).get_renderer()
+                labels = figure.axes[0].get_xticklabels()
+                self.assertEqual(labels[0].get_text(), "Jan\n2026")
+                self.assertEqual(labels[-1].get_text(), last)
+                borders = [label.get_window_extent(renderer) for label in labels]
+                self.assertTrue(all(left.x1 < right.x0 for left, right in zip(borders, borders[1:])))
+
+    def test_portfolio_marks_an_earlier_complete_checkpoint(self):
+        from readme_charts import render_portfolio_total
+
+        periods = reporting_periods(date(2026, 2, 1))["monthly"]
+        points = (Point({"1": 1234}, 1, 1), Point({}, 0, 1))
+        latest, layers = portfolio_segments(points, [RepositoryVolume("1", "A", "data", (), Mock())])
+        with patch("readme_charts._save_png") as save:
+            render_portfolio_total(Path("unused.png"), periods, points, layers, latest=latest,
+                                   unit="Files", title="Tracked files", series={"data": "Data"})
+        figure = save.call_args.args[0]
+        self.addCleanup(figure.clear)
+        labels = [text.get_text() for text in figure.texts]
+        self.assertIn("Last complete · 31 Jan 2026", labels)
+        self.assertEqual(labels[-2:], ["Total", "1,234"])
 
     def test_repository_volume_distinguishes_coverage_and_normalizes_each_activity_row(self):
         from math import log1p
@@ -653,6 +726,8 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertEqual([(point.total, point.complete) for point in totals.commits],
                          [(7, True), (None, False), (8, False)])
         self.assertEqual(totals.commits[0].expected_scopes, (31 + 26) * 2)
+        self.assertEqual(totals.commits[0].totals, {TABULARIUM: 5, OTHER_REPOSITORY: 2})
+        self.assertEqual(totals.commits[-1].totals, {TABULARIUM: 5, OTHER_REPOSITORY: 3})
         row = dashboard.rows["daily"]
         imported = next(index for index, period in enumerate(row.periods) if period.start == date(2025, 10, 30))
         self.assertEqual((row.files[imported].total, row.files[imported].complete), (2, True))
@@ -660,6 +735,9 @@ class ReadmeDashboardTests(unittest.TestCase):
         self.assertIsNone(totals.files[0].total)
         self.assertEqual((totals.files[-1].total, totals.files[-1].complete), (3, True))
         self.assertEqual((totals.volume[-1].total, totals.volume[-1].complete), (35, True))
+        self.assertEqual(totals.files[-1].totals, {TABULARIUM: 2, OTHER_REPOSITORY: 1})
+        self.assertEqual(totals.volume[-1].totals, {TABULARIUM: 25, OTHER_REPOSITORY: 10})
+        self.assertFalse(dashboard.observed_stock_days)
         self.assertEqual((monthly.files[0].total, monthly.files[0].complete), (7, True))
         self.assertEqual((monthly.volume[0].total, monthly.volume[0].complete), (69, True))
         self.assertIsNone(monthly.files[1].total)
@@ -671,10 +749,45 @@ class ReadmeDashboardTests(unittest.TestCase):
             self.assertEqual((weekly.files[index].total, weekly.files[index].complete), (paths, True))
             self.assertEqual((weekly.volume[index].total, weekly.volume[index].complete), (volume, True))
 
-    def test_stock_uses_reconstructed_period_end_without_carrying_or_using_observed(self):
+    def test_incomplete_observed_snapshot_does_not_replace_missing_reconstruction(self):
         self.assertIsNone(self.dashboard.totals.files[-1].total)
         self.assertIsNone(self.dashboard.totals.volume[-1].total)
+        self.assertFalse(self.dashboard.observed_stock_days)
         self.assertIn(("Python", 3, False), self.dashboard.languages)
+
+    def test_stock_prefers_reconstruction_then_confirmed_observation_for_the_whole_day(self):
+        with tempfile.TemporaryDirectory() as output:
+            root = Path(output)
+            evidence = root / "observations"
+            for day, source, files, volume in (
+                ("2026-01-31", "observed", 8, 80),
+                ("2026-01-31", "reconstructed", 5, 50),
+                ("2026-02-01", "reconstructed", 4, None),
+                ("2026-02-01", "observed", 3, 35),
+            ):
+                rows = [
+                    observation("coverage.stock_files_detail", TABULARIUM, value=files),
+                    dict(observation("files_present", TABULARIUM, value=files), **PYTHON_FILE),
+                ]
+                if volume is not None:
+                    rows.extend([
+                        observation("coverage.stock_bytes", TABULARIUM, value=files),
+                        dict(observation("file_bytes_present", TABULARIUM, value=volume), **PYTHON_FILE),
+                    ])
+                daily.merge_state(evidence, day, rows, source=source)
+            for day in ("2026-01-31", "2026-02-01", "2026-02-02"):
+                daily.write_day(evidence, day, [
+                    observation("coverage.discovery", value=1),
+                    observation("repository_present", TABULARIUM, value=1),
+                ])
+            report = read_dashboard(root, through=date(2026, 2, 1))
+            self.assertEqual(report.observed_stock_days, {date(2026, 2, 1)})
+            self.assertEqual([point.total for point in report.totals.files], [5, 3])
+            self.assertEqual([point.total for point in report.totals.volume], [50, 35])
+            following = read_dashboard(root, through=date(2026, 2, 2))
+            self.assertIsNone(following.totals.files[-1].total)
+            self.assertIsNone(following.totals.volume[-1].total)
+            self.assertFalse(following.observed_stock_days)
 
     def test_tabularium_uses_only_admitted_daily_unique_viewers(self):
         self.assertEqual([point.total for point in self.dashboard.viewers[-4:]], [None, 2, 0, None])
@@ -750,14 +863,14 @@ class ReadmeDashboardTests(unittest.TestCase):
         )
         images = re.findall(linked_image, readme)
         self.assertEqual([asset for asset, _ in images], [
-            "portfolio-total-commits.png", "portfolio-total-files.png",
+            "portfolio-total-commits.png", "portfolio-total-files.png", "portfolio-total-volume.png",
             *(f"{period}-{metric}.png" for period in ("monthly", "weekly", "daily")
               for metric in ("commits", "files", "volume")),
             "repository-volume.png", "tabularium-viewers.png", "material-roles.png", "implementation-languages.png",
         ])
-        self.assertEqual([width for _, width in images], ["100%"] * 15)
+        self.assertEqual([width for _, width in images], ["100%"] * 16)
         image_lines = [line for line in readme.splitlines() if "<img" in line]
-        self.assertEqual(len(image_lines), 15)
+        self.assertEqual(len(image_lines), 16)
         self.assertTrue(all(re.fullmatch(linked_image, line) for line in image_lines))
         self.assertEqual(readme.count("6 January 2026 UTC"), 1)
         self.assertEqual(readme.count("UTC"), 1)
@@ -780,16 +893,15 @@ class ReadmeDashboardTests(unittest.TestCase):
         renderer = Mock()
         with tempfile.TemporaryDirectory() as output, patch.dict(sys.modules, {"readme_charts": renderer}):
             build_charts(self.dashboard, Path(output))
-        renderer.render_portfolio_commits.assert_called_once()
-        renderer.render_portfolio_stock.assert_called_once()
         renderer.render_repository_volume.assert_called_once()
         totals = self.dashboard.totals
-        commits = renderer.render_portfolio_commits.call_args
-        stock = renderer.render_portfolio_stock.call_args
-        self.assertEqual((commits.args[0].name, *commits.args[1:]),
-                         ("portfolio-total-commits.png", totals.periods, totals.commits))
-        self.assertEqual((stock.args[0].name, *stock.args[1:]),
-                         ("portfolio-total-files.png", totals.periods, totals.files, totals.volume))
+        portfolio_calls = renderer.render_portfolio_total.call_args_list
+        self.assertEqual(len(portfolio_calls), 3)
+        for call, metric, unit in zip(portfolio_calls, ("commits", "files", "volume"), ("Commits", "Files", "MiB")):
+            self.assertEqual((call.args[0].name, *call.args[1:3]),
+                             (f"portfolio-total-{metric}.png", totals.periods, getattr(totals, metric)))
+            self.assertEqual(call.kwargs["unit"], unit)
+            self.assertEqual(call.kwargs["series"], self.dashboard.sector_labels)
         repository_volume = renderer.render_repository_volume.call_args
         self.assertEqual((repository_volume.args[0].name, *repository_volume.args[1:]),
                          ("repository-volume.png", self.dashboard.rows["weekly"].periods,
@@ -821,7 +933,7 @@ class ReadmeDashboardTests(unittest.TestCase):
         from render_readme import dashboard_markdown
 
         markdown = dashboard_markdown(self.dashboard)
-        for call in [commits, stock, repository_volume, *calls, renderer.render_language_bars.call_args]:
+        for call in [*portfolio_calls, repository_volume, *calls, renderer.render_language_bars.call_args]:
             self.assertIn(f'alt="{call.kwargs["title"]}"', markdown)
 
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "optional chart renderer")
@@ -834,12 +946,12 @@ class ReadmeDashboardTests(unittest.TestCase):
             "readme_charts._save_png", wraps=readme_charts._save_png,
         ) as save:
             build_charts(self.dashboard, Path(output))
-            self.assertEqual(save.call_count, 15)
+            self.assertEqual(save.call_count, 16)
             for call in save.call_args_list:
                 figure = call.args[0]
                 self.addCleanup(figure.clear)
                 with self.subTest(header=call.args[1].name):
-                    if call.args[1].name == "repository-volume.png":
+                    if call.args[1].name == "repository-volume.png" or call.args[1].name.startswith("portfolio-total-"):
                         self.assertGreater(len(figure.texts), 1)
                     else:
                         self.assertEqual(len(figure.texts), 1)
@@ -853,7 +965,7 @@ class ReadmeDashboardTests(unittest.TestCase):
                     self.assertLess(bounds.y1, figure.bbox.height)
                     self.assertGreater(bounds.y0, figure.axes[0].bbox.y1)
             files = sorted((Path(output) / ASSETS).iterdir())
-            self.assertEqual(len(files), 15)
+            self.assertEqual(len(files), 16)
             for path in files:
                 with self.subTest(asset=path.name), path.open("rb") as image:
                     self.assertEqual(path.suffix, ".png")

@@ -8,7 +8,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from readme_data import Dashboard, read_dashboard
+from readme_data import Dashboard, portfolio_segments, read_dashboard
 
 
 START = '<!-- readme-dashboard:start -->'
@@ -35,14 +35,15 @@ ROWS = (
      'Paths are distinct within each repository and day. '
      'Volume sums full Git blob sizes before and after each operation.'),
 )
-TOTAL_COMMITS = 'portfolio-total-commits'
-TOTAL_FILES = 'portfolio-total-files'
+PORTFOLIO_METRICS = (
+    ('commits', 'Cumulative commits', 'Commits'),
+    ('files', 'Tracked files', 'Files'),
+    ('volume', 'Tracked file volume', 'MiB'),
+)
 REPOSITORY_VOLUME = 'repository-volume'
 TABULARIUM = 'tabularium-viewers'
 ROLES = 'material-roles'
 LANGUAGES = 'implementation-languages'
-TOTAL_COMMITS_TITLE = 'Cumulative commits'
-TOTAL_FILES_TITLE = 'Portfolio tracked files and volume'
 REPOSITORY_VOLUME_TITLE = 'Weekly changed file volume by repository'
 TABULARIUM_TITLE = 'Tabularium · Daily unique viewers'
 ROLES_TITLE = 'Monthly file operations by material role'
@@ -86,11 +87,12 @@ def dashboard_markdown(dashboard: Dashboard) -> str:
     )
     parts.extend([
         '### Portfolio totals',
-        'The series start on 1 January 2026 and use month-end checkpoints, with the latest point on the reporting day. '
-        'The file chart uses the reconstructed Git tree at the close of each period. '
-        'Tracked file volume sums stored Git blob sizes per path.',
-        wide_image(TOTAL_COMMITS, TOTAL_COMMITS_TITLE),
-        wide_image(TOTAL_FILES, TOTAL_FILES_TITLE),
+        'Each chart tracks the six largest repositories by that metric at the latest complete checkpoint. '
+        'Colors indicate repository groups. The gray layer combines all remaining repositories.',
+        'Commits accumulate from 1 January 2026. File counts and volume use month-end trees and the latest '
+        'reporting day. Diamonds mark complete observed snapshots used when Git reconstruction is incomplete. '
+        'Volume sums Git blob sizes per tracked path.',
+        *(wide_image(f'portfolio-total-{key}', title) for key, title, _ in PORTFOLIO_METRICS),
     ])
     for key, title, description in ROWS:
         parts.extend([f'### {title}', description])
@@ -131,18 +133,20 @@ def update_readme(template: str, dashboard: Dashboard) -> str:
 
 def build_charts(dashboard: Dashboard, output: Path) -> None:
     from readme_charts import (
-        render_language_bars, render_portfolio_commits, render_portfolio_stock, render_repository_volume,
+        render_language_bars, render_portfolio_total, render_repository_volume,
         render_time_series,
     )
 
     (output / ASSETS).mkdir(parents=True, exist_ok=True)
     totals = dashboard.totals
-    render_portfolio_commits(
-        output / chart_path(TOTAL_COMMITS), totals.periods, totals.commits, title=TOTAL_COMMITS_TITLE,
-    )
-    render_portfolio_stock(
-        output / chart_path(TOTAL_FILES), totals.periods, totals.files, totals.volume, title=TOTAL_FILES_TITLE,
-    )
+    for metric, title, unit in PORTFOLIO_METRICS:
+        points = getattr(totals, metric)
+        latest, segments = portfolio_segments(points, dashboard.repository_volume)
+        render_portfolio_total(
+            output / chart_path(f'portfolio-total-{metric}'), totals.periods, points, segments,
+            latest=latest, unit=unit, title=title, series=dashboard.sector_labels,
+            observed_days=dashboard.observed_stock_days if metric != 'commits' else frozenset(),
+        )
     for key, row_title, _ in ROWS:
         row = dashboard.rows[key]
         daily = key == 'daily'
