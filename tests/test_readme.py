@@ -317,7 +317,7 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         from matplotlib.colors import to_rgba
         from matplotlib.lines import Line2D
         from matplotlib.patches import Rectangle
-        from readme_charts import render_portfolio_total
+        from readme_charts import _TOTAL_LINE, render_portfolio_total
 
         day = date(2026, 5, 15)
         periods = reporting_periods(day)["monthly"]
@@ -357,6 +357,10 @@ class ReadmeChartLayoutTests(unittest.TestCase):
         self.assertEqual(swatches, fills[::-1])
         self.assertEqual(connectors, swatches)
         self.assertEqual(list(axes.collections[2].get_offsets()[0]), [4, 1.5])
+        self.assertEqual(axes.lines[0].get_color(), _TOTAL_LINE)
+        self.assertNotEqual(_TOTAL_LINE, figure.texts[-1].get_color())
+        self.assertEqual(tuple(axes.collections[2].get_facecolors()[0]), to_rgba(_TOTAL_LINE))
+        self.assertEqual(tuple(axes.collections[3].get_edgecolors()[0]), to_rgba(_TOTAL_LINE))
         labels = [text.get_text() for text in figure.texts]
         self.assertIn("1.0", labels)
         self.assertIn("0.5", labels)

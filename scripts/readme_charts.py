@@ -35,6 +35,7 @@ _DARK = "#101c30"
 _AMBER = "#f5bb70"
 _BAR_OPACITY = 0.81
 _LAYER_OPACITY = 0.60
+_TOTAL_LINE = "#8197b1"
 _HEATMAP_PEAK_SLATE = "#4b5f77"
 _HEATMAP_LABEL_SLATE = "#879bb3"
 ROLE_COLORS = {
@@ -160,7 +161,7 @@ def _coverage_marks(axes, positions: Sequence[float], points: Sequence[Point], d
                      linewidths=0.7, clip_on=False, zorder=5)
     if zeros:
         axes.scatter(zeros, [0] * len(zeros), s=9 * size_scale, marker=marker,
-                     color=_INK, linewidths=0, clip_on=False, zorder=5)
+                     color=color, linewidths=0, clip_on=False, zorder=5)
 
 
 def _stacks(axes, bounds: Sequence[tuple[date, date]], points: Sequence[Point], colors: Mapping[str, str],
@@ -305,11 +306,11 @@ def render_portfolio_total(path: Path, periods: Sequence[Period], points: Sequen
             if latest is not None:
                 centers.append((lower[latest] + upper[latest]) / 2)
             lower = upper
-        axes.plot(x, totals, color=_INK, linewidth=1.65, marker="o", markersize=3.3, zorder=3)
+        axes.plot(x, totals, color=_TOTAL_LINE, linewidth=1.65, marker="o", markersize=3.3, zorder=3)
         observed = [i for i, p in enumerate(periods) if p.end - timedelta(days=1) in observed_days]
         if observed:
-            axes.scatter(observed, totals[observed], marker="D", s=38, color=_INK, zorder=6)
-        _coverage_marks(axes, x, points, divisor, size_scale=2)
+            axes.scatter(observed, totals[observed], marker="D", s=38, color=_TOTAL_LINE, zorder=6)
+        _coverage_marks(axes, x, points, divisor, color=_TOTAL_LINE, size_scale=2)
         if not valid.all():
             label(120, 636, "Hollow points show known subtotals. Gaps indicate missing data.",
                   color=_MUTED, fontsize=9)
