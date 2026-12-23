@@ -423,8 +423,8 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,ForestTiger-GH/tabularium,clones,,,,,,421,complete,2026-12-19T07:51:26Z,,,source_observation,,,,,
 1375017353,=,commits,,,,non_merge,,17,complete,2026-12-19T07:55:10Z,,,=,,,,,
 1375017353,=,coverage.flow_after,,,,non_merge,,89,complete,2026-12-19T08:00:28Z,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
-1375017353,=,coverage.flow_before,,,,non_merge,,29,complete,=,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
-1375017353,=,coverage.flow_operations,,,,non_merge,,90,complete,=,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
+1375017353,=,coverage.flow_before,,,,non_merge,,29,complete,2026-12-23T09:03:01Z,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
+1375017353,=,coverage.flow_operations,,,,non_merge,,90,complete,2026-12-19T08:00:28Z,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
 1375017353,=,coverage.flow_paths,,,,non_merge,,84,complete,2026-12-19T07:56:57Z,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,,
 1375017353,=,coverage.flow_text_inserted,,,,non_merge,,2,partial,2026-12-19T08:00:28Z,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,run_budget,89
 1375017353,=,coverage.flow_text_removed,,,,non_merge,,,partial,=,,,=,7f349e588ffefabb87c04aa7a219853f0746e507246589aff67b5ef1757c9da0,,,run_budget,29
@@ -447,8 +447,7 @@ repository_id,repository,metric,file_type,role,kind,channel,item,value,status,ob
 1375017353,,file_bytes_after,yml,automation,unknown,non_merge,,5612,complete,,,,,,,,,
 1375017353,,file_bytes_after,zip,data,unknown,non_merge,,29921830,complete,,,,,,,,,
 1375017353,,file_bytes_before,json,research,unknown,non_merge,,14002,complete,,,,,,,,,
-1375017353,,file_bytes_before,md,documentation,text,non_merge,,255,complete,,,,,,,,,
-1375017353,,file_bytes_before,md,documentation,unknown,non_merge,,13880,complete,,,,,,,,,
+1375017353,,file_bytes_before,md,documentation,unknown,non_merge,,14135,complete,,,,,,,,,
 1375017353,,file_bytes_before,py,automation,unknown,non_merge,,11909,complete,,,,,,,,,
 1375017353,,file_bytes_before,xlsx,data,unknown,non_merge,,10211514,complete,,,,,,,,,
 1375017353,,file_bytes_before,yml,automation,unknown,non_merge,,5612,complete,,,,,,,,,
