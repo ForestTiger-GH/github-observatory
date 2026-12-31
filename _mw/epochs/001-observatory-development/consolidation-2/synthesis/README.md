@@ -17,4 +17,11 @@ Use the [theme contracts](../coverage/RSL-005_Theme-contracts.md) at 888d0c6afc3
 - [Evidence after interruption](RESE-SYN-008_Evidence-after-interruption.md) distinguishes retained facts, reusable work and fresh acquisition.
 - [Branch effects and checkpoint trust](RESE-SYN-009_Branch-effects-and-checkpoint-trust.md) separates acceptance, effectiveness, acknowledgment and restart.
 
+## Use and interpretation
+
+- [Authorization and disclosure](RESE-SYN-010_Authorization-and-disclosure.md) separates visibility, retention and redistribution.
+- [Cohorts and comparable queries](RESE-SYN-011_Cohorts-and-comparable-queries.md) tests selections, status and denominators.
+- [Figures and editions](RESE-SYN-012_Figures-and-editions.md) traces each panel and its misleading readings.
+- [Reference cost and identifiability](RESE-SYN-013_Reference-cost-and-identifiability.md) compares conditional price and workload calculations.
+
 Use these results for cross-theme reconciliation. They do not establish an accepted scientific edition or a product change.
