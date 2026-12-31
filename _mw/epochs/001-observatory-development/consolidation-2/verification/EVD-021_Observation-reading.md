@@ -15,3 +15,9 @@ Compare against a set oracle. Replace the first counter map exactly when its set
 ## 3. Time and interpretive limits
 
 The O03 offset cases use EVD-002 Calendar. The run offsets and failure comparison use its Scheduled observations with the same cut. EVD-008 What an as-of clock establishes supplies the 8-byte example and 30 observed push cases. The exclusive-end date examples use EVD-014's reporting-period and independent calendar comparisons. EVD-004 supplies the tie and rename. Replacing the nominal time by actual start changes the target only when the UTC date changes. Replacing one complete scan by another of the same size can change the set without changing its count. A missing calendar date has no owner-set denominator even when Git evidence survives. Require these distinctions in the later reader challenge.
+
+## 4. Audience boundary and false assurance
+
+For O04 and O05, repeat EVD-002's 66 isolated comparisons, EVD-003's 42 list comparisons and EVD-020's January exercise. The same outcomes hold for H, including the 2, 32 and 478 disjoint counts, exact replay of all 512 and 12 altered candidates. In each of two admissible cases the single dated gate accepted a shifted eligible key and substitution of compact zero. Compare the original pair while available. No assertion about actual publication follows.
+
+For an additional arithmetic test fix D successively at Dec 31 2026, Jan 14 2027 and Feb 29 2028. For each, let acquisition at UTC midnight follow D by L = 1 to 17 days. Place the old day k = 0 to 20 days before D with a source views omission at 01:00 UTC on the following day. Compare daily.recoverable_views to 1 ≤ k ≤ 14 − L. All 1,071 outcomes agree. This isolates date eligibility given the stated omission and clocks. It assumes no actual provider opportunity, birth date, identity check, surviving response or observed scheduler delay.

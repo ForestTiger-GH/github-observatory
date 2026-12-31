@@ -1,10 +1,12 @@
 # Observation evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `01-Observation/`. Primary groups here — POP1, POP2, POP3, TM1, TM2, TM3. J01 still needs analytical selection in Q. The acquisition rule here supplies an opportunity, never proof of a later publication.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `01-Observation/`. Primary groups here — POP1, POP2, POP3, TM1, TM2, TM3, AUD1, AUD2, AUD3, AUD4. J01 still needs analytical selection in Q. The acquisition rule here supplies an opportunity, never proof of a later publication.
 
 - O01 = `01-Owner-discovery-and-membership.md`
 - O02 = `02-Provider-state-and-description.md`
 - O03 = `03-Closed-days-and-evidence-clocks.md`
+- O04 = `04-Daily-traffic-and-late-views.md`
+- O05 = `05-Rolling-paths-and-referrers.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -20,3 +22,12 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `01-Observation/
 | O03.2 | TM1 | E2 Scheduled observations and dated external applicability. Earlier workflow changes b71823ac, 238727c6 and 07e62afa. | Keep offsets as creation-date statistics. Reject causal comparison and assumed delivery. Earlier run summaries are overlapping evidence. |
 | O03.3 | TM2, CON2 | Schema Identity and fields and Time and source populations. Code sources.py 23–41, github_api.py 198–213, analytics.py 462–482, daily.py 785–849. S observatory.py 509–516. E8 clock comparison. | Preserve proxy uncertainty, observation-day alternative and a counterexample to monotone carried clocks. Changes affect verification age, display and attribution. |
 | O03.4 | TM3, DSP1 | Code readme_data.py 119–162 and 351–366. E14 independent date grouping, June 30 sector totals and edge tests. E2 Calendar. | Preserve the exclusive end, short-period and year limits. A rate or price calendar requires another declared exposure or event population. |
+| O04.1 | AUD1, CMP3 | Schema Daily audience. E3 Source scope, REST and graph guide checked Dec 31. Code analytics.py 543–557. Set union in §1.2–3. | Preserve source-defined distinction, qualify bounds by a common identity universe and observed coverage. No visitor ledger or effort inference. |
+| O04.2 | AUD2, AUD3, CV1 | Rule 2 and schema Evidence coverage. Code observatory.py 260–273 and 380–462, sources.py traffic_bucket, daily.py 334–382 and 452–461. E2 Bucket and Physical and query. | Distinguish absence, pair, source omission and family failure. An unchanged control can hide a later failure. Recheck compact expansion and read selection together. |
+| O04.3 | AUD2, TM2 | Rule 2, schema Evidence coverage. Code observatory.py 1357–1362 and _dated_traffic, daily.py 76–85, publish.py 576–656. E2 Eligibility and Transition, E21 §4. | Both date inequalities apply. Prior source omission and a new target clock are essential. Recheck on endpoint, identity, creation, eligibility or authority change. |
+| O04.4 | AUD2, AUD3, PUB3 | E20 §§1–2, E14 January case, K1 §4. Source pair and substituted transitions for days 1–2 under a fixed target day 14. | Test both placement and quantity before losing the response. A pass at the scope gate alone supplies neither fidelity nor remote confirmation. Carry to E, R and Q. |
+| O04.5 | AUD1, AUD2, TM1 | S observatory.py 384–452. Changes b1b11942 and b471bf76. E16 Sep 23 by ID and edition. E2 Reachable changes and Reader reconstruction. E3 First nine publications. | Retain refresh as historical alternative and source horizon as uncertain. Keep Sep fills distinct from 252 later views-only changes. No operational incidence claim for ages 14 or 15. |
+| O05.1 | AUD3, AUD4 | Schema Rolling audience. Code sources.py top_items, daily.py 452–492, analytics.py read_items. E3 Validation and provider scope. Two marginal distributions in §1.3. | A ranking has no implied joint navigation data. Label sorting cannot recover a source rank. |
+| O05.2 | AUD3, CV1 | E3 Rolling coverage and Validation. S observatory.py 384–492, 2900d6ed migrate.py 326–411. Code analytics.py _evaluate, query, read_items. | Preserve five different control states and separate absent item, empty return and missing position. Legacy limitation comes from the earlier representation. |
+| O05.3 | AUD1, AUD4, CMP3 | E3 Rolling coverage and source scope. Schema Time and source populations. Difference of shifted sums under §3.2 premises. | Keep repeated-label evidence independent of actual visit overlap. New endpoints alone do not identify arrivals. |
+| O05.4 | AUD4, EX2 | Rule 4. Code observatory.py 463–548, daily.py safe_traffic_path, analytics.py read_items. E3 visibility comparison and E19 public presentation. | Preserve restricted detail suppression and the lack of evidence about intervening changes. Route fresh disclosure and retention limits to R. |
