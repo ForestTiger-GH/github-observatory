@@ -60,6 +60,8 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | FUNCTION | 183–430, 550–644. B2 and B4 for endpoints, origin loss, joint support, typed issues, admissible reductions, proof, conditional optimizations and former completion tests. | Coverage → Material, Conservation, Recovery, Comparison, Valuation |
 | TECH | 1–331, 382–419. B2–B4 for old modules, fixed keys, provider ceilings, endpoint pairing, version removal and rule priority. | Conservation → Reachability, Material, Coverage, Exposure |
 | TECH | 332–381, 420–581. B3–B6 and EVD-013 for planning, revised populations, durable proof, correction, weak retries, costs and the limits of each gate. | Recovery → Publication, Exposure, Time, Coverage, Conservation |
+| VIEWS | 1–150. RSL-013 V1–V4 and V6. Historical taxonomy, composition, stock and file-work limits. Compare the full retrospective grid with the applicable domain, role coverage, bars below visible scale and fixed leader history. | Comparison → Population, Material, Time, Display, Coverage |
+| VIEWS | 151–363. V4–V6 and EVD-014. Alternative maxima and ties, censored lists, operational evidence, extended scope, reader paths, release race and presentation gates. | Display → Audience, Comparison, Exposure, Publication, Recovery |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -85,7 +87,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 | DAILY | Proposed quantities and time bases | Coverage, Time, Material, Audience, Comparison |
 | RENDER | Rendering options and failure coupling | Display, Publication, Exposure |
 | PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
-| VIEWS | Requested figures versus available evidence | Display, Comparison, Coverage |
 | STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
 | VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
 | PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
@@ -97,4 +98,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 7 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 6 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
