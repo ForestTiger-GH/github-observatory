@@ -1,6 +1,6 @@
 # Theme contracts for explaining Observatory evidence
 
-**Working map under 11.** Use SRC-001 at H and its explicit N addition to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. It stays open while material extraction continues. A route is neither a conclusion nor a proposed directory.
+**Working map under 11.** Use SRC-001 at H and its explicit N and Q additions to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. It stays open while material extraction continues. A route is neither a conclusion nor a proposed directory.
 
 ## What makes a unit material
 
@@ -52,6 +52,8 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | GROUP | P6–P8 on IDs, cohort union, pending versus residual assignment, qualification and visual alternatives. RSL-007 M4–M5 on the absent mixed-commit split and the scope of public labels. | Comparison → Population, Material, Exposure, Display, Valuation |
 | COMPACT | RSL-008 C1–C5 and C7. Historical 103-column union, proposed 19-column envelope, controls, authority of grouping, encoding and remeasurement, retry and migration cases. | Conservation → Coverage, Material, Comparison, Population, Audience, Recovery, Publication |
 | RECORD | RSL-008 C6–C7 and EVD-007. Eight selected answers, scope loss, late arrivals, exceptional cells, detached publication and reversible factoring. | Comparison → Conservation, Coverage, Exposure, Publication, Display, Audience |
+| PUBLISH | RSL-010 J1–J2, EVD-010. Calendar and attempt designs, typed evidence, historical conversion, gates and unresolved profile claims. | Conservation → Coverage, Population, Time, Audience, Material, Reachability, Exposure |
+| PUBLISH | RSL-010 J3–J7, EVD-011. Changed files, competing updates, receipt and branch effects, scoped interval overhang, progress and publication cost. | Publication → Recovery, Exposure, Display, Coverage, Time |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -74,6 +76,7 @@ These are discovery assignments only. Replace each row with routes for the actua
 
 | Source | First challenge | Applicable themes |
 | --- | --- | --- |
+| PAIR | Joint dimensions, daily and physical equivalence and correction of a coupled release | Conservation, Coverage, Comparison, Publication, Exposure |
 | DAILY | Proposed quantities and time bases | Coverage, Time, Material, Audience, Comparison |
 | RENDER | Rendering options and failure coupling | Display, Publication, Exposure |
 | PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
@@ -81,7 +84,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 | STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
 | FUNCTION | Proposed capability and measurement boundaries | Coverage, Reachability, Material, Audience, Exposure |
 | TECH | Companion mechanisms and failure dependencies | Recovery, Publication, Conservation, Reachability |
-| PUBLISH | Daily design versus later conflict behavior | Publication, Recovery, Exposure, Conservation |
 | VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
 | PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
 
@@ -92,4 +94,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 30 keys, including 10 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 10 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.

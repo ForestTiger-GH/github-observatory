@@ -1,6 +1,6 @@
 # Reading and reliance by evidence boundary
 
-All line numbers are inclusive at H in SRC-001 except for the explicit addition at N. A full historical reading means every line of that representation. A historical inference still needs code or other direct grounds for the use claimed. The Git path at H binds the exact representation of each non-research owner. The next line is one after the credited span, skipping any later credited spans. A range outside continuous coverage may support a bounded claim by its exact locator.
+All line numbers are inclusive at H in SRC-001 except for the explicit additions at N and Q. A full historical reading means every line of that representation. A historical inference still needs code or other direct grounds for the use claimed. The Git path at H binds the exact representation of each non-research owner. The next line is one after the credited span, skipping any later credited spans. A range outside continuous coverage may support a bounded claim by its exact locator.
 
 ## Contributions
 
@@ -15,23 +15,22 @@ All line numbers are inclusive at H in SRC-001 except for the explicit addition 
 | Early status, migration and compact evidence | CS10, COMPACT | RSL-008 C1–C5, C7, EVD-007 and EVD-008. Manifest, proof and replay proposals remain with Recovery and Publication. |
 | Reading grid and reversible representations | RECORD | RSL-008 C6–C7 and EVD-007. The daily study and EVD-002 share late-view events. Derived publication remains open. |
 | Family outcomes, resource use and retry | CS07, CS11 | RSL-009 F1–F6 with EVD-009. Preserve the old status and budget scenarios, corrected durations and current counterexamples. Candidate and checkpoint recovery still require separate comparison. |
+| Daily proposal, historical cutover and publication | PUBLISH | RSL-010 J1–J7 with EVD-010 and EVD-011. Revisit the range example, verification independence, cross-version measurement and all proposed alternatives. |
 | Dated pricing | RATE | Extraction and first-edition assessment pending under Value. |
 
 Other studies start at line 1 unless a later subject record grants reading credit. The table records source and claim progress. No entry establishes synthesis, publication placement, a layer verdict or product acceptance. Every article binding remains open.
 
 ## System reading
 
-RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work and materials under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily and test_compact_daily. Both measurement classification tables and the encoding exceptions are covered in RSL-007. Execution evidence is separate in EVD-003 through EVD-009. The only other continuous credit so far is listed below. A module absent from both routes starts at line 1. Reopen a changed blob at its affected claims.
+RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state and backfill under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication and test_state. Both measurement classification tables and the encoding exceptions are covered in RSL-007. Execution evidence is separate in EVD-003 through EVD-011. The only other continuous credit so far is listed below. A module absent from both routes starts at line 1. Reopen a changed blob at its affected claims.
 
 | Path under H | Ranges credited | Next |
 | --- | --- | ---: |
-| scripts/reconstruct.py | 130–259, 669–735 | 1 |
-| scripts/verify.py | 100–136, 202–243, 369–463, 473–496, 545–592 | 1 |
-| scripts/publish.py | 38–64, 199–278, 548–656, 683–822, 1192–1245 | 1 |
+| scripts/reconstruct.py | 130–259, 378–407, 669–735 | 1 |
+| scripts/verify.py | 100–136, 202–243, 369–496, 545–638, 680–755 | 1 |
 | scripts/readme_data.py | 1–105, 119–199, 351–428 | 106 |
 | scripts/readme_charts.py | 160–204 | 1 |
 | scripts/render_readme.py | 55–75 | 1 |
 | tests/test_observatory.py | 177–379 | 1 |
-| tests/test_publish.py | 385–460 | 1 |
 
 A scan, parse of all records, repository history comparison or test result gives no unattended line-reading credit. Numerical and structural archive coverage stays with EVD-001 and the scoped follow-ups.

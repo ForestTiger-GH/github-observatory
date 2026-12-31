@@ -59,10 +59,18 @@ Use `9bfb5976e21db944e493326e408f939b25d20bb5` (N) for the additional representa
 | --- | --- | ---: | --- | --- |
 | RECORD | `feb490ea67a1` | 419 | 9bfb5976 | 31 Dec daily activity projection and storage experiment at 7afe4e55. Reuses H archive, reader and time boundary, compare COMPACT and EVD-002. New research proposal only. |
 
+## Late addition at Q
+
+At `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q), use research tree `f407282cca48be058e64a895cb95f6db84df5acc`. Against the N research tree this adds one work without changing any of the original 30 entries or four controls. Use the same resolver with Q for this representation. Through Q there are 31 works and 34 substantive representations. H remains the product and data cut.
+
+| Key | Blob | End | Editions | Concern, evaluation cut and dependence |
+| --- | --- | ---: | --- | --- |
+| PAIR | `25704e0b1e1a` | 377 | 0199cd0c | 31 Dec complete day delivery, joint dimensions, correction and two-file research proposal at 7afe4e55. Same product evidence as RECORD. A separate result and consumer boundary. |
+
 ## Status and re-entry
 
 The three earlier representations are superseded for the current text and retained for the changed claims. Review the deleted passages as well as additions. No exact duplicate blobs, separate translation, removed study path or missing mapped result was detected in H ancestry under R. Shared data and derivative roles remain material even for distinct bytes. This census excludes independent claims of completeness for citations, prior product implementations, discussion services and evidence outside reachable history.
 
 At initial accounting CS00, CS14 and RATE were read through the listed ends. For all other members metadata, headings or excerpts alone give no continuous reading credit. Subsequent coverage records keyed here own additional ranges, extraction and dispositions. An absent downstream binding leaves reconciliation, placement and verification open. The next unread line for any untouched work is 1. A full read alone closes none of those downstream obligations.
 
-On re-entry compare both path and blob sets with H. Rebind moved items by verified lineage, register new versions and removals, and quarantine ambiguous matches from affected uses. Expand later contributions before relying on completeness. Recheck the relevant rules, populations, negative findings and consumers when their evidence changes. Preserve unaffected work and original cutoffs.
+On re-entry compare both path and blob sets with Q, retaining H and N as historical boundaries. Rebind moved items by verified lineage, register new versions and removals, and quarantine ambiguous matches from affected uses. Expand later contributions before relying on completeness. Recheck the relevant rules, populations, negative findings and consumers when their evidence changes. Preserve unaffected work and original cutoffs.

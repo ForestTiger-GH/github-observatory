@@ -20,6 +20,12 @@ Immediately before the material study write, the parent moved from 9e154b7b to N
 
 The RECORD study uses the 7afe4e55 reader and archive. Compare H to that revision and N outside research and this program. There is no product or data change. Keep the existing observations. Reopen the coverage of derived daily tables, publication choices and physical conservation, including the relationship to the late-view calculation. The commission and method are unchanged. Admit the delta for source accounting and further challenge only.
 
+## Delta check at Q
+
+The planned write based on 8273543e met a new parent Q. Compare its entire delta with that parent. One new research work, no product changes. Fast-forward before saving the program result. Against N, all 34 original research paths and blobs survive. Require exactly one additional path, a one-to-one ledger match on all 31 works, the same three rejected census mutations and no unaccounted historical path. Compare H to Q outside research and this program. The difference is empty.
+
+Admit PAIR as a separate unit for reading and comparison. Its cited 7afe4e55 evidence is also used in RECORD. Reopen scope and storage alternatives for all retained evidence, joint dimensions, an issue's atomicity and comparison of byte baselines. Preserve the earlier eight-answer projection and three reversible observation-only trials within their own bounds. The two-file proposal does not change current product obligations, the archive, the publication study's behavior at H or the selected method.
+
 ## Use decision
 
 Accept SRC-001 for lookup, ordered reading and change detection in this program. This author check has no independent reviewer. It does not establish source truth, independent origins, exhaustive claim extraction, an active tariff, or Science readiness. Proceed to actual-system discovery across the current archive, code, contracts, tests and display paths. Hold substantive publication until the prerequisites in PROGRAM are met.
