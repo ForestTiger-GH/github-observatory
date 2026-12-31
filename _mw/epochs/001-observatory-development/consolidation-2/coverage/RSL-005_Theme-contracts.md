@@ -66,6 +66,13 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | DAILY | 370–948. Q4 on missing development and delivery evidence, statuses, billing quantities, governance and provider statistics. | Coverage → Time, Comparison, Recovery, Exposure, Valuation |
 | DAILY | 949–1485. Q1–Q3 and Q5 on overlapping audiences, activation, concentration and change, conditional retrieval and late events. EVD-015 challenges current operators and typed emptiness. | Comparison → Audience, Population, Coverage, Recovery, Display |
 | DAILY | 1486–2558. Q1 and Q4–Q5 on table alternatives, aggregation and histograms, transient inputs, priority, integrated dashboard and references. | Exposure → Comparison, Conservation, Coverage, Recovery, Display |
+| RENDER | 1–309, 522–870. RSL-015 I1 and I4–I6. Summary, image formats, workflow, portability, delivery and failure coupling, historic staging and schedule. | Display → Publication, Exposure, Time |
+| RENDER | 310–521. I2 and EVD-016. September daily example, conditional distinct-set bounds, operations, observed omissions, corrections and period replay. | Audience → Coverage, Comparison, Material, Display |
+| PAGES | 1–797. I1–I3, I5. Scope, same September premises, summary options, units, alignment, selection and controls. | Display → Time, Comparison, Coverage, Audience, Material |
+| PAGES | 798–1464. I3–I4. Routes, panels, filters, manifest, representation of absence, unstable labels, stock and flow comparisons. | Comparison → Population, Coverage, Display, Exposure |
+| PAGES | 1465–2232. I4–I6. Alternative engines, operation ownership, publication paths, interaction and deferred payload. Preserve the current stacking counterexample. | Publication → Exposure, Display, Conservation |
+| PAGES | 2233–3061. I3–I6. Accessibility, drill-down, controlled configuration, ordering, histograms, identity and comparison. | Display → Comparison, Population, Exposure, Coverage |
+| PAGES | 3062–3565. I1, I4–I6. Rebuild, preview, conceptual files, possible API, alternative sequencing, selected source checks and reliance limits. | Publication → Recovery, Exposure, Display |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -88,8 +95,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 
 | Source | First challenge | Applicable themes |
 | --- | --- | --- |
-| RENDER | Rendering options and failure coupling | Display, Publication, Exposure |
-| PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
 | STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
 | VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
 | PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
@@ -101,4 +106,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 5 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 3 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
