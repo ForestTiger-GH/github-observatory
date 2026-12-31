@@ -1,6 +1,6 @@
 # Evidence lookup for the measurement foundations
 
-One source-use register for the edition of `docs/06-Science/` in this same Git revision. Use the [observation partition](SRC-004_Observation.md) for identity and time. Only routes actually present are assigned. Missing owners remain open. No whole-layer reliance follows from routing.
+One source-use register for the edition of `docs/06-Science/` in this same Git revision. Use the [observation partition](SRC-004_Observation.md) for identity and time and the [Git partition](SRC-005_Git-measurement.md) for graph and file quantities. Only routes actually present are assigned. Missing owners remain open. No whole-layer reliance follows from routing.
 
 ## Resolution
 
