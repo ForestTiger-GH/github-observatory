@@ -1,9 +1,11 @@
 # Coverage and representation evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. Primary groups here — CV1, CV2, CV3, CV4, CV5. These entries cover the evidence tests of the cross-cutting groups. Delivery, conditional valuation and specific reader policies have additional owners. Direct field binding is by catalog name within E02.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. Primary groups here — CV1, CV2, CV3, CV4, CV5, CON1, CON2. These entries cover the evidence tests of the cross-cutting groups. Delivery, conditional valuation and specific reader policies have additional owners. Direct field binding is by catalog name within E02.
 
 - E01 = `01-Amounts-and-coverage.md`
 - E02 = `02-Metrics-and-controls.md`
+- E03 = `03-Calendar-state-and-compact-records.md`
+- E04 = `04-Confirmations-ranges-and-corrections.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -16,3 +18,11 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. 
 | E02.3 | CV1, CV3, MAT2, MAT3 | Catalog metrics.py OPERATIONS, materials.py _measure_changes, analytics.py _occurrences and _choices. E6 Controlled Git comparisons and E8 operation control. | Preserve path-days, side populations and class sums. Refuse an independent class inference from the aggregate. |
 | E02.4 | CV1, CV4 | Catalog metrics.py _catalog, daily.py _check_list and _check_traffic_pair, analytics.py 509–560. E2, E3, E20 §1. | Separate four audience controls and two time grains. Recheck eligibility and exposure before item reuse. |
 | E02.5 | CV1, CV3, CON1 | Catalog metrics.py _catalog, daily.py STATE_FAMILIES and _STATE_CHECK. E1 Decoding and proof, E8 and E23 §2. | Preserve compact, expanded and derived absence as different cases. Only the two Git stock families support reconstructed confirmation. |
+| E03.1 | CON1, CV1 | Schema Identity and fields. Code daily.py 18–58, 155–319 and _daily_cells, metrics.py KEY_FIELDS. E1 and E23 §3. | Preserve scoped repetition, the fixed header and date domain. Limitation codes are qualified by the kind of observation. |
+| E03.2 | CON1, POP2 | Code daily.py 621–736, metadata.py FIELDS, HISTORY_FIELDS, _history_record and read_history_bytes. E1 physical census, E4, E23 §3. | Separate label and clock, stable subject, state family and historical source. Preserve uncertainty of flags. |
+| E03.3 | CON1, CV3 | Code daily.py _scalar_zeros, _check_counts, _compact and _expand_flows. E8 Sparse pair, E13 What verification does and does not check. | Decode only supported blanks. Distinguish zero operations on positive channels, disabled text and missing flow. |
+| E03.4 | CON1, CON2, POP2 | E20 §2, E10 A and D multiset tests, E13 The version removal. Code metadata_archive.py 225–286. | Resolve the competing 296 and 103 column projections by date, subject and inherited clock. Keep proof removal and the preserved answer tests separate. No inverse attempt log. |
+| E04.1 | CON2, CV2 | Code daily.py validate_state_confirmation, read_state_at and _matching_state. Code analytics.py 458–482 and query. E8 What an as-of clock establishes, E23 §4. | Preserve current confirmed, as-of, partial vector and regressing acquisition clock as distinct. Revisit freshness claims independently. |
+| E04.2 | CON2, POP1 | Code daily.py 862–1026. E8 Inserting an earlier observation, E23 §4. | Narrow time to the group bound. Both indexed and chronological edits preserve later evidence under the tested conditions. Multi-file visibility stays with R. |
+| E04.3 | CON1, CON2, GR3 | Code daily.py 751–849, analytics.py 576–650, reconstruct.py 363–450. E8 Direct and range, E11 interval example, E12 A date without a file, E13 Proving an interval boundary, E23 §4. | Preserve clipped neighbors, missing-file answers and limits of overlapping proof. Arbitrary overhang is a verifier challenge only. |
+| E04.4 | CON2, CV2, GR3 | Code reconstruct.py 275–355, observatory.py 1023–1067. E13 Holding the grade fixed, E20 §1, K1 §§1,4. | Separate namespace change, changed tree, weaker equal-status flow and intended date effects. R owns uncertain remote outcome. |

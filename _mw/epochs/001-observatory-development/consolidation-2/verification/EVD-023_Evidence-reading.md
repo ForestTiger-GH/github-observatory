@@ -13,3 +13,23 @@ Also give a single positive presence to a one-member scan. With complete discove
 ## 2. Resolve a field from either side
 
 Parse columns one and two of E02 by row. Compare the multiset with all 76 catalog names. Check proof or compact type for every left name, statistical type for every right name and exact direct control or explicit lack of it for each amount. All names occurred once. Swapping any two of the twenty controls with direct statistical bindings failed the comparison, as did deleting any single name. All 190 swaps and 76 omissions were detected. This checks names and associations. Descriptions of units, scope interactions, exceptional cases and permitted use still require substantive reading. The six names missing in both physical and expanded H files follow E1. They cannot be tested by tabulating only physical names.
+
+## 3. Decode before sorting
+
+Compare the four headers in E03 by ordered field equality to H daily.DAILY_FIELDS and _STATE_FIELDS and metadata.FIELDS and HISTORY_FIELDS. The widths are 19, 11, 9 and 11. Parse the 1,477 observation files via strict CSV. For calendar use a map by ID and repeat field. For state start a fresh map on every explicit source field and annotate continuation rows with that source. Retain blank clock and label cells. Compare with H decode_day and decode_state, with canonical zeros compacted again for state and blocks annotated with their source. All 85,549 calendar and 50,097 state records agree, as do the re-encoded bytes. The manual pass checks repetition and association. Semantic validation and state ordering on the comparison side use the normal codec.
+
+For a separate repeat-only comparison assign four rows independently to one of two IDs and a blank, literal x, literal y or repeat label. Compare the ID-local reference lookup with daily._daily_cells in decoding mode, including failures for a repeat before any literal. All 4,096 assignments agree. This isolates expansion, without requiring the labels or row order to be valid for publication.
+
+## 4. Correct a day that may already be confirmed
+
+Extend E8 to all four edit positions in each of 81 four-date sequences, using two lookup modes. The one named language has no acquisition, one byte or two bytes. Assign a fixed clock of 01:00 UTC next day at each position. Change it to three bytes without changing that clock. Use daily.merge_state on isolated temporary observed state, once with a confirmation index and once with direct traversal. Compare all four confirmed amounts, gaps and clocks with the assigned sequence before and after the edit. Check the returned changed paths against actual byte differences, then repeat the edit. The repeat must report no change and all bytes must match. A confirmation on the edited day can coexist with the new direct block at that same clock in this experiment.
+
+| Edited date before change | One path per mode | Two paths per mode |
+| --- | ---: | ---: |
+| No observation | 92 | 16 |
+| Direct block | 96 | 52 |
+| Unchanged confirmation | 52 | 16 |
+
+All 648 outcomes agree. In these sequences an extra block is required exactly when the last acquisition through the edited date and the next acquisition both exist and had equal amounts. This includes the 216 insertions of E8. The 168 two-path outcomes are cases, not a population rate. They exclude changed same-day clocks, competing writers, grouped confirmation selection and crash consistency. Repeated the E8 group and conflicting-clock example separately and all 883 assertions of that suite.
+
+The 30 two-gap results of E8 recurred. Rechecked the 65,536 disjoint interval clipping cases of E13 and 15,734 missing-calendar answers of E12, with identical outcomes. Counts bound reuse to the specified domain. They cannot establish a full source response, deterministic resolution of incompatible proofs or completeness of a remote release.
