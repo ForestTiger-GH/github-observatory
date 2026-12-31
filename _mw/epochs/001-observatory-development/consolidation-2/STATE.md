@@ -2,17 +2,17 @@
 
 - **Status** — ACTIVE
 - **Layer** — Science, before assembly
-- **Phase** — Current-system discovery after research accounting
-- **Subject** — Current archive, acquisition, recovery, reading and display
+- **Phase** — Bounded current-system comparison
+- **Subject** — Time and Audience through publication and the reader
 - **Evidence cut** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H)
-- **Method** — 04 reconciled entry and the 09 result. Open 05, then 06 and 11 under METHOD-ROUTER.
+- **Method** — 04 reconciled 09 at `2cd857fa` and 05 discovery. Continue 06, then 11.
 
 ## Established
 
-The preparation delta is confined to program setup. Research membership and editions resolve through coverage/SRC-001. See verification/VRF-001 for the self-check and permitted use. Only CS00, CS14 and RATE have full reading credit so far. The seven docs files are routes.
+See coverage/SRC-001 for research editions, coverage/RSL-001 for study boundaries and full-source reading credit, verification/EVD-001 for the archive census. All current partitions and the preserved daily-v2 tree passed the stated structural checks. Those checks share production decoding. No independent review or substantive publication yet.
 
 ## Next action
 
-Compare main with H and confirm the last program write. Under 05 enumerate the live surfaces from the root owners and the actual tree in both directions. Check every archive partition structurally. Under 06 read CS03, CS08 and CS09 from line 1 and compare cutoff, replacement and late views across the September cut, b1b11942, b471bf76 and H.
+Verify the last program write and compare inputs against H. CS03, CS08 and CS09 have been read to their ends. Complete their extraction against d0119ec7, the freeze at b1b11942 and the exception at b471bf76. Reconcile all 26 subsequent normal collection changes with H and challenge days 14 and 15, zeros, missing targets and changed clocks in isolated fixtures. Extend through the query and audience chart.
 
-No independent assessment or Science admission. All substantive layers remain open. Rebind changed inputs before relying on them.
+The wider 06 studies, full reading and 11 map remain open. No layer has passed review. Rebind only affected evidence.
