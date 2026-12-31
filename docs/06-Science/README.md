@@ -22,5 +22,9 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Can two groups with six views each have six in total?](05-Comparison-and-display/01-Profiles-and-comparable-populations.md#3-sector-project-and-cohort-are-different-relations)
 - [Why can a complete file count coexist with an incomplete byte count?](05-Comparison-and-display/02-Selection-coverage-and-reduction.md#2-state-source-and-selection)
 - [How many changes support a two-sided line calculation?](05-Comparison-and-display/03-Activity-change-and-concentration.md#2-a-difference-of-stocks-and-a-sum-of-edits)
+- [Why can a bar for 3,731,587 bytes be invisible?](05-Comparison-and-display/05-Sector-bars-and-portfolio-totals.md#2-three-measures-on-three-calendars)
+- [Does a brighter week mean more bytes?](05-Comparison-and-display/06-Repository-activity-audience-and-material.md#1-weekly-changed-file-volume-by-repository)
+- [How did 47 views become 523?](05-Comparison-and-display/07-Dashboard-editions-and-reproducibility.md#1-a-successful-run-with-an-incomplete-audience)
+- [Could the same link give a different answer?](05-Comparison-and-display/08-Static-reports-and-interactive-exploration.md#2-a-link-can-follow-or-reproduce)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.

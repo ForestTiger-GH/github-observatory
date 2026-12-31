@@ -1,11 +1,15 @@
 # Comparison and display evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `05-Comparison-and-display/`. Primary groups here — CMP1, CMP2, CMP3. Hold the evidence cut, classification, reader and geometry separately when a definition changes.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `05-Comparison-and-display/`. Primary groups here — CMP1, CMP2, CMP3, DSP1, DSP2, DSP3. Hold the evidence cut, classification, reader and geometry separately when a definition changes.
 
 - Q01 = `01-Profiles-and-comparable-populations.md`
 - Q02 = `02-Selection-coverage-and-reduction.md`
 - Q03 = `03-Activity-change-and-concentration.md`
 - Q04 = `04-Questions-beyond-the-archive.md`
+- Q05 = `05-Sector-bars-and-portfolio-totals.md`
+- Q06 = `06-Repository-activity-audience-and-material.md`
+- Q07 = `07-Dashboard-editions-and-reproducibility.md`
+- Q08 = `08-Static-reports-and-interactive-exploration.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -26,3 +30,20 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `05-Comparison-a
 | Q04.2 | CMP2, EX4 | E15 External interface checks on issues, deployment statuses and delivery measures. Schema and metrics.py _catalog absence. In-article examples. | Preserve event distinctions including censoring. No portfolio run or incident inference. |
 | Q04.3 | CMP2, EX4 | E15 median challenge, E25 §3. Q04 §3 defines each bin and rank as an explicit assumption. | Keep alternative histogram thresholds and proof of information loss. No acquired telemetry. |
 | Q04.4 | CMP2, REC2, EX4 | E5, E9, E15 External interface checks on usage, repository statistics, dependencies and conditional requests, E19. | Preserve additional denominator and freshness requirements, compare overlap to full traversal. The earlier order of acquisition priorities was contingent on the superseded cost model and has no current authority. |
+| Q05.1 | DSP1, POP1, TM3 | readme_data.py 104–194, 351–428, render_readme.py dashboard_markdown, E14 Reconstruct, E25 §4. | Retain fixed discovery, dates, creation fallback, earlier integer and expected counts. An older upper date cannot freeze the input. |
+| Q05.2 | DSP1, CMP2, GR2 | E14 Event and cumulative checks and What survives rasterization, E25 §4. readme_charts.py 90–242 and readme_data.py _file_scopes_by_day. | Keep disjoint panel arithmetic, the empty ordinary channel on a merge day and loss at native scale. Never infer an amount from unmarked space. |
+| Q05.3 | DSP1, CV4 | readme_data.py _cumulative_commits and _stock_checkpoint, readme_charts.py 243–353. E14 reconstructed checkpoints and synthetic selections, E25 §4. | Separate lost exposure from inapplicability. Preserve coupled choice even if a single available metric changes. |
+| Q05.4 | DSP1, CMP1 | readme_data.py portfolio_segments and _repository_volume, portfolio.py load_repository_groups, classification/repository_groups.json remainder_prefixes, E14 rankings, E25 §4. | Retain last complete selection, changing residual and competitor of per-period rank. Display zero outside a domain does not certify membership. |
+| Q06.1 | DSP1, CMP1 | readme_data.py 312–348, readme_charts.py 354–544, portfolio.py 60–64. E14 heatmap and E25 §4. | Interpret intensity relative to the complete peak. Preserve independent observed stock and unit rounding. Commit heat is a separate option. |
+| Q06.2 | DSP1, AUD2, PUB3 | readme_charts.py _time_line, render_readme.py _audience_summary. E2, E14 Other challenges, E20 §§1–2 and K1 §§1–4. | Keep leading gaps, protected zero and date-specific unique result. A pre-release change can be invisible. |
+| Q06.3 | DSP1, MAT4 | readme_data.py _ROLE_GROUPS and _role_series, classification/material_roles.json, E14 role points, E25 §4. | Distinguish purpose of a counted operation from support for the whole ID-day. Preserve alternative denominator. |
+| Q06.4 | DSP1, CMP2 | readme_data.py _languages, readme_charts.py 545–574, E14 language checks, E15, E25 §4. | Separate positive tails from class completeness. A synthetic incomplete overall amount need not be visible. |
+| Q07.1 | DSP2, AUD1, PUB1 | E16 The 23 September example including d50bb0a1 and bcc847a6 cuts, E25 §5. S observatory.py 390–446, 569–589. | Restrict earlier refresh and success to that edition. Reject exact one-person inference and undated membership. |
+| Q07.2 | DSP2, CMP3, AUD1 | E16 Test a previous-period link, E14 Other challenges, E25 §§2,4,5. Maximum and tie rule in article. | Qualify both prior subtotals. Preserve maximum as a proposed separate display, retaining all ties and missingness. |
+| Q07.3 | DSP3, PUB3, PUB4 | collect.yml 116–181, reconstruct.yml, render_readme.py update_readme and main, E16 marker trials, K1 §§1–4. | Keep two attempts on changed base only. Outcome and actual release differ. No push performed. |
+| Q07.4 | DSP3, PUB4 | E14 release identities, E16 Test the image-to-edition relation, E25 §5, Git 728932dd, 6ed6f6df, fcf5d0e9 and render_readme.py wide_image. | Preserve link drift, reused image, mapping and presentation changes at constant evidence. Exclude client and numerical drift counts. |
+| Q08.1 | DSP2, CMP3 | E14, E15 External interface checks and E16 External and operating boundaries. In-article comparison of reader jobs, selection and cadence. | Retain conditional overview, rankings, detail and extensions. Example layouts and proposed rollouts grant no authority. |
+| Q08.2 | DSP3, EX4 | E16 Isolated checks of proposed projections on address resolution, binary64 and round-trip. E19 and in-article proposed state. | Prefer resolved analytical state for reproduction. Require current eligibility even for old editions. |
+| Q08.3 | DSP3, CMP2, CV1 | E16 six-slot and manifest trials, E25 §5, E15 pooling challenge. In-article subset count. | Limit simple projection to disjoint complete-or-absent amounts. Neither a static interface nor a new registry is assumed. |
+| Q08.4 | DSP2, DSP3 | E16 Test the image-to-edition relation and dated External and operating boundaries on diagram, renderer and accessibility options, E14 native pixels. | Retain competing engines, vector qualification and table checks. Confounded byte comparison cannot decide. No benchmark or conformance claim. |
+| Q08.5 | DSP3, PUB4, EX4 | AGENTS repository development 3–6 and 14, E16 external hosting conditions, E19 and E24 on exposure. | Distinguish classification, permission, delivery and client exposure. Retain the single-job and separately repeatable alternatives. |

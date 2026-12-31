@@ -43,7 +43,7 @@ The largest three are selected separately for each window. Subtracting 1,161 fro
 | Partial | Partial | 12 |
 | Partial | Inapplicable | 2 |
 
-**2.4.** Select the 992 complete pairs **before** summing. They include 886 established empty days and 106 further ID-days. On that restricted set A = 11,392,579, D = 8,249,546 and N = 3,251. Gross is 19,642,125 lines, net is 3,143,033 lines and gross per commit is about 6,041.87. This deliberately excludes even a complete insertion on a day without an applicable removal side. It is an exact common-support calculation for that selection. It cannot characterize all 3,424 commits. Neither initial subtotal determines which side dominates on excluded days.
+**2.4.** Select the 992 complete pairs **before** summing. They include 886 established empty ID-days and 106 further ID-days. On that restricted set A = 11,392,579, D = 8,249,546 and N = 3,251. Gross is 19,642,125 lines, net is 3,143,033 lines and gross per commit is about 6,041.87. This deliberately excludes even a complete insertion on a day without an applicable removal side. It is an exact common-support calculation for that selection. It cannot characterize all 3,424 commits. Neither initial subtotal determines which side dominates on excluded days.
 
 **2.5.** Operations per commit measure average operation count. The number of distinct files per commit needs a different population when daily paths can repeat. Byte volume of full endpoints can be high for a tiny change to a large file. Binary and undecodable work can contribute to file measures without a line equivalent. None of these units measures labor or quality.
 
