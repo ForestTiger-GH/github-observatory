@@ -24,4 +24,6 @@ Use the [theme contracts](../coverage/RSL-005_Theme-contracts.md) at 888d0c6afc3
 - [Figures and editions](RESE-SYN-012_Figures-and-editions.md) traces each panel and its misleading readings.
 - [Reference cost and identifiability](RESE-SYN-013_Reference-cost-and-identifiability.md) compares conditional price and workload calculations.
 
-Use these results for cross-theme reconciliation. They do not establish an accepted scientific edition or a product change.
+## Cross-theme reading
+
+Use [the integrated comparison](RESE-SYN-014_Cross-theme-reconciliation.md) to trace a correction, reconcile competing scopes and recover the evidence limits before Science assembly.
