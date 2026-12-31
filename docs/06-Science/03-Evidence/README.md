@@ -1,0 +1,8 @@
+# Evidence and coverage
+
+Identify the population before interpreting a value. To look up a field directly, go to the [metric register](02-Metrics-and-controls.md).
+
+1. [Amounts, coverage, subtotals and missing values](01-Amounts-and-coverage.md)
+2. [Statistical names, units and the scope of every control](02-Metrics-and-controls.md)
+
+[Measurement foundations](../)

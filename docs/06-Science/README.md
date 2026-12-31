@@ -1,6 +1,6 @@
 # Measurement foundations
 
-Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
+Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. Use [evidence and coverage](03-Evidence/) to decide how much of that population is measured. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
 
 - [Why can exactly 23 views be a subtotal?](01-Observation/01-Owner-discovery-and-membership.md#4-reproduce-the-two-readings)
 - [Which description and provider state belong to the day?](01-Observation/02-Provider-state-and-description.md)
@@ -10,5 +10,7 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Can a file amount disappear at the same commit count?](02-Git-measurement/02-History-replacement-and-verification.md#3-reproduce-the-three-answers)
 - [Why can a copy increase stock without adding text?](02-Git-measurement/03-File-stocks-and-change-operations.md#4-worked-changes)
 - [How can a count of 52 be exact and a subtotal?](02-Git-measurement/05-Material-roles-and-aggregation.md#3-what-can-an-unknown-change)
+- [What does each field count?](03-Evidence/02-Metrics-and-controls.md)
+- [Why can three numbers from three repositories leave the sum incomplete?](03-Evidence/01-Amounts-and-coverage.md#2-two-denominators)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
