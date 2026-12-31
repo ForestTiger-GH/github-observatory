@@ -3,16 +3,16 @@
 - **Status** — ACTIVE
 - **Layer** — Science, before assembly
 - **Phase** — Bounded current-system comparison
-- **Subject** — Time and Audience through publication and the reader
+- **Subject** — Temporal alternatives and audience limits
 - **Evidence cut** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H)
-- **Method** — 04 reconciled 09 at `2cd857fa` and 05 discovery. Continue 06, then 11.
+- **Method** — 04 reconciled the census and discovery at `2a6af0aa`. Continue 06 under the contracts in coverage/RSL-001, then 11.
 
 ## Established
 
-See coverage/SRC-001 for research editions, coverage/RSL-001 for study boundaries and full-source reading credit, verification/EVD-001 for the archive census. All current partitions and the preserved daily-v2 tree passed the stated structural checks. Those checks share production decoding. No independent review or substantive publication yet.
+Coverage/SRC-001 binds editions. RSL-002 accounts for CS03, CS08 and CS09. Verification/EVD-001 and EVD-002 cover archive structure, reachable Traffic transitions, reader reconstruction and 66 isolated comparisons. Use these as bounded evidence. Independent review, wider synthesis and edition placement remain open.
 
 ## Next action
 
-Verify the last program write and compare inputs against H. CS03, CS08 and CS09 have been read to their ends. Complete their extraction against d0119ec7, the freeze at b1b11942 and the exception at b471bf76. Reconcile all 26 subsequent normal collection changes with H and challenge days 14 and 15, zeros, missing targets and changed clocks in isolated fixtures. Extend through the query and audience chart.
+Verify the last program write and compare affected inputs with H. Read TIME and CS06 from line 1 through their SRC-001 ends and the CS06 amendment. Compare observation-day attribution, late stamps and the 14-day rule with RSL-002. Challenge audience list admission and reading across access changes against sources, observatory, daily, analytics and the corresponding tests.
 
-The wider 06 studies, full reading and 11 map remain open. No layer has passed review. Rebind only affected evidence.
+No independent or layer verdict. Preserve unresolved source behavior and disclosure questions for their owners. No product operations.
