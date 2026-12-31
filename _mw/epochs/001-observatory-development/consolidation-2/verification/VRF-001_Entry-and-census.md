@@ -1,0 +1,19 @@
+# Entry and source accounting
+
+## Recovery decision
+
+At the maintainer's activation, the API head and local Git agreed on H as defined in coverage/SRC-001. Its only parent is the preparation anchor. The single intervening change affected 18 paths in the workspace routing, program and reader navigation. There were seven navigation files under docs, nine program files and no established substantive edition, interrupted review or unidentified write. The initial READY posture was accurate. Historical completion in the September agenda covers that cycle only. The authorized operation is candidate documentation in the two commissioned roots.
+
+The pilot head and the operative method head match the two full pins in METHOD-ROUTER. Keep both. Apply the pilot work contracts under the local passport. Use the coordination and knowledge practices as aids to recovery and source accounting. The operative draft's applicability, authority and claim-specific evidence requirements remain distinct from candidate continuity, lineage and conservation techniques. No subject-specific institutional rule follows from the portfolio labels.
+
+## Census self-check
+
+Criterion for 09 was exact coverage of the epoch research tree, traceable editions and explicit reliance limits. Compare recursive H and preparation trees. Subtract the agenda and three navigation routes. Match all 15 numbered keys in both the agenda and guide, require exactly 13 DONE study rows and verify the shared historical product ID in every CS member. Check the separate results against the six dated groups in BASELINE. Compare the multiset of indexed blobs against the full remaining tree and reverse each row to a unique file. Recount physical lines and compare the edition chain with the reversed per-path Git log. Compare every historical path under research with the cut. Reject missing, duplicated and substituted rows even at equal cardinality.
+
+All 29 round trips matched. The three invalid multiset probes failed as expected. There are 32 substantive representations across those 29 works. Earlier representations require a change assessment, not an additional vote. The initial navigation check resolved 43 local links from docs and 22 from the program, including destination files and simple heading fragments. This does not test meaning or discover unlinked requirements.
+
+Supplementary public Observatory issue and pull lists returned the same three merged items, each with zero issue and review comments and an empty review list. Their descriptions and reachable merges give a route to the initial closed-day contract (#1, b71823ac), later buffer and file-count qualifications (#2, 238727c6) and profile routing (#3, c2874140). The second mentions a removed backfill. Its claim of removal cannot supply the discarded evidence. No general conclusion about discussions, commit comments, inaccessible history or operation follows.
+
+## Use decision
+
+Accept SRC-001 for lookup, ordered reading and change detection in this program. This author check has no independent reviewer. It does not establish source truth, independent origins, exhaustive claim extraction, an active tariff, or Science readiness. Proceed to actual-system discovery across the current archive, code, contracts, tests and display paths. Hold substantive publication until the prerequisites in PROGRAM are met.
