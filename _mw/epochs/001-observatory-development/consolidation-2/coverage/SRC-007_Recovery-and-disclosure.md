@@ -1,9 +1,12 @@
 # Recovery and disclosure evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `04-Recovery-and-disclosure/`. Primary groups here — REC1, REC2, REC3. Recheck changes against O for expiry, G for object meaning and E for any altered evidence.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `04-Recovery-and-disclosure/`. Primary groups here — REC1, REC2, REC3, REC4, PUB1, PUB2, PUB3, PUB4, EX1, EX2, EX3, EX4. Recheck changes against O for expiry, G for object meaning and E for any altered evidence.
 
 - R01 = `01-Source-opportunities-and-budgets.md`
 - R02 = `02-Pins-progress-and-verification.md`
+- R03 = `03-Competing-writes-and-publication.md`
+- R04 = `04-Lost-replies-and-checkpoints.md`
+- R05 = `05-Visibility-retention-and-disclosure.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -16,3 +19,17 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `04-Recovery-and
 | R02.3 | REC3, GR2 | Code materials.py 712–731, 792–817, 1134–1177 and 1220–1355, reconstruct.py _prepare_archive and 1000–1089, verify.py 555–635 and 696–736. E24 §2. | Contrast prefix, ranges and verified dates. Exclude reuse after incompatible order and distinguish lock scope from remote preservation. |
 | R02.4 | REC3, GR3, CV3 | Code reconstruct.py 197–355, observatory.py 1023–1067. E13 Holding the grade fixed and E24 §3. | Keep same-basis regression and incomparable partial support. No measured incident or automatic rule for combining amounts. |
 | R02.5 | REC3, CV4, PUB2 | Code verify.py 104–166, 311–637, 676–752 and backfill.py 35–57, 149–273, 282–397, reconstruct workflow. E11, E13, E24 §§2–3. | Separate sampling, full receipt, missing control, out-of-range effects and package outcomes. Preserve shared dependencies and explicit population limits. |
+| R03.1 | PUB1, REC1 | S observatory.py 384–628. H observatory.py run_collection and collect, publish.py ADMITTED and _report, collect workflow. E2 Scheduled observations, E9 Decision surface and E24 §1. | Keep exits, retained controls, eligibility and outcome separate. No per-attempt attribution from run dates. |
+| R03.2 | PUB1, PUB2, REC1 | Code observatory.py 1374–1479 and publish.py 296–416, 447–652 and 749–798. E2, E11, E20 and E24 §4. | Retain exact attempt and file boundaries. Two syntactically valid IDs can differ. The January changes distinguish an eligible repair from source fidelity. |
+| R03.3 | PUB2, PUB3 | Code publish.py BASE_DEPENDENCIES, ANALYTICAL_RULES and 657–822. E11 Normal publication. K1 §§1–2 and primary Git evidence G1. | Keep compatible movement and strict-base alternative separate. Exclude semantic safety of every path exception and any guarantee of exclusive access. |
+| R03.4 | PUB2, PUB3, REC3 | Code publish.py 823–1183, metadata_archive.py 225–287 and backfill.py 212–226. E11 Historical delta, E13, E24 §4. K1 G1. | Keep direct evidence on both sides of a range and recheck adjacent anchors. Distinguish same group, different scope and cross-file stock. No real rewind asserted. |
+| R03.5 | REC4, PUB4 | Collect workflow publication and chart guards, reconstruct workflow, readme_data.py read_dashboard. E2 Reader reconstruction, E14, E16. | Preserve last released and newly derived readings. A successful report cannot pin the displayed image. Recheck Q on a changed render input. |
+| R04.1 | PUB3 | Code publish.py 657–671 and 749–821. K1 §§1–2 and dated Git evidence G1–4, E11, E24 §5. | Keep distinct evidence requirements and the failure of a Boolean ancestor test as a negative witness. |
+| R04.2 | PUB3 | In-article nine-node derivation. K1 §2 dual enumeration, public Git parent relation G1–3 and E24 §5. | Retain alternatives including skipped tips, selected merge value, restoration and removal. Restrict universal conclusions to the stated movement guarantees. |
+| R04.3 | PUB3, PUB4, REC4 | Code publish.py 576–652 and 749–821, analytics.py query and readme_data.py read_dashboard. E20 and E24 §4. K1 §§1,4 and H2. | Combine acquisition, current typed effect and release without inferring a second acquisition right. Preserve earlier zero and sibling controls. |
+| R04.4 | PUB3, REC3 | Code state.py 296–345, publish.py 733–747 and observatory.py 1487–1534. Collect workflow save gate, E11 Protected progress, K1 §3 and E24 §5. | Bind first projection, later eligibility and mixed-file failure separately. The five-guard model is illustrative. |
+| R04.5 | PUB3, EX1 | Code state.py 33–38 and 392–470. K1 §3 and dated protocol evidence H1–4, E11 and E24 §5. | Distinguish create-only, concealed presence, matching generation, uncertain write and unavailable store. No joint transaction or service guarantee. |
+| R05.1 | EX1, EX4 | Root rules 1, 3–9, 12 and 15. Schema and E3, E4, E17 and E19 operating surfaces. | Keep transient measurement, stored evidence and conditional interpretation distinct. New primitive or attribution questions have no acquisition grant. |
+| R05.2 | EX1, EX2 | Code sources.py top_items, observatory.py _provider_snapshot and analytics.py query. E3 visibility checks, E4 and E19. | Reconcile historical readability with the authority limit in QST-001 D1. No observed transition or new distribution permission. |
+| R05.3 | EX1, EX2 | S github_api.py 17–23 and 51–78. Code native_work.py 24–35, 85–291, materials.py 929–952, 1085–1115, backfill_diagnostics.py 208–395, backfill.py 175–410, reconstruct workflow. E9, E13, E19 and E24 §6. | Preserve restricted output and protection limits. Extra fields, linked coordinates and crash cleanup need their own checks. |
+| R05.4 | EX3, EX4, PUB4 | Root rules 3–7 and 12, E15, E16, E19, arithmetic in article and E24 §6. QST-001 D1–D3. | Preserve subtraction under exact additive coverage only. Review actual delivered combinations and distinct access acts before any extension. |

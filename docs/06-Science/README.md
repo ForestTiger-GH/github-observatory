@@ -16,5 +16,8 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Why can an edit on 31 December require preserving a second file?](03-Evidence/04-Confirmations-ranges-and-corrections.md#2-a-correction-at-a-year-boundary)
 - [How can a smaller two-file delivery take more space than the archive?](03-Evidence/05-Daily-extracts-and-reversible-storage.md#5-space-comparisons-with-an-explicit-denominator)
 - [Can a recovered interval still have unknown amounts?](04-Recovery-and-disclosure/02-Pins-progress-and-verification.md#5-what-verification-establishes)
+- [Can a failed job leave a correct new observation?](04-Recovery-and-disclosure/03-Competing-writes-and-publication.md)
+- [What is known when the reply is lost?](04-Recovery-and-disclosure/04-Lost-replies-and-checkpoints.md#3-reconcile-the-january-correction)
+- [Can a hidden row be recovered from two authorized totals?](04-Recovery-and-disclosure/05-Visibility-retention-and-disclosure.md#4-the-actual-information-delivered)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
