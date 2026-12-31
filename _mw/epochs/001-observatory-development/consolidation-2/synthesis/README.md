@@ -11,4 +11,10 @@ Use the [theme contracts](../coverage/RSL-005_Theme-contracts.md) at 888d0c6afc3
 - [File stocks, operations and text](RESE-SYN-005_File-stocks-operations-and-text.md) separates path multiplicity, endpoint comparisons and interpretation.
 - [Evidence for totals and zeros](RESE-SYN-006_Evidence-for-totals-and-zeros.md) tests exactness and empty scopes against the catalog.
 
+## Preservation and recovery
+
+- [Sparse evidence and corrections](RESE-SYN-007_Sparse-evidence-and-corrections.md) compares reversible and selective transformations.
+- [Evidence after interruption](RESE-SYN-008_Evidence-after-interruption.md) distinguishes retained facts, reusable work and fresh acquisition.
+- [Branch effects and checkpoint trust](RESE-SYN-009_Branch-effects-and-checkpoint-trust.md) separates acceptance, effectiveness, acknowledgment and restart.
+
 Use these results for cross-theme reconciliation. They do not establish an accepted scientific edition or a product change.
