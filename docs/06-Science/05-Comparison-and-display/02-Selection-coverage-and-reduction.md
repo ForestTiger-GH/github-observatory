@@ -57,7 +57,7 @@ The first observed row cannot yield average bytes per file across all 39. In the
 
 ## 3. Freshness of a historical answer
 
-**3.1.** A Git quantity requires a complete dated census or a qualifying empty reconstruction range. Direct evidence takes precedence over an inferred range. A flow range can support empty history. A history range alone cannot establish file changes. Inspect the channel membership proof and its connection to the amount. An earlier dated flow without a basis can be readable under its weaker historical conditions.
+**3.1.** Commit counts and file-change flows require a complete dated census or a qualifying empty reconstruction range. A file stock uses its own state evidence under §2. For example, a failed history walk after head resolution can leave a directly measured tree usable without a commit count. The reader rejects a `history_after` condition on a stock. Direct evidence takes precedence over an inferred range. A flow range can support empty history. A history range alone cannot establish file changes. Inspect the channel membership proof and its connection to the amount. An earlier dated flow without a basis can be readable under its weaker historical conditions.
 
 **3.2.** A `history_after` condition asks for verification **at or after** a timezone-aware instant. For eligible evidence use the applicable channel or census clock and any qualifying refresh ranges covering the event date. A later partition may hold the refresh. A flow with no comparable membership proof has no qualifying clock on that path. Where a scope fails the requested threshold its amount cannot contribute as verified.
 
@@ -67,7 +67,7 @@ The first observed row cannot yield average bytes per file across all 39. In the
 
 **4.1.** Distinguish a stored joint tuple, a read-time label and a provider language. A complete unfiltered scalar can lack the detail needed for a filter. A full tuple can have its own narrower control. Adding a group label implied by an already specified type or role should leave access to that control intact. The December reader removes a consistent redundant group constraint.
 
-**4.2.** On December 30, the file-type language and format maps each covered 112 type keys. Including an unknown bin yielded 43 language bins and 18 format bins. Each partition reproduced 38,238 observed files, 5,548,740,631 observed bytes and 2,800 non-merge file operations. Only 16 language and 13 format bins had positive file counts. Conservation of a total does not verify each assignment.
+**4.2.** On December 30, the file-type language and format maps each covered 112 type keys. The [classification maps](../02-Git-measurement/05-Material-roles-and-aggregation.md#2-a-new-interpretation-or-a-new-measurement) return `unknown` for either missing key. Counting that bin once yields 43 language bins (41 named, `none` and `unknown`) and 18 format bins (17 named and `unknown`). Each partition reproduced 38,238 observed files, 5,548,740,631 observed bytes and 2,800 non-merge file operations. Only 16 language and 13 format bins had positive file counts. Conservation of a total does not verify each assignment.
 
 **4.3.** The December reader compares labels literally. These selections use the same December 30 population.
 
