@@ -165,13 +165,15 @@ class PortfolioClassificationTests(unittest.TestCase):
     def test_explicit_and_unassigned_other_repositories(self):
         groups = load_repository_groups()
         self.assertEqual({key: len(members) for key, members in groups.sectors.items()}, {
-            "platforms": 5, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 14,
+            "platforms": 6, "intelligent_architecture_infrastructure": 2, "cognitive_engineering": 15,
             "data": 3, "business": 3, "trading": 5, "others": 3,
         })
         self.assertEqual(groups.chart_labels["platforms"], "Platforms & Systems")
         self.assertEqual(groups.sector("1169689333"), "platforms")
         self.assertEqual(groups.sector("1457151892"), "platforms")
         self.assertEqual(groups.sector("1144531837"), "platforms")
+        self.assertEqual(groups.sector("1518780296"), "platforms")
+        self.assertEqual(groups.sector("1518496066"), "cognitive_engineering")
         self.assertEqual(groups.sector("990158962"), "trading")
         self.assertEqual(groups.sector("1169689579"), "trading")
         self.assertEqual(groups.sector("1423739485"), "trading")
@@ -225,7 +227,8 @@ class PortfolioClassificationTests(unittest.TestCase):
         self.assertEqual(groups.projects_for("1463067557"), ("private",))
         self.assertEqual(groups.projects_for("1341646865"), ())
         self.assertEqual(methodology, {"1341646865", "1353779596", "1414868554", "1423739485"})
-        self.assertEqual(len(extended), 15)
+        self.assertEqual(len(extended), 16)
+        self.assertIn("1518496066", extended)
         self.assertTrue(methodology < extended)
         self.assertEqual(groups.cohort_members("capital_management", "methodology"), capital | methodology)
         knowledge = groups.material_views["cognitive_knowledge_bases"]
