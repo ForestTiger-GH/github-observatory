@@ -3,16 +3,16 @@
 - **Status** — ACTIVE
 - **Layer** — Science, before assembly
 - **Phase** — Bounded study feeding an open theme map
-- **Subject** — Git evidence, snapshot selection and changing membership
+- **Subject** — File work, classification and text measurement
 - **Evidence cut** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H)
-- **Method** — 04 reconciled population at `7afe4e55`. Use 06 for the Git comparison, then update 11.
+- **Method** — 04 reconciled the initial map at `7d683f4b`. Continue under 06 and update 11.
 
 ## Established
 
-Coverage/SRC-001 binds editions and SRC-002 owns reading cursors. RSL-001 sets the current-system boundaries. RSL-002 through RSL-004 have bounded day, audience and population evidence. RSL-005 maps 13 fully read works and 16 reservations to 13 contracts. Its source keys, reading states, theme references and CS14 line coverage passed an author cross-check. The map is usable for directing study only.
+Coverage/SRC-001 binds editions and SRC-002 owns reading cursors. RSL-005 now routes 15 fully read works and 14 reservations. RSL-006 with verification/EVD-005 distinguishes event time from first-parent state and proven replacement from cold replay. The 5,120 date comparisons on one topology agreed. Eleven history tests passed. Author checks only.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H. Read CS04 and CS05 from line 1 at the SRC-001 blobs. Compare S to the H graph, provider and Git snapshots using scripts/history.py, observatory.py from 551, native_work, reconstruction and applicable tests. Challenge changed membership with equal counts, first-parent selection, empty and incomplete history. Update the actual unit routes in RSL-005 with SRC-002.
+Verify the last write against main and assess changes relative to H. Continue the Material study in RSL-001 from scripts/materials.py 206–737 and 890–1378, applicable classification rules and tests. Compare paths, repeated blobs, endpoints, disabled and unsupported text, edit versus full size, file operations and both object formats. Bind the findings to CS04, CS05, GROUP and the later design studies at their actual reading cursors.
 
-Author checks only. The tie, partial discovery and taxonomy cases remain with Repair, Query and Display. Full extraction, thematic and global synthesis, placement and all six layer checks remain open.
+Conservation and Repair retain the overlapping refresh, partial scan and catalog tie cases. Full extraction, thematic and global synthesis, placement and all six layer checks remain open.

@@ -38,6 +38,8 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | CS01 | P1 on distinct authority, collector boundary, old negative findings and new derived use. | Comparison → Exposure, Display |
 | CS02 | P1–P4 on ID, membership, collision, mutable registry and observer. P5 tests a new limit at H. | Population → Coverage, Recovery, Publication |
 | CS03 | T1, T2, T6 on attribution, event filtering, former stamps and refresh. Compare A1–A4. | Time → Audience, Reachability, Conservation |
+| CS04 | RSL-006 G1–G3. Head versus absent reference, tree truncation and recovery, reported language bytes versus missing rows. | Material → Reachability, Coverage, Conservation |
+| CS05 | RSL-006 G1, G2, G4–G5. Unpinned old pagination, stock versus event cutoff, changed membership, sparse dates and verification. | Reachability → Material, Time, Recovery, Coverage |
 | CS06 | A5–A6 and the change of claim between both editions. Challenge stale series and censoring separately. | Audience → Coverage, Exposure, Comparison |
 | CS08 | T3–T4 on timer, observed run, workflow serialization and uncertain delay. | Time → Recovery, Publication |
 | CS09 | T4–T6 and current admission cases in RSL-002. Former mixed status collision, reruns, backfill, first evidence and dated repair. | Recovery → Audience, Conservation, Publication |
@@ -67,8 +69,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 
 | Source | First challenge | Applicable themes |
 | --- | --- | --- |
-| CS04 | Stock fallback and language observations | Material, Reachability, Coverage |
-| CS05 | Rebuilt reachable history and changing sparse dates | Reachability, Material, Time, Recovery |
 | CS07 | Failure propagation across independent families | Recovery, Coverage, Exposure, Publication |
 | CS10 | Consistency tests and ambiguous emptiness | Conservation, Coverage, Audience |
 | CS11 | Reconstruction of request models and scaling limits | Recovery, Reachability, Material |
@@ -91,4 +91,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 29 keys, including 16 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 29 keys, including 14 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
