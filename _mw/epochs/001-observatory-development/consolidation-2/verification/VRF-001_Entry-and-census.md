@@ -14,6 +14,12 @@ All 29 round trips matched. The three invalid multiset probes failed as expected
 
 Supplementary public Observatory issue and pull lists returned the same three merged items, each with zero issue and review comments and an empty review list. Their descriptions and reachable merges give a route to the initial closed-day contract (#1, b71823ac), later buffer and file-count qualifications (#2, 238727c6) and profile routing (#3, c2874140). The second mentions a removed backfill. Its claim of removal cannot supply the discarded evidence. No general conclusion about discussions, commit comments, inaccessible history or operation follows.
 
+## Delta check at N
+
+Immediately before the material study write, the parent moved from 9e154b7b to N. A fast-forward preserved the research addition. The result route includes commissioned studies outside the September agenda. Repeat both directions of the membership check at N and compare each previously registered blob at H. There is one extra blob and no displaced entry among 34 paths, including the same four controls. All 30 keys resolve, including the new RECORD reservation. Removing, duplicating or substituting a member fails equality with the new tree.
+
+The RECORD study uses the 7afe4e55 reader and archive. Compare H to that revision and N outside research and this program. There is no product or data change. Keep the existing observations. Reopen the coverage of derived daily tables, publication choices and physical conservation, including the relationship to the late-view calculation. The commission and method are unchanged. Admit the delta for source accounting and further challenge only.
+
 ## Use decision
 
 Accept SRC-001 for lookup, ordered reading and change detection in this program. This author check has no independent reviewer. It does not establish source truth, independent origins, exhaustive claim extraction, an active tariff, or Science readiness. Proceed to actual-system discovery across the current archive, code, contracts, tests and display paths. Hold substantive publication until the prerequisites in PROGRAM are met.

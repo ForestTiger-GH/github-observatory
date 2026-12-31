@@ -23,7 +23,7 @@ Each study compares declared rules, implemented branches, recorded evidence and 
 
 ## Extent and limits
 
-The initial scan covered H's 1,645 paths by top-level responsibility. It compared the starting questions with current contracts and guides and checked the reverse route from archive shapes, imports, test names and public outputs. Python syntax trees covered 23 runtime modules (12,983 lines) and 19 test modules (5,848 lines, 272 functions named test_*). All six classification JSON files parsed. The 16 embedded image paths matched the 16 PNG files and signatures. None of these structural checks proves correct rendering or test success.
+The initial scan covered H's 1,643 paths by top-level responsibility. It compared the starting questions with current contracts and guides and checked the reverse route from archive shapes, imports, test names and public outputs. Python syntax trees covered 23 runtime modules (12,983 lines) and 19 test modules (5,848 lines, 272 functions named test_*). All six classification JSON files parsed. The 16 embedded image paths matched the 16 PNG files and signatures. None of these structural checks proves correct rendering or test success.
 
 Read in full at this checkpoint were the root and workspace instructions, root guidance and schema, program and navigation, profile, classification and operation guides, both workflows, Git attributes and ignore rules, rendering pin, collect, daily, metrics, sources, metadata and metadata_archive. Remaining implementation and test texts have only discovery or selected-range credit unless scoped records state more. For all full-source references the exact blob is H plus its path. Subsequent records own extraction. See verification/EVD-001 for the exhaustive structural pass.
 

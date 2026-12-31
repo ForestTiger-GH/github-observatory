@@ -1,6 +1,6 @@
 # Research membership and lineage
 
-The epoch research route at Observatory `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H) is frozen for source accounting. Its recursive tree `9dc8e675738bfe6e5b73763ea5b43c7c53643b68` is identical to the preparation cut. The 29 works below are inputs for challenge. No status here admits a product decision or a scientific conclusion.
+The epoch research route at Observatory `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H) is frozen for source accounting. Its recursive tree `9dc8e675738bfe6e5b73763ea5b43c7c53643b68` is identical to the preparation cut. The original 29 works and the separately dated addition below are inputs for challenge. No status here admits a product decision or a scientific conclusion.
 
 ## Resolution and scope
 
@@ -50,6 +50,14 @@ The four September uploads are Russian originals. Render their claims in English
 | VALUE | `019e1cd6cd5a` | 531 | effa4876 | 9 Dec reference work proposal, compare STRESS against the same change evidence |
 | RATE | `64fc308b7062` | 83 | 1a25cd7b → 473d24bd | 30 Dec dated valuation, revised pre-3 December treatment, reuses VALUE and STRESS |
 | PRICE | `b5e7f3db5965` | 157 | 772d5ed2 | 30 Dec provider price and efficiency research, check common rate sources with RATE separately from owner dates |
+
+## Late addition at N
+
+Use `9bfb5976e21db944e493326e408f939b25d20bb5` (N) for the additional representation below. Its research tree is `b35cf2a59594af68246cc405465fe6ec52a9c29b`. The difference from H consists solely of this new result. Resolve the row with N in place of H in the procedure above. All 29 H entries and the four control routes retain the same blobs. The result route permits this addition without a numbered September agenda item. The combined reading universe through N is 30 works in 33 substantive representations. H remains the product and data cut.
+
+| Key | Blob | End | Editions | Concern, evaluation cut and dependence |
+| --- | --- | ---: | --- | --- |
+| RECORD | `feb490ea67a1` | 419 | 9bfb5976 | 31 Dec daily activity projection and storage experiment at 7afe4e55. Reuses H archive, reader and time boundary, compare COMPACT and EVD-002. New research proposal only. |
 
 ## Status and re-entry
 

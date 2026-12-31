@@ -1,6 +1,6 @@
 # Theme contracts for explaining Observatory evidence
 
-**Working map under 11.** Use SRC-001 at H to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. It stays open while material extraction continues. A route is neither a conclusion nor a proposed directory.
+**Working map under 11.** Use SRC-001 at H and its explicit N addition to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. It stays open while material extraction continues. A route is neither a conclusion nor a proposed directory.
 
 ## What makes a unit material
 
@@ -38,15 +38,15 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | CS01 | P1 on distinct authority, collector boundary, old negative findings and new derived use. | Comparison → Exposure, Display |
 | CS02 | P1–P4 on ID, membership, collision, mutable registry and observer. P5 tests a new limit at H. | Population → Coverage, Recovery, Publication |
 | CS03 | T1, T2, T6 on attribution, event filtering, former stamps and refresh. Compare A1–A4. | Time → Audience, Reachability, Conservation |
-| CS04 | RSL-006 G1–G3. Head versus absent reference, tree truncation and recovery, reported language bytes versus missing rows. | Material → Reachability, Coverage, Conservation |
-| CS05 | RSL-006 G1, G2, G4–G5. Unpinned old pagination, stock versus event cutoff, changed membership, sparse dates and verification. | Reachability → Material, Time, Recovery, Coverage |
+| CS04 | RSL-006 G1–G3 and RSL-007 M1, M3. Head versus absent reference, tree truncation and recovery, reported language bytes versus missing rows. | Material → Reachability, Coverage, Conservation |
+| CS05 | RSL-006 G1, G2, G4–G5 and RSL-007 M2, M6. Unpinned old pagination, stock versus event cutoff, changed membership, sparse dates and verification. | Reachability → Material, Time, Recovery, Coverage |
 | CS06 | A5–A6 and the change of claim between both editions. Challenge stale series and censoring separately. | Audience → Coverage, Exposure, Comparison |
 | CS08 | T3–T4 on timer, observed run, workflow serialization and uncertain delay. | Time → Recovery, Publication |
 | CS09 | T4–T6 and current admission cases in RSL-002. Former mixed status collision, reruns, backfill, first evidence and dated repair. | Recovery → Audience, Conservation, Publication |
 | CS12 | A6–A8 on permitted surfaces, changing visibility and undemonstrated secret scope. Native handling still open. | Exposure → Population, Audience, Recovery, Display |
 | CS13 | P1, P6, historical cold routes, stale outputs and time disputes. Reuses CS01, CS03, CS06, CS08 and CS09. Earlier proposals remain to be tested. | Comparison → Time, Audience, Display, Valuation |
 | TIME | A1–A4 on two-date attribution, window ambiguity and layout alternatives. | Time → Audience, Conservation, Display |
-| GROUP | P6–P8 on IDs, cohort union, pending versus residual assignment, qualification and visual alternatives. | Comparison → Population, Material, Exposure, Display |
+| GROUP | P6–P8 on IDs, cohort union, pending versus residual assignment, qualification and visual alternatives. RSL-007 M4–M5 on the absent mixed-commit split and the scope of public labels. | Comparison → Population, Material, Exposure, Display, Valuation |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -81,6 +81,7 @@ These are discovery assignments only. Replace each row with routes for the actua
 | TECH | Companion mechanisms and failure dependencies | Recovery, Publication, Conservation, Reachability |
 | PUBLISH | Daily design versus later conflict behavior | Publication, Recovery, Exposure, Conservation |
 | COMPACT | Proposed compact facts, exceptions and later cutovers | Conservation, Coverage, Material, Comparison |
+| RECORD | Dated projection, missing amounts and lossless file reconstruction at N | Comparison, Conservation, Coverage, Exposure, Publication, Display, Audience |
 | VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
 | PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
 
@@ -91,4 +92,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 29 keys, including 14 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 30 keys, including 15 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.

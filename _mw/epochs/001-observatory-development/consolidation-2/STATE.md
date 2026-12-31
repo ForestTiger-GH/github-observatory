@@ -3,16 +3,16 @@
 - **Status** — ACTIVE
 - **Layer** — Science, before assembly
 - **Phase** — Bounded study feeding an open theme map
-- **Subject** — File work, classification and text measurement
+- **Subject** — Compact evidence, coverage and corrections
 - **Evidence cut** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H)
-- **Method** — 04 reconciled the initial map at `7d683f4b`. Continue under 06 and update 11.
+- **Method** — 04 reconciled the graph work at 9e154b7b. Continue under 06 and update 11.
 
 ## Established
 
-Coverage/SRC-001 binds editions and SRC-002 owns reading cursors. RSL-005 now routes 15 fully read works and 14 reservations. RSL-006 with verification/EVD-005 distinguishes event time from first-parent state and proven replacement from cold replay. The 5,120 date comparisons on one topology agreed. Eleven history tests passed. Author checks only.
+[SRC-001](coverage/SRC-001_Research-lineage.md) binds editions and [SRC-002](coverage/SRC-002_Reading-and-use.md) owns reading cursors. [RSL-005](coverage/RSL-005_Theme-contracts.md) routes 15 fully read works and 15 reservations after the one research addition at 9bfb5976 (N). [RSL-007](coverage/RSL-007_Material-units-and-classification.md) and [EVD-006](verification/EVD-006_Material-challenges.md) reconcile path, blob, operation and text units in both object formats. Both controls agree with the corresponding quantities across 4,394 direct channel scopes. Daily tuples lose mixed-commit attribution. Thirty material tests passed. RSL-001 now uses the correct leaf count at H. Author checks only.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H. Continue the Material study in RSL-001 from scripts/materials.py 206–737 and 890–1378, applicable classification rules and tests. Compare paths, repeated blobs, endpoints, disabled and unsupported text, edit versus full size, file operations and both object formats. Bind the findings to CS04, CS05, GROUP and the later design studies at their actual reading cursors.
+Verify the last write against main and assess changes relative to H. Open the Encoding contract in RSL-001. Read CS10, COMPACT and RECORD from line 1 per SRC-001, compare S, 2900d6ed and H. Check metrics and daily against the archive and challenge confirmation preservation, overlap and partial controls in isolated examples. Bind findings in RSL-005 and update SRC-002.
 
-Conservation and Repair retain the overlapping refresh, partial scan and catalog tie cases. Full extraction, thematic and global synthesis, placement and all six layer checks remain open.
+Recovery and Repair retain the partial scan, classification, catalog tie and renewal cases. Full extraction, thematic and global synthesis, placement and all six layer checks remain open.
