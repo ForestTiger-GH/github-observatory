@@ -3,12 +3,15 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from github_api import GitHubAPIError
 from history import HeadResolution, group_commits, history_fields, list_commits, native_groups, plan_dirty_days, resolve_head
 from materials import GitObjects
+from native_work import NativeWork
 
 REPO = {"id": "1", "full_name": "example/project"}
 
@@ -34,6 +37,19 @@ class Client:
     def graphql(self, query, variables):
         self.calls.append((query, variables))
         return next(self.values)
+
+
+class NativeRepositoryFormatTests(unittest.TestCase):
+    def test_new_object_store_matches_the_pinned_commit_before_fetch(self):
+        native = NativeWork("", time.monotonic() + 30)
+        self.addCleanup(native.close)
+        for width, expected in ((40, "sha1"), (64, "sha256")):
+            with self.subTest(expected=expected), mock.patch.object(native, "_fetch") as fetch:
+                oid = "a" * width
+                path = native(REPO, oid)
+                fetch.assert_called_once_with(path, oid)
+                actual = subprocess.check_output(["git", "-C", str(path), "rev-parse", "--show-object-format"])
+                self.assertEqual(actual.decode().strip(), expected)
 
 
 class HistoryContracts(unittest.TestCase):

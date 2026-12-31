@@ -212,7 +212,8 @@ class NativeWork:
         try:
             if not initialized:
                 target.mkdir(mode=0o700)
-                self._run(["init", "--bare", "--template=", str(target)], target)
+                object_format = "sha256" if len(head_oid) == 64 else "sha1"
+                self._run(["init", "--bare", "--template=", f"--object-format={object_format}", str(target)], target)
             for name, value in (
                 ("remote.origin.url", url),
                 ("remote.origin.promisor", "true"), ("remote.origin.partialclonefilter", "blob:none"),
