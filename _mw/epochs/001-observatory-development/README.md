@@ -14,23 +14,17 @@ This scope is a research and development horizon, not pre-authorization to chang
 
 ## Current routes
 
-Research:
-
-`research/`
-
-Durable Research and related development Results:
-
-`research/results/`
+Use [Research](research/) for bounded studies and their [results](research/results/). The [documentation program](consolidation-2/) governs consolidation through Low-Level Design. Its checkpoint belongs to that program alone. The reference itself lives in the repository's `docs/` directory.
 
 ## Current commitments
 
-The epoch currently commits only to:
+The following commitments apply throughout the epoch.
 
-1. preserve a clear boundary between Research/Work history and current repository truth;
-2. keep substantive Results durable and recoverable;
-3. preserve source identity, Baselines, evidence, uncertainty, and limits where material;
-4. avoid speculative workspace structure;
-5. route any proposed Product, schema, collector, or operational change through its proper current owner and Authority.
+1. Preserve a clear boundary between Research/Work history and current repository truth.
+2. Keep substantive Results durable and recoverable.
+3. Preserve source identity, Baselines, evidence, uncertainty, and limits where material.
+4. Avoid speculative workspace structure.
+5. Route any proposed Product, schema, collector, or operational change through its proper current owner and Authority.
 
 ## Closure
 

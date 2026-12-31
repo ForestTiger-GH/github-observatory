@@ -4,43 +4,17 @@
 
 The Engineering Subject is the bounded development of **GitHub Observatory** as a compact, recoverable system for observing GitHub repositories and preserving evidence about their state and activity.
 
-This workspace is the Work plane. It does not replace the repository's current Product, collection, or data-semantics owners. Repository operating rules remain in `AGENTS.md`; stored-field semantics remain in `SCHEMA.md`; canonical collected observations remain under `observations/`.
+This workspace is the Work plane. It does not replace the repository's current Product, collection, or data-semantics owners. Use `AGENTS.md` for operating rules, `SCHEMA.md` for stored-field semantics and `observations/` for the canonical evidence.
 
-## Bootstrap Work Architecture
+## Work architecture
 
-**Architecture identity:** GO-WA-001  
-**Status:** ACCEPTED BOOTSTRAP ARCHITECTURE  
-**Formed under:** MADARAII-01 — Engineering Work Architecture Formation  
-**Instruction baseline:** ForestTiger-GH/MADARAII main@37d4115d715554625da3123a186f44218fb1f8bc  
-**Pre-realization baseline:** ForestTiger-GH/github-observatory main@32cdb7d02bdf2ac5c18f6597319fa62832bb6ab8
+The GO-WA-001 operating architecture retains one workspace and one active epoch. The local passport is `_mw/AGENTS.md`. A bounded consolidation program now needs durable continuation, traceable decisions and a reader-facing reference. Research and its completed assessments stay at their existing locations.
 
-This passport owns the bootstrap Engineering Work Architecture. No separate Work Architecture artifact is justified at bootstrap.
-
-### Purpose
-
-Establish one cold-recoverable Development Epoch for bounded Research and development of GitHub Observatory without prematurely creating a larger process, Knowledge, Product, Task, or interaction system.
-
-### Current architecture
-
-Committed now:
-
-- one explicit workspace front door;
-- one active Development Epoch;
-- one epoch-bound `research/` route;
-- one nested `research/results/` route;
-- explicit separation between Work/Research material and the repository's current Product/data owners.
-
-No current need justifies a dedicated Work State, Task registry, inbox/outbox, maintained Scientific Knowledge, Target WHAT/HOW, new schema layer, or other speculative workspace structure.
+The consolidation profile uses MADARAII and its example defaults at `b42dfc2721d4ed199e8196a2eb842011499c94b7`. Preserve the existing `_mw/epochs/` layout, short names for stable control documents and numbered English article paths. The consolidation assembly contract defines the design addresses and handoff rules. This selection concerns the documentation program only. The original workspace bootstrap used MADARAII `37d4115d715554625da3123a186f44218fb1f8bc`.
 
 ## Current Development Epoch
 
-Exactly one epoch is active:
-
-`_mw/epochs/001-observatory-development/`
-
-Purpose: research and develop GitHub Observatory while preserving the current repository contracts unless a separately commissioned and authorized Work changes them.
-
-Status: **ACTIVE / RESEARCH AND DEVELOPMENT**.
+The sole active epoch is `_mw/epochs/001-observatory-development/`. It covers research and development of GitHub Observatory while preserving current repository contracts unless the maintainer separately authorizes a change.
 
 ## Current owner routes
 
@@ -56,6 +30,8 @@ Status: **ACTIVE / RESEARCH AND DEVELOPMENT**.
 | Active epoch | `_mw/epochs/001-observatory-development/README.md` |
 | Research | active epoch `research/` |
 | Research / development Results | active epoch `research/results/` |
+| Documentation mandate and continuation | active epoch [consolidation program](epochs/001-observatory-development/consolidation-2/) and its single `STATE.md` |
+| Maintained engineering reference | `docs/` in the repository root, with candidate design and current behavior distinguished |
 
 A Research Result, directory listing, search result, generated view, or actor memory is not a replacement owner for current repository semantics.
 
@@ -70,30 +46,18 @@ A Research Result, directory listing, search result, generated view, or actor me
 
 For material development Work:
 
-1. read repository `AGENTS.md` and the relevant current owner such as `README.md` or `SCHEMA.md`;
-2. open this file explicitly;
-3. read the active epoch `README.md`;
-4. bind the exact Work kind, Subject, Baseline, Authority, expected Result, allowed effects, completion, and stop conditions;
-5. when a MADARAII is selected, read its current FOUNDATION, instruction, and matching EXAMPLE;
-6. widen into Research or Results only as required.
+1. Read repository `AGENTS.md` and the relevant current owner such as `README.md` or `SCHEMA.md`.
+2. Open this file explicitly.
+3. Read the active epoch `README.md`.
+4. Bind the exact Work kind, Subject, Baseline, Authority, expected Result, allowed effects, completion, and stop conditions.
+5. When a MADARAII is selected, read its current FOUNDATION, instruction, and matching EXAMPLE.
+6. For the documentation program, open the active epoch's `consolidation-2/STATE.md` and `PROGRAM.md`, then follow its current routes. For other work, widen into Research or Results as required.
 
-Do not hydrate or reorganize the whole repository by default.
+Resolve each owner against the selected commit. Check the actual branch, current instructions and affected dependencies before relying on an earlier checkpoint. If a route fails, recover the owner from the tree and Git history or hold the affected claim. No second workspace or parallel live state is needed.
 
-## Directory map
+## Program boundary
 
-```text
-_mw/
-├── AGENTS.md
-└── epochs/
-    └── 001-observatory-development/
-        ├── README.md
-        └── research/
-            ├── README.md
-            └── results/
-                └── README.md
-```
-
-No additional workspace surface is required at bootstrap.
+A start or resume request activates the documentation program. Its working records stay under `consolidation-2/` in the active epoch. The controller may establish candidate documentation baselines for this use. The program cannot change the collector, evidence, operating commitments or epoch status. The maintainer retains those decisions. Closing the documentation program leaves the epoch open.
 
 ## Research and Results policy
 
@@ -116,9 +80,6 @@ may_block_waiting_for_human = false unless explicitly commissioned
 
 ## Recovery and re-evaluation
 
-Cold recovery route:
-
-`AGENTS.md → _mw/AGENTS.md → active epoch README`.
+For recovery, follow `AGENTS.md → _mw/AGENTS.md → active epoch README` and the current state of the commissioned program.
 
 Selectively revise this architecture when a material new owner, lifecycle, coordination need, interaction channel, persistent Knowledge/Product surface, epoch transition, or routing ambiguity actually appears. Do not design those structures in advance.
-

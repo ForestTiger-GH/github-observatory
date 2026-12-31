@@ -1,0 +1,27 @@
+# Cross-system challenges
+
+Use neutral fixtures. These examples test the starting interpretation. Confirm or correct each expectation against the bound evidence and intended design. Add distinguishing cases for uncovered mechanisms, variants and interactions. Pass each through the relevant source, admissibility check, stored representation, reader, display and recovery step. Identify who decides, observable result, prohibited side effect, contrary evidence and the exact check. A narrated fixture is a design check, not an observed production run.
+
+| Case | What must be resolved |
+| --- | --- |
+| Identity and population | ID 11 changes name, a new ID later uses the old name and one discovery page fails. Follow both timelines. A label match cannot join them. A partial scan alone cannot establish absence. Re-evaluate the denominator when ID 11 belongs to two selected projects. |
+| Year boundary | A run starts on 1 January UTC and crosses midnight. Test 31 December, 1 January and the first partial week separately. Distinguish fixed acquisition cutoff, event time and axis padding. Compare the historical monthly start, reporting-year weekly reset and six-month daily window. |
+| Confirmed zero or gap | Compare a complete sparse zero, an unknown denominator, a partial subtotal of zero, an omitted bucket and an empty rolling list. Locate the proof authorizing each zero. The rendered distinction must survive aggregation. |
+| Late acquisition | A missing daily views bucket has an explicit omission. Compare exact later pairs at 14 and 15 closed days, a failed request, a different bucket, historical clones and a previously confirmed zero. Check all clock and visibility conditions. Refuse attempts to replace unrelated evidence. |
+| Unique audience | Two days report three unique viewers each. The same people could appear on both days. A total of six viewer-days cannot certify six distinct people. Compare two overlapping rolling lists and a list omitted after visibility changes. |
+| Changed graph | Two reachable sets have the same size but different membership. Correct the census while the replacement flow is deferred. Trace withdrawal, verification watermark, pending coverage, safe retry and the independent audience record. |
+| File work | A path changes twice on Monday and once on Tuesday in one ordinary channel. Compare three operations, two path-days and one distinct path over the period. Add a merge and an edited move. Reconcile text deltas with before-and-after blob sizes. |
+| Measurement limits | Two paths reference one blob. One eligible file cannot be decoded. Compare path stock, stored bytes, measurable text and coverage by file count. Treat a declared LFS payload separately. Compare the same fixture in SHA-1 and SHA-256 repositories without assuming object identity across formats. |
+| State correction | A vector is confirmed later without repetition. Correct its earlier day. Show whether the later original vector and clock must be materialized. Compare explicit evidence, excluded cohort member, range, last known and independent reconstructed stock. |
+| Reconstruction | Compare weaker replay on the same proven tree, a changed tree and unknown equivalence. Interrupt between intervals. Check inclusive bounds, already admitted evidence, independent validation, unresolved coverage and preservation of unaffected ranges. |
+| Publication conflict | A valid degraded candidate races with unrelated changes, then with a writer of the same evidence. Distinguish eligible publication from quality, remote success with a lost reply, local failure and stale checkpoint. Identify what must be verified before retry. |
+| Portfolio display | Change a project assignment and a language mapping, then change a measurement rule. Explain which histories can be regrouped and which require fresh evidence. Test incomplete leaders, remainder, a partial stock checkpoint and differing row maxima in a heatmap. |
+| Cost inference | Hold the Git transformation fixed. Vary cache treatment, model date and price. Then hold price fixed and vary reference representation. Two real workflows could yield identical Git evidence with different usage. Identify which statements remain supportable. |
+
+## Follow one correction all the way to the reader
+
+Use a synthetic reporting run whose last closed day is 14 January. A verified daily views response on 15 January includes the exact 1 January bucket with four views and three unique viewers. Compare that evidence against an earlier explicit omission with an older source clock and, separately, against a complete pair of zeros. The first case can qualify for repair, subject to all admission checks. The second keeps the confirmed zeros. Acquiring the same bucket on 16 January puts it outside the 14-day recovery window.
+
+Trace each case through the comparison rule, the state that must survive a lost publication reply, the applicable day and acquisition clock, and the query and chart result. Challenge a system that reports the right total but changes the wrong day, overwrites a confirmed zero, loses an unrelated family, silently restates unique people or displays a missing day as zero.
+
+Test at least one failure at each material boundary. Include the case in which a chart is correct for its selection but misleading for the question. A shared implementation of a rule in a writer and a verifier requires a separate challenge capable of detecting the same mistake in both.
