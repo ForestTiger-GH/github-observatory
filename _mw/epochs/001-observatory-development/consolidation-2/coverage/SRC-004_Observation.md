@@ -1,6 +1,6 @@
 # Observation evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `01-Observation/`. Primary groups here — POP1, POP2, POP3, TM1, TM2, TM3, AUD1, AUD2, AUD3, AUD4. J01 still needs analytical selection in Q. The acquisition rule here supplies an opportunity, never proof of a later publication.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `01-Observation/`. Primary groups here — POP1, POP2, POP3, TM1, TM2, TM3, AUD1, AUD2, AUD3, AUD4. Q01 in SRC-008 supplies the analytical selection for J01. The acquisition rule here supplies an opportunity, never proof of a later publication.
 
 - O01 = `01-Owner-discovery-and-membership.md`
 - O02 = `02-Provider-state-and-description.md`
