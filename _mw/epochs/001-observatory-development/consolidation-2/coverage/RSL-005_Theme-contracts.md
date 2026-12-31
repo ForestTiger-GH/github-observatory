@@ -73,7 +73,15 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | PAGES | 1465–2232. I4–I6. Alternative engines, operation ownership, publication paths, interaction and deferred payload. Preserve the current stacking counterexample. | Publication → Exposure, Display, Conservation |
 | PAGES | 2233–3061. I3–I6. Accessibility, drill-down, controlled configuration, ordering, histograms, identity and comparison. | Display → Comparison, Population, Exposure, Coverage |
 | PAGES | 3062–3565. I1, I4–I6. Rebuild, preview, conceptual files, possible API, alternative sequencing, selected source checks and reliance limits. | Publication → Recovery, Exposure, Display |
-| RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
+| STRESS | 1–168 and 260–431. V1–V2. Original event envelope, assumed attribution, hourly resolution, deduplication, calibration, non-claims and counterexamples in both editions. | Valuation → Time, Population, Reachability, Exposure |
+| STRESS | 169–259. V1–V2. Revised preference for changed text, eligibility, missing patches, exact versus assumed tokens, flat long scenario and omitted document. | Valuation → Material, Coverage, Comparison |
+| VALUE | 1–84 and 421–450. V1. Evidence supply, stock, event and true economic quantity, current controls and absent primitives. | Valuation → Reachability, Material, Coverage |
+| VALUE | 85–333. V3–V4. Component conservation, alternative serialization, attribution, partitions, role and provenance, retention. | Valuation → Material, Exposure, Conservation |
+| VALUE | 334–420 and 451–531. V4–V6. Illustration, cost views, independent denominators, plan convention, modeling limits, existing obligations and proposed choices. | Valuation → Time, Comparison, Display |
+| RATE | 1–44. V4. Prior proxy treatment, reinstated dates, owner conventions, applicable rate rows and public chronology. | Valuation → Time, Comparison |
+| RATE | 45–83. V5. Separate request algebra, worksheet domain, stress overlay and fixed prices. | Valuation → Comparison, Coverage |
+| PRICE | 1–99 and 137–157. V4–V5. Provider events, service alternatives, caps, credits, allowances and evidence status by source. | Valuation → Time, Coverage |
+| PRICE | 100–136. V5. Reported efficiency, controls and absent denominator for transfer. | Valuation → Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
 
@@ -91,13 +99,7 @@ The exact delay cause and former response shape remain unestablished. Effective 
 
 ## Open extraction reservations
 
-These are discovery assignments only. Replace each row with routes for the actual material units on full reading. An untouched text starts at line 1. Its absence from a later finding must never be treated as evidence of silence.
-
-| Source | First challenge | Applicable themes |
-| --- | --- | --- |
-| STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
-| VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
-| PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
+No whole text remains reserved at Q. V1–V6 for the valuation texts belong to RSL-016. Display uses its own local addresses in RSL-013. Reopen for a new contribution or an uncovered unit.
 
 ## Convergence checks and residue
 
@@ -106,4 +108,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 3 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, with zero reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
