@@ -1,6 +1,6 @@
 # Measurement foundations
 
-Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. Use [evidence and coverage](03-Evidence/) to decide how much of that population is measured. Continue to [recovery and disclosure](04-Recovery-and-disclosure/) when an answer is missing or contested. Use [comparison and display](05-Comparison-and-display/) for profiles, aggregation and interpretation. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
+Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. Use [evidence and coverage](03-Evidence/) to decide how much of that population is measured. Continue to [recovery and disclosure](04-Recovery-and-disclosure/) when an answer is missing or contested. Use [comparison and display](05-Comparison-and-display/) for profiles, aggregation and interpretation. Use [work and cost](06-Work-and-cost/) to distinguish measured changes from a priced scenario or a claim about actual effort. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
 
 - [Why can exactly 23 views be a subtotal?](01-Observation/01-Owner-discovery-and-membership.md#4-reproduce-the-two-readings)
 - [Which description and provider state belong to the day?](01-Observation/02-Provider-state-and-description.md)
@@ -26,5 +26,8 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Does a brighter week mean more bytes?](05-Comparison-and-display/06-Repository-activity-audience-and-material.md#1-weekly-changed-file-volume-by-repository)
 - [How did 47 views become 523?](05-Comparison-and-display/07-Dashboard-editions-and-reproducibility.md#1-a-successful-run-with-an-incomplete-audience)
 - [Could the same link give a different answer?](05-Comparison-and-display/08-Static-reports-and-interactive-exploration.md#2-a-link-can-follow-or-reproduce)
+- [Can Git show how long a change took?](06-Work-and-cost/01-Observed-work-and-attribution.md#4-origin-and-effort-require-additional-evidence)
+- [Can two identical character counts have different token lengths?](06-Work-and-cost/02-Reference-representation-and-token-counts.md#3-why-characters-cannot-identify-a-request)
+- [How can the same tokens cost USD 2.40 or USD 1.40?](06-Work-and-cost/03-Request-pricing-and-effective-dates.md#3-missing-boundaries-and-missing-charge-classes)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
