@@ -1,11 +1,12 @@
 # Coverage and representation evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. Primary groups here — CV1, CV2, CV3, CV4, CV5, CON1, CON2. These entries cover the evidence tests of the cross-cutting groups. Delivery, conditional valuation and specific reader policies have additional owners. Direct field binding is by catalog name within E02.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. Primary groups here — CV1, CV2, CV3, CV4, CV5, CON1, CON2, CON3. These entries cover the evidence tests of the cross-cutting groups. Delivery, conditional valuation and specific reader policies have additional owners. Direct field binding is by catalog name within E02.
 
 - E01 = `01-Amounts-and-coverage.md`
 - E02 = `02-Metrics-and-controls.md`
 - E03 = `03-Calendar-state-and-compact-records.md`
 - E04 = `04-Confirmations-ranges-and-corrections.md`
+- E05 = `05-Daily-extracts-and-reversible-storage.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -26,3 +27,8 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `03-Evidence/`. 
 | E04.2 | CON2, POP1 | Code daily.py 862–1026. E8 Inserting an earlier observation, E23 §4. | Narrow time to the group bound. Both indexed and chronological edits preserve later evidence under the tested conditions. Multi-file visibility stays with R. |
 | E04.3 | CON1, CON2, GR3 | Code daily.py 751–849, analytics.py 576–650, reconstruct.py 363–450. E8 Direct and range, E11 interval example, E12 A date without a file, E13 Proving an interval boundary, E23 §4. | Preserve clipped neighbors, missing-file answers and limits of overlapping proof. Arbitrary overhang is a verifier challenge only. |
 | E04.4 | CON2, CV2, GR3 | Code reconstruct.py 275–355, observatory.py 1023–1067. E13 Holding the grade fixed, E20 §1, K1 §§1,4. | Separate namespace change, changed tree, weaker equal-status flow and intended date effects. R owns uncertain remote outcome. |
+| E05.1 | CON3, CV3 | E7 Old layouts and strictness, E10 projected comparisons, E12 recovery limits. Two-day derivation at D and H. | Separate structural, numerical, evidentiary and operational claims. Do not equate exact inverse with complete source or verified release. |
+| E05.2 | CON3, CV1, CV4 | E7 Dated reader check and Exchange check, E2 dated views changes, E23 §5. Code analytics.py query and daily.py _expand_flows. | Keep 100 verified rosters, historical gaps, eight and nineteen fields separate. Repeated publication counts share input. Missing clone benefit is a bound only. |
+| E05.3 | CON3, CV3, POP2 | E12 Count the population and Compare detail sums, E23 §5 experiment statement, in-article grid derivation. | Preserve explicit membership, scalar-only stock and competing display fields. Do not bind the experimental seven-column layout to H. |
+| E05.4 | CON3, CON2, EX3 | E12 A date without a file and Equal margins, E19, E23 §5 contextual overrides. E20 §2. | Keep chronological inverse conditional. Digest equality cannot establish the expected edition. Protect independent suppression and changed proof. |
+| E05.5 | CON3, CV3 | E7 Byte preservation, E12 Cost denominators, E23 §5 sparse and dense inputs and repeated factoring. Savings calculated as one minus ratio to the named comparator. | Preserve numerical alternatives and distinct payloads, withhold Git, delivery or production inference. R and Q own availability and exposure. |

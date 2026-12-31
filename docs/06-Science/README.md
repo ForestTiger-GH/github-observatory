@@ -14,5 +14,6 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Why can three numbers from three repositories leave the sum incomplete?](03-Evidence/01-Amounts-and-coverage.md#2-two-denominators)
 - [When can two missing fields mean a measured zero?](03-Evidence/03-Calendar-state-and-compact-records.md#3-from-stored-records-to-usable-quantities)
 - [Why can an edit on 31 December require preserving a second file?](03-Evidence/04-Confirmations-ranges-and-corrections.md#2-a-correction-at-a-year-boundary)
+- [How can a smaller two-file delivery take more space than the archive?](03-Evidence/05-Daily-extracts-and-reversible-storage.md#5-space-comparisons-with-an-explicit-denominator)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
