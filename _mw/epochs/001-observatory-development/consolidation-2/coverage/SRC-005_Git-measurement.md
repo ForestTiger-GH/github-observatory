@@ -1,9 +1,12 @@
 # Git measurement evidence and use
 
-Apply [the shared resolver](SRC-003_Science-uses.md). Directory `02-Git-measurement/`. Primary groups here — GR1, GR2, GR3. Recheck dated event membership separately from observed and reconstructed state. Any changed pin or comparison basis can also affect E, R, Q and V.
+Apply [the shared resolver](SRC-003_Science-uses.md). Directory `02-Git-measurement/`. Primary groups here — GR1, GR2, GR3, MAT1, MAT2, MAT3, MAT4. Recheck dated event membership separately from observed and reconstructed state. Any changed pin or comparison basis can also affect E, R, Q and V.
 
 - G01 = `01-Commit-graphs-and-dated-state.md`
 - G02 = `02-History-replacement-and-verification.md`
+- G03 = `03-File-stocks-and-change-operations.md`
+- G04 = `04-Text-segments-and-encoded-bytes.md`
+- G05 = `05-Material-roles-and-aggregation.md`
 
 | Article.section | Lineage | Direct grounding and role | Disposition, limitation and impact |
 | --- | --- | --- | --- |
@@ -15,3 +18,15 @@ Apply [the shared resolver](SRC-003_Science-uses.md). Directory `02-Git-measurem
 | G02.2 | GR3, CV2 | Rule 14. Code history.py member_fingerprint, observatory.py 805–914 and 1023–1072, reconstruct.py 197–258. E5 case 5, E13 Holding the grade fixed. | Replace proved incompatible measurements. Equal-count shortcut is limited to counting. Keep the unproved replacement guard and its encoding exception separate. |
 | G02.3 | GR3, CON2 | Code observatory.py _record_history_refresh, analytics.py 306–361. E5 Membership challenge and one three-commit watermark case. | Preserve all three outcomes including earlier ordinary evidence without recent proof. Do not equate time of recheck with time of event or population equality. |
 | G02.4 | GR3, CV1 | Schema Evidence coverage. Code analytics.py _canonical_status and _history_clock. E5 H table across 581 days. E13 missing-flow case and marker comparisons. | Preserve ordinary historical use and limit time-qualified reliance. A common basis does not establish text or classification coverage. |
+| G03.1 | MAT1, GR1 | Rule 5, schema Git head and tree. Code materials.py 78–205 and 738–889. E5 truncation checks, E6 Controlled Git comparisons. | Keep repeated prefixes and blob multiplicity. Distinct content, provider size and the file count have different denominators. |
+| G03.2 | MAT1, MAT2 | Code materials.py 890–958 and 1175–1243. E13 Assurance and sources, dated GitHub limits and Git diff-tree. S observatory.py 295–331. | Keep older changed-file estimates separate. Exact comparison differs from similarity with copies disabled. Partial provider listings cannot certify native endpoints. |
+| G03.3 | MAT2, MAT3 | Rule 13, schema File operations. Code materials.py _measure_changes, metrics.py OPERATIONS, analytics.py _occurrences. E6 Calendar census. | Preserve side-specific quantities and primary-path distinctness. Derive kB and KiB by division by 1,000 and 1,024 respectively. |
+| G03.4 | MAT1, MAT2 | E6 Controlled Git comparisons 1–3 and all 4,394 scopes. E5 channel reconciliation. | Retain copies, edited moves, link change and mode-only examples. No cross-version tie or labor inference. |
+| G04.1 | MAT2 | Code classification.py 68–99 and encoding, materials.py 260–331 and _blob_key. H classification/text_encodings.json. E6 comparison 4. | Keep encoding precedence, strictness and unknown content distinct. A changed exception can affect comparisons even for the same object. |
+| G04.2 | MAT2, MAT4 | Schema Stock text and LFS. Code materials.py _inspect_blob. E22 §3, eight decoded triples. In-article size counterexample. | Preserve the mark for measurement and distinguish code points from displayed characters. Reject size extrapolation from count alone. |
+| G04.3 | MAT2, MAT4 | Code materials.py 959–1134 and 1243–1378, metrics.py 94–103. E6 comparisons 1–4. | A text edit uses changed LF segments with original side encoding. The same bytes or a missing patch cannot alone establish zero. Recheck valuation inputs if changed. |
+| G04.4 | MAT2 | Code materials.py 637–662 and collect_stock. E6 comparison 4, E13 dated pointer specification. | Keep measured declarations apart from stored, retrieved and deduplicated bytes. No external payload acquisition. |
+| G05.1 | MAT2, MAT3 | Schema Material coordinates. Code classification.py 111–325. H classification/file_types.json and material_roles.json. E6 path checks. | Preserve all three axes and the hypothetical alternative of origin. No access to protected configuration or claim of actual override. |
+| G05.2 | MAT3, CON2 | Rule 15, H classification README, languages.json, format_groups.json and repository_groups.json. E6 Revision and path correction, E22 §3, E13 profile comparison at 56b25fdc. | Read mappings remain separable from renewed measurement. Record the scope discrepancy for collected history. No backdating of inferred labels. |
+| G05.3 | MAT3, CV1 | Code analytics.py 245–305. E6 Calendar census and Reader witness. E22 §3. | Preserve assigned exactness and qualified subtotal. The 52–73 interval conditions on the 46 others and disjoint assignments. No extrapolation to human purpose. |
+| G05.4 | MAT3, MAT4 | E6 comparison 5, E22 §3. Four-file margins and two five-file arrangements as derived in article. | Retain the impossibility of mixed-commit recovery under the present aggregate, including when both marginal and daily joint tuples agree. Reopen for newly authorized evidence. |

@@ -8,5 +8,7 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Can a past gap become three viewers?](01-Observation/04-Daily-traffic-and-late-views.md#4-a-one-second-difference-and-a-second-eligible-day)
 - [Can two top lists explain a day's visits?](01-Observation/05-Rolling-paths-and-referrers.md#3-adjacent-windows-do-not-reveal-arrivals)
 - [Can a file amount disappear at the same commit count?](02-Git-measurement/02-History-replacement-and-verification.md#3-reproduce-the-three-answers)
+- [Why can a copy increase stock without adding text?](02-Git-measurement/03-File-stocks-and-change-operations.md#4-worked-changes)
+- [How can a count of 52 be exact and a subtotal?](02-Git-measurement/05-Material-roles-and-aggregation.md#3-what-can-an-unknown-change)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
