@@ -7,5 +7,8 @@ Use the [theme contracts](../coverage/RSL-005_Theme-contracts.md) at 888d0c6afc3
 - [Repository identity and observer scope](RESE-SYN-001_Repository-identity-and-observer-scope.md) establishes the denominator.
 - [Closed days and evidence clocks](RESE-SYN-002_Closed-days-and-evidence-clocks.md) separates startup, event, receipt, verification and reporting.
 - [Daily pairs and rolling lists](RESE-SYN-003_Daily-pairs-and-rolling-lists.md) distinguishes first admission, historical repair and censored selections.
+- [Pinned graphs and event identity](RESE-SYN-004_Pinned-graphs-and-event-identity.md) distinguishes closed events, live stock and retrospective states.
+- [File stocks, operations and text](RESE-SYN-005_File-stocks-operations-and-text.md) separates path multiplicity, endpoint comparisons and interpretation.
+- [Evidence for totals and zeros](RESE-SYN-006_Evidence-for-totals-and-zeros.md) tests exactness and empty scopes against the catalog.
 
 Use these results for cross-theme reconciliation. They do not establish an accepted scientific edition or a product change.
