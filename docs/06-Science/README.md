@@ -29,5 +29,8 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [Can Git show how long a change took?](06-Work-and-cost/01-Observed-work-and-attribution.md#4-origin-and-effort-require-additional-evidence)
 - [Can two identical character counts have different token lengths?](06-Work-and-cost/02-Reference-representation-and-token-counts.md#3-why-characters-cannot-identify-a-request)
 - [How can the same tokens cost USD 2.40 or USD 1.40?](06-Work-and-cost/03-Request-pricing-and-effective-dates.md#3-missing-boundaries-and-missing-charge-classes)
+- [Which changes make a count proxy larger than a size proxy?](06-Work-and-cost/04-Workload-scenarios-and-sensitivity.md#2-gross-production-and-revision)
+- [Which rate and allowance changes can be compared?](06-Work-and-cost/05-Tariff-history-and-funding.md)
+- [Can a cheaper output still raise the cost per result?](06-Work-and-cost/06-Efficiency-and-cost-per-result.md)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
