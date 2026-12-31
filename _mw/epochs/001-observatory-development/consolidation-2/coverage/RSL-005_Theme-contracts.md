@@ -56,6 +56,10 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | PUBLISH | RSL-010 J3–J7, EVD-011. Changed files, competing updates, receipt and branch effects, scoped interval overhang, progress and publication cost. | Publication → Recovery, Exposure, Display, Coverage, Time |
 | PAIR | RSL-011 D1–D3, EVD-012. Complete daily evidence, joint keys, scalar-only history, a date without an issue and inverse conditions. | Conservation → Population, Material, Coverage, Comparison, Time, Audience |
 | PAIR | RSL-011 D4–D5. Byte denominators, identical primaries across conflicting editions, correction scope and feedback into self-measurement. | Publication → Exposure, Comparison, Conservation, Display, Recovery |
+| FUNCTION | 1–182, 431–549. B1–B3 of RSL-012 for eligibility, clocks, merge population, distinct recovery capabilities, audience opportunity, grouping and high-level exposure. | Population → Reachability, Time, Audience, Recovery, Comparison, Exposure |
+| FUNCTION | 183–430, 550–644. B2 and B4 for endpoints, origin loss, joint support, typed issues, admissible reductions, proof, conditional optimizations and former completion tests. | Coverage → Material, Conservation, Recovery, Comparison, Valuation |
+| TECH | 1–331, 382–419. B2–B4 for old modules, fixed keys, provider ceilings, endpoint pairing, version removal and rule priority. | Conservation → Reachability, Material, Coverage, Exposure |
+| TECH | 332–381, 420–581. B3–B6 and EVD-013 for planning, revised populations, durable proof, correction, weak retries, costs and the limits of each gate. | Recovery → Publication, Exposure, Time, Coverage, Conservation |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -83,8 +87,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 | PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
 | VIEWS | Requested figures versus available evidence | Display, Comparison, Coverage |
 | STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
-| FUNCTION | Proposed capability and measurement boundaries | Coverage, Reachability, Material, Audience, Exposure |
-| TECH | Companion mechanisms and failure dependencies | Recovery, Publication, Conservation, Reachability |
 | VALUE | Reference transformation and alternatives | Valuation, Material, Exposure |
 | PRICE | Provider price, accounting and efficiency evidence | Valuation, Time, Comparison |
 
@@ -95,4 +97,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 9 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 7 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
