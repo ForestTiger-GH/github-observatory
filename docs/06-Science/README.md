@@ -1,6 +1,6 @@
 # Measurement foundations
 
-Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. Use [evidence and coverage](03-Evidence/) to decide how much of that population is measured. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
+Start with [observation](01-Observation/) to identify the repository, expected population and time behind a figure. Continue to [Git measurement](02-Git-measurement/) to identify the graph behind an event or stock. Use [evidence and coverage](03-Evidence/) to decide how much of that population is measured. Continue to [recovery and disclosure](04-Recovery-and-disclosure/) when an answer is missing or contested. The examples distinguish the rules in effect on 31 December 2026, observed results through 30 December and controlled cases.
 
 - [Why can exactly 23 views be a subtotal?](01-Observation/01-Owner-discovery-and-membership.md#4-reproduce-the-two-readings)
 - [Which description and provider state belong to the day?](01-Observation/02-Provider-state-and-description.md)
@@ -15,5 +15,6 @@ Start with [observation](01-Observation/) to identify the repository, expected p
 - [When can two missing fields mean a measured zero?](03-Evidence/03-Calendar-state-and-compact-records.md#3-from-stored-records-to-usable-quantities)
 - [Why can an edit on 31 December require preserving a second file?](03-Evidence/04-Confirmations-ranges-and-corrections.md#2-a-correction-at-a-year-boundary)
 - [How can a smaller two-file delivery take more space than the archive?](03-Evidence/05-Daily-extracts-and-reversible-storage.md#5-space-comparisons-with-an-explicit-denominator)
+- [Can a recovered interval still have unknown amounts?](04-Recovery-and-disclosure/02-Pins-progress-and-verification.md#5-what-verification-establishes)
 
 These explanations form part of a reference in preparation. Use the [engineering reference](../) for access to the operating guides.
