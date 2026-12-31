@@ -2,4 +2,6 @@
 
 Use [the subject questions](questions.md) to test whether a substantive concern has a home. Use [the scenario checks](scenarios.md) to trace a decision through more than one owner. Expand both wherever the evidence or target requires it.
 
+For the current evidence and synthesis preparation use [source lineage](SRC-001_Research-lineage.md), [reading and use](SRC-002_Reading-and-use.md), [current system](RSL-001_Current-system-map.md), [theme contracts](RSL-005_Theme-contracts.md), [reader challenges](RSL-017_Reader-challenges-and-omissions.md) and [unresolved reliance](../questions/QST-001_Reliance-and-research.md).
+
 Keep actual coverage and unfinished extraction by subject in this directory. Keep findings and verification verdicts with their respective owners.

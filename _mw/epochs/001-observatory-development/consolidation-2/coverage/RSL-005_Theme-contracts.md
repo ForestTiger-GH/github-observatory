@@ -1,6 +1,6 @@
 # Theme contracts for explaining Observatory evidence
 
-**Working map under 11.** Use SRC-001 at H and its explicit N and Q additions to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. It stays open while material extraction continues. A route is neither a conclusion nor a proposed directory.
+**Working map under 11.** Use SRC-001 at H and its explicit N and Q additions to resolve the corpus, S, revisions and dependencies. SRC-002 distinguishes readings from reservations. This map supplies concern boundaries for later thematic comparison and cross-theme reconciliation. RSL-017 challenges the initial mapping. Keep the affected routes open pending K1 and the final handoff. A route is neither a conclusion nor a proposed directory.
 
 ## What makes a unit material
 
@@ -46,8 +46,8 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | CS09 | T4–T6 and current admission cases in RSL-002. Former mixed status collision, reruns, backfill, first evidence and dated repair. | Recovery → Audience, Conservation, Publication |
 | CS10 | RSL-008 C1, C3–C5. Prior status and sparse-date rules versus explicit controls, later carry and limits of the returned lists. | Coverage → Conservation, Recovery, Audience, Time |
 | CS11 | RSL-009 F2–F6 and EVD-009. Recomputed timing, conditional request counts, resource sharing, recovery limits and the different meanings of a rate signal. | Recovery → Time, Material, Reachability, Publication, Coverage |
-| CS12 | A6–A8 on permitted surfaces, changing visibility and undemonstrated secret scope. Native handling still open. | Exposure → Population, Audience, Recovery, Display |
-| CS13 | P1, P6, historical cold routes, stale outputs and time disputes. Reuses CS01, CS03, CS06, CS08 and CS09. Earlier proposals remain to be tested. | Comparison → Time, Audience, Display, Valuation |
+| CS12 | A6–A8 on permitted surfaces, changing visibility and undemonstrated secret scope. EVD-019 supplies native release and diagnostic limits. | Exposure → Population, Audience, Recovery, Display |
+| CS13 | P1, P6, historical cold routes, stale outputs and time disputes. Reuses CS01, CS03, CS06, CS08 and CS09. RSL-013–016 challenge the subsequent proposals and missing measurement claims. | Comparison → Time, Audience, Display, Valuation |
 | TIME | A1–A4 on two-date attribution, window ambiguity and layout alternatives. | Time → Audience, Conservation, Display |
 | GROUP | P6–P8 on IDs, cohort union, pending versus residual assignment, qualification and visual alternatives. RSL-007 M4–M5 on the absent mixed-commit split and the scope of public labels. | Comparison → Population, Material, Exposure, Display, Valuation |
 | COMPACT | RSL-008 C1–C5 and C7. Historical 103-column union, proposed 19-column envelope, controls, authority of grouping, encoding and remeasurement, retry and migration cases. | Conservation → Coverage, Material, Comparison, Population, Audience, Recovery, Publication |
