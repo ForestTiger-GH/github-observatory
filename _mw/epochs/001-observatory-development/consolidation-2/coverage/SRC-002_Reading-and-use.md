@@ -19,16 +19,13 @@ All line numbers are inclusive at H in SRC-001 except for the explicit additions
 | Complete dated issue and corrections | PAIR | RSL-011 D1–D5 and EVD-012. Preserve isolated versus chronological reads, alternative costs and stale editions. Prototype outputs remain reported. |
 | Recovery, method changes and verification | FUNCTION, TECH | RSL-012 B1–B6 and EVD-013. Compare the shared 624e0cad basis, subsequent proposals and H, including scope, retries and non-equivalent receipts. |
 | Published views and requested alternatives | VIEWS | RSL-013 V1–V6 and EVD-014. Keep the generation, coverage, subpixel and alternative ranking questions for Display. |
+| Daily measurement extensions and current query scope | DAILY | RSL-014 Q1–Q5 and EVD-015. Include typed empty selections, mapping edits, comparison eligibility and unavailable lifecycle evidence. |
 | Dated pricing | RATE | Extraction and first-edition assessment pending under Value. |
 
 Other studies start at line 1 unless a later subject record grants reading credit. The table records source and claim progress. No entry establishes synthesis, publication placement, a layer verdict or product acceptance. Every article binding remains open.
 
 ## System reading
 
-RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state, backfill, backfill_diagnostics, reconstruct, verify, readme_data, readme_charts and render_readme under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication, test_state, test_reconstruct, test_verify, test_backfill, test_backfill_diagnostics and test_readme. Both measurement classification tables and the encoding exceptions are covered in RSL-007. Execution evidence is separate in EVD-003 through EVD-014. The only other continuous credit so far is listed below. A module absent from both routes starts at line 1. Reopen a changed blob at its affected claims.
-
-| Path under H | Ranges credited | Next |
-| --- | --- | ---: |
-| tests/test_observatory.py | 177–379 | 1 |
+RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state, backfill, backfill_diagnostics, reconstruct, verify, readme_data, readme_charts and render_readme under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication, test_state, test_reconstruct, test_verify, test_backfill, test_backfill_diagnostics, test_readme, test_observatory and test_metadata_archive. This accounts for 23 runtime and 19 test modules. The six classification tables are covered in RSL-004, RSL-007 and RSL-014. Execution evidence is separate in EVD-003 through EVD-015. Full reading does not imply full test execution. Reopen a changed blob at its affected claims.
 
 A scan, parse of all records, repository history comparison or test result gives no unattended line-reading credit. Numerical and structural archive coverage stays with EVD-001 and the scoped follow-ups.

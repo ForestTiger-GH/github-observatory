@@ -3,16 +3,16 @@
 - **Status** — ACTIVE
 - **Layer** — Science, before assembly
 - **Phase** — Bounded study feeding an open theme map
-- **Subject** — Historical daily measurement proposals and current query contract
+- **Subject** — Rendering alternatives, current release and the Pages proposal
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled 6f6e97cd. Continue 06, then update the open 11 map.
+- **Method** — 04 reconciled f6d6c843. Continue 06, then update the open 11 map.
 
 ## Established
 
-[SRC-001](coverage/SRC-001_Research-lineage.md) binds editions. [SRC-002](coverage/SRC-002_Reading-and-use.md) and [RSL-005](coverage/RSL-005_Theme-contracts.md) track 25 fully read works and 6 reservations. [RSL-013](coverage/RSL-013_What-the-figures-measure.md) and [EVD-014](verification/EVD-014_Chart-values-and-visible-marks.md) trace all sixteen release figures. Preserve the denominator difference, invisible positive cells, changing leader sets, fallback and tie challenges. Author checks only. No layer verdict.
+[SRC-001](coverage/SRC-001_Research-lineage.md) binds editions. [SRC-002](coverage/SRC-002_Reading-and-use.md) and [RSL-005](coverage/RSL-005_Theme-contracts.md) track 26 fully read works and 5 reservations. [RSL-014](coverage/RSL-014_Queries-and-conditional-measures.md) and [EVD-015](verification/EVD-015_Query-operators-and-scope.md) cover DAILY, query controls, empty selection, material mappings and comparable denominators. All H runtime and test modules read. Author checks only, no complete test run or layer verdict.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Start DAILY at line 1 in SRC-001. Follow the Query contract in [RSL-001](coverage/RSL-001_Current-system-map.md) through the current catalog, analytics, profiles and role, language and format mappings. Compare former collection proposals with supported, partial, conditional and excluded queries. Complete the outstanding test readings in SRC-002. Use only read-only calculations and isolated cases.
+Verify the last write against main and assess changes relative to H, N and Q. Start RENDER then PAGES at line 1 in SRC-001. Reopen the Display contract in [RSL-001](coverage/RSL-001_Current-system-map.md), RSL-013 and EVD-014 with both workflows. Compare proposed delivery and interaction with the actual chart selection, exposure and publication paths. Use read-only inspection or isolated examples only.
 
-RENDER, PAGES and three valuation studies still need full reading before closing the map. No passage to assembly yet.
+STRESS, VALUE and PRICE remain to read, plus the valuation lineage check including RATE. No passage to assembly yet.

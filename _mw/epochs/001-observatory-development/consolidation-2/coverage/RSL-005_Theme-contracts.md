@@ -62,6 +62,10 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | TECH | 332–381, 420–581. B3–B6 and EVD-013 for planning, revised populations, durable proof, correction, weak retries, costs and the limits of each gate. | Recovery → Publication, Exposure, Time, Coverage, Conservation |
 | VIEWS | 1–150. RSL-013 V1–V4 and V6. Historical taxonomy, composition, stock and file-work limits. Compare the full retrospective grid with the applicable domain, role coverage, bars below visible scale and fixed leader history. | Comparison → Population, Material, Time, Display, Coverage |
 | VIEWS | 151–363. V4–V6 and EVD-014. Alternative maxima and ties, censored lists, operational evidence, extended scope, reader paths, release race and presentation gates. | Display → Audience, Comparison, Exposure, Publication, Recovery |
+| DAILY | 1–369. RSL-014 Q1–Q3 on alternate dates, fact and view separation, classified work, gross and net change, actor uncertainty and procedure at S. | Material → Time, Comparison, Exposure, Valuation |
+| DAILY | 370–948. Q4 on missing development and delivery evidence, statuses, billing quantities, governance and provider statistics. | Coverage → Time, Comparison, Recovery, Exposure, Valuation |
+| DAILY | 949–1485. Q1–Q3 and Q5 on overlapping audiences, activation, concentration and change, conditional retrieval and late events. EVD-015 challenges current operators and typed emptiness. | Comparison → Audience, Population, Coverage, Recovery, Display |
+| DAILY | 1486–2558. Q1 and Q4–Q5 on table alternatives, aggregation and histograms, transient inputs, priority, integrated dashboard and references. | Exposure → Comparison, Conservation, Coverage, Recovery, Display |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -84,7 +88,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 
 | Source | First challenge | Applicable themes |
 | --- | --- | --- |
-| DAILY | Proposed quantities and time bases | Coverage, Time, Material, Audience, Comparison |
 | RENDER | Rendering options and failure coupling | Display, Publication, Exposure |
 | PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
 | STRESS | Changed text alternative and fallback in both editions | Valuation, Material, Comparison |
@@ -98,4 +101,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 6 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 5 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
