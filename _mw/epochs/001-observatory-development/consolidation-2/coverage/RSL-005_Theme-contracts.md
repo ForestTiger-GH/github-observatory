@@ -54,6 +54,8 @@ The first column identifies reading origins by SRC-001 key. Claim addresses P, T
 | RECORD | RSL-008 C6–C7 and EVD-007. Eight selected answers, scope loss, late arrivals, exceptional cells, detached publication and reversible factoring. | Comparison → Conservation, Coverage, Exposure, Publication, Display, Audience |
 | PUBLISH | RSL-010 J1–J2, EVD-010. Calendar and attempt designs, typed evidence, historical conversion, gates and unresolved profile claims. | Conservation → Coverage, Population, Time, Audience, Material, Reachability, Exposure |
 | PUBLISH | RSL-010 J3–J7, EVD-011. Changed files, competing updates, receipt and branch effects, scoped interval overhang, progress and publication cost. | Publication → Recovery, Exposure, Display, Coverage, Time |
+| PAIR | RSL-011 D1–D3, EVD-012. Complete daily evidence, joint keys, scalar-only history, a date without an issue and inverse conditions. | Conservation → Population, Material, Coverage, Comparison, Time, Audience |
+| PAIR | RSL-011 D4–D5. Byte denominators, identical primaries across conflicting editions, correction scope and feedback into self-measurement. | Publication → Exposure, Comparison, Conservation, Display, Recovery |
 | RATE | 1–29 date conventions, 30–44 rate categories and request thresholds, 45–83 transformation and price effect. Check prior revision, owner dates and independent public authority separately. | Valuation → Time, Comparison |
 
 CS14 reuses the September studies and their exclusions. Keep its extra contribution as an integration challenge. Do not count its concordance as another sample.
@@ -76,7 +78,6 @@ These are discovery assignments only. Replace each row with routes for the actua
 
 | Source | First challenge | Applicable themes |
 | --- | --- | --- |
-| PAIR | Joint dimensions, daily and physical equivalence and correction of a coupled release | Conservation, Coverage, Comparison, Publication, Exposure |
 | DAILY | Proposed quantities and time bases | Coverage, Time, Material, Audience, Comparison |
 | RENDER | Rendering options and failure coupling | Display, Publication, Exposure |
 | PAGES | Interactive views, transport, selection and versioned delivery | Display, Comparison, Exposure, Publication |
@@ -94,4 +95,4 @@ These are discovery assignments only. Replace each row with routes for the actua
 - Separate readings can proceed for audience and graph, presentation proposals and historical tariffs. Their integration requires one reconciled observer, clock, evidence vintage, access boundary and operator per claimed result. A family-specific exception challenges a common inference rule. Return it to Coverage before relying on the shared rule. Revisions affecting meaning reopen affected edges, including negative findings and historical comparisons. Late works enter through SRC-001.
 - The four route files, cycle administration, original prompts and procedural closure facts remain with lineage and work state. Pure display instructions with semantic consequences stay with Display. No excluded private identifier is needed to reproduce a public test. A substantive ownerless discovery reopens this map. A question without sufficient grounds must be classified before further inquiry. No new research or commitments are created here.
 
-The source-level reachability check covers all 31 keys, including 10 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.
+The source-level reachability check covers all 31 keys, including 9 reserved texts. It does not certify complete semantic extraction, reconciliation, placement, verification or any layer. Keep these stages separate. Permit this map for directing studies and cross-checks only.

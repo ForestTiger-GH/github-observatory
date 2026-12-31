@@ -16,13 +16,14 @@ All line numbers are inclusive at H in SRC-001 except for the explicit additions
 | Reading grid and reversible representations | RECORD | RSL-008 C6–C7 and EVD-007. The daily study and EVD-002 share late-view events. Derived publication remains open. |
 | Family outcomes, resource use and retry | CS07, CS11 | RSL-009 F1–F6 with EVD-009. Preserve the old status and budget scenarios, corrected durations and current counterexamples. Candidate and checkpoint recovery still require separate comparison. |
 | Daily proposal, historical cutover and publication | PUBLISH | RSL-010 J1–J7 with EVD-010 and EVD-011. Revisit the range example, verification independence, cross-version measurement and all proposed alternatives. |
+| Complete dated issue and corrections | PAIR | RSL-011 D1–D5 and EVD-012. Preserve isolated versus chronological reads, alternative costs and stale editions. Prototype outputs remain reported. |
 | Dated pricing | RATE | Extraction and first-edition assessment pending under Value. |
 
 Other studies start at line 1 unless a later subject record grants reading credit. The table records source and claim progress. No entry establishes synthesis, publication placement, a layer verdict or product acceptance. Every article binding remains open.
 
 ## System reading
 
-RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state and backfill under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication and test_state. Both measurement classification tables and the encoding exceptions are covered in RSL-007. Execution evidence is separate in EVD-003 through EVD-011. The only other continuous credit so far is listed below. A module absent from both routes starts at line 1. Reopen a changed blob at its affected claims.
+RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state and backfill under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication and test_state. Both measurement classification tables and the encoding exceptions are covered in RSL-007. Execution evidence is separate in EVD-003 through EVD-012. The only other continuous credit so far is listed below. A module absent from both routes starts at line 1. Reopen a changed blob at its affected claims.
 
 | Path under H | Ranges credited | Next |
 | --- | --- | ---: |

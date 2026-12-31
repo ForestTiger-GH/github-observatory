@@ -1,6 +1,6 @@
 # Research membership and lineage
 
-The epoch research route at Observatory `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H) is frozen for source accounting. Its recursive tree `9dc8e675738bfe6e5b73763ea5b43c7c53643b68` is identical to the preparation cut. The original 29 works and the separately dated addition below are inputs for challenge. No status here admits a product decision or a scientific conclusion.
+The epoch research route at Observatory `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H) is frozen for source accounting. Its recursive tree `9dc8e675738bfe6e5b73763ea5b43c7c53643b68` is identical to the preparation cut. The original 29 works and the two separately recorded additions below are inputs for challenge. No status here admits a product decision or a scientific conclusion.
 
 ## Resolution and scope
 
