@@ -28,6 +28,8 @@ All line numbers are inclusive at H in SRC-001 except for the explicit additions
 
 All 31 substantive texts at Q are read. Prior versions of the three changed texts are accounted through unchanged passages and version comparisons. New studies start at line 1. The table records source and claim progress. No entry establishes synthesis, publication placement, a layer verdict or product acceptance. Every article binding remains open.
 
+K1 in SRC-001 is fully accounted outside the epoch research table. RESE-001 §§1–2 distinguish history and current effect, §3 object conditions and reuse, §4 alternatives and the January case, §§5–6 limits and evidence. RSL-010 J4 and J6 carry the narrower reliance claims.
+
 ## System reading
 
 RSL-001 owns the initial full readings. Additional complete modules are analytics, github_api, classification, portfolio, observatory, history, native_work, materials, publish, state, backfill, backfill_diagnostics, reconstruct, verify, readme_data, readme_charts and render_readme under scripts. Additional full test modules under tests are test_analytics, test_github_api, test_classification, test_history, test_collection_sources, test_materials, test_streaming_materials, test_daily, test_compact_daily, test_publish, test_reconstruction_publication, test_state, test_reconstruct, test_verify, test_backfill, test_backfill_diagnostics, test_readme, test_observatory and test_metadata_archive. This accounts for 23 runtime and 19 test modules. The six classification tables are covered in RSL-004, RSL-007 and RSL-014. Execution evidence is separate in EVD-003 through EVD-019. Full reading does not imply full test execution. Reopen a changed blob at its affected claims.

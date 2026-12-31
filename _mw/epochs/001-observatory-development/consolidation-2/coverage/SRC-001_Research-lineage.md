@@ -67,6 +67,10 @@ At `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q), use research tree `f407282cca
 | --- | --- | ---: | --- | --- |
 | PAIR | `25704e0b1e1a` | 377 | 0199cd0c | 31 Dec complete day delivery, joint dimensions, correction and two-file research proposal at 7afe4e55. Same product evidence as RECORD. A separate result and consumer boundary. |
 
+## Program supplement outside the epoch research tree
+
+K1 is the single additional inquiry selected by QST-001 G2 at b67688c82b373b2a2e5fa8dd29e01c04b08c9cbb. The Result is [RESE-001](../verification/RESE-001_Recovery-after-a-lost-acknowledgment.md), blob `7280bdd2d0ea3f2c526a574c04cb503b17c14b46`, lines 1–88. No predecessor or translation. It shares H and the publication question with RSL-010 and EVD-011. Its distinct grounds are the linked protocol clauses and finite history comparisons. Status is a bounded answer with explicit non-identifiability. Route to RSL-005 for Publication and dependent themes. Count the 31 external-to-program research texts and this supplement separately. Any later program inquiry needs an explicit entry here.
+
 ## Status and re-entry
 
 The three earlier representations are superseded for the current text and retained for the changed claims. Review the deleted passages as well as additions. No exact duplicate blobs, separate translation, removed study path or missing mapped result was detected in H ancestry under R. Shared data and derivative roles remain material even for distinct bytes. This census excludes independent claims of completeness for citations, prior product implementations, discussion services and evidence outside reachable history.
