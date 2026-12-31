@@ -28,6 +28,10 @@ This article explains the 31 December 2026 publication rules, where they differ 
 
 **1.4.** Three scheduled runs created on 2, 4 and 5 December 2026 had failure labels. The preceding dates all have ordinary collection commits. The pairing shows why a failure label alone cannot settle data availability. It does not establish which attempt produced each commit or why the process failed.
 
+**1.5.** The September run ledger kept one summary per reporting date and mode. Its repository status table instead kept one row per date and ID. For one date, suppose a normal run measured languages for ID 11 and a later historical run skipped them for that ID. Two summaries could survive alongside one status saying skipped. Reversing the runs would leave one measured status instead. Neither order gives a status for each attempt. The nine surviving summaries for September 21–29 cover nine different dates. They show no such collision. Repeating one mode could also replace its own summary.
+
+**1.6.** Both earlier jobs serialized participating writers and staged the observation directory. They could finish successfully without a change. Otherwise the commit label used the UTC date of writing, which could differ from the reporting date. A competing writer outside that group could still prevent the ordinary push. Even an unambiguous local summary did not establish remote publication.
+
 ## 2. What binds the proposed effect?
 
 **2.1.** An ordinary attempt has one fixed closed target, even when it updates several prior dates. A protected manifest binds mode, attempt and publication IDs, outcome, equal start and end dates, captured base, optional prepared commit, bounded diagnostics and a changed-file map with positive lengths and content digests. The writer uses the same ID in both roles. The syntax check accepts two individually valid IDs. Hosted attempt, mode and exit have further comparisons. The interpretation also needs the applicable rules because this manifest has no independent schema version.

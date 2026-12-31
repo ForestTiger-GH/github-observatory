@@ -11,7 +11,7 @@ This article explains the boundaries of the December 2026 evidence model and its
 
 ## 1. Access is specific to an act
 
-**1.1.** Automatic discovery may include restricted repositories visible to the observer. Public-only discovery covers a different population. An ID is stable across many changes in name and access. Neither an ID, a former public name, a group assignment nor a place in the catalog grants a right to use a source. Failure can reflect permission, identity, availability or budget. It does not by itself establish deletion.
+**1.1.** Automatic discovery may include restricted repositories visible to the observer. Public-only discovery covers a different population. An ID is stable across many changes in name and access. Neither an ID, a former public name, a group assignment nor a place in the catalog grants a right to use a source. Failure can reflect permission, identity, availability or budget. It does not by itself establish deletion. A configured credential reference and a successful request cannot establish the full set of privileges or prove that every granted privilege was necessary.
 
 **1.2.** Separate the following authorizations when considering a figure.
 

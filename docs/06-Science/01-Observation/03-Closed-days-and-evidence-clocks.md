@@ -59,6 +59,8 @@ The following model explains the normal collection and reporting rules of 31 Dec
 
 **3.4.** Dating each stock by its acquisition day helps answer when it arrived. Dating all stocks by the start day fails even that test if two families straddle midnight. A common reporting date with separate source clocks instead supports comparison against the closed day. Neither convention recovers every intraday attempt from a final vector. To answer what was known at a particular instant requires evidence available by then, with the corresponding edition and ordering. Applying today's corrected archive retrospectively answers a different question.
 
+**3.5.** The September 2026 collector used one startup instant for multiple families. A normal repeat could replace the repository row, language and public list partitions for its reporting day, and rewrite reachable activity with fresh timestamps even at identical totals. Those timestamps cannot order individual requests. Equal values, unchanged bytes and preservation of each attempt are three different tests.
+
 ## 4. A figure has a separate cutoff
 
 **4.1.** For the dashboard, bound the reading by UTC yesterday at reading time and by the requested upper date if earlier. From 1 January 2026 onward, select the last day at or before that bound with a [complete owner scan](01-Owner-discovery-and-membership.md). Without one there is no such reporting date. Call the date R. Its selection establishes the portfolio, leaving coverage of particular measures open.
