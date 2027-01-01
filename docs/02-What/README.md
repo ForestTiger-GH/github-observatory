@@ -20,6 +20,8 @@ For [profiles and statistical questions](06-Reader-results/) identify the popula
 
 For [matched rates](06-Reader-results/05-Comparable-periods-and-matched-rates.md#3-shared-support) check missing sides. For a cost question start with [what Git proves](06-Reader-results/07-Git-work-and-conditional-estimates.md) and check [funding and effort](06-Reader-results/08-Request-pricing-and-accounting.md#4-claims-outside-the-price-comparison).
 
+To read [the dashboard](07-Dashboard-claims/) check [the reporting domain](07-Dashboard-claims/01-Reporting-portfolio-and-display-periods.md#3-which-dates-count), [observed stock substitution](07-Dashboard-claims/03-Portfolio-totals-and-stock-substitution.md#3-paired-stock) and [leader eligibility](07-Dashboard-claims/04-Leaders-and-residual-membership.md).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
