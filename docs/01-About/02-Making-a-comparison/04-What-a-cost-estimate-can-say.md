@@ -33,7 +33,7 @@ The same edit could be written by hand or follow many failed requests to a model
 
 **2.3.** At fixed A the corresponding rates are four times as high. Holding every quantity and class fixed gives USD 1.56 and 1.2864. If the [input classes](../../03-How/08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#2-establish-the-charge) include charged writes, count each such token once in its write class. First [check the limits](../../02-What/06-Reader-results/08-Request-pricing-and-accounting.md#2-one-request-at-a-time) on each final request, including framing. More than 922,000 input tokens or 128,000 output tokens puts that request outside this calculation. All input counts toward the 272,000-token short limit. Above it an eligible request uses the long rates throughout.
 
-**2.4.** For another S example, take 272,001 ordinary input and 1,000 output with no cache. One long request costs USD 1.103004. Split the work into two requests, each with 500 output tokens. Context repeated in each request can change the result.
+**2.4.** For another S example, take 272,001 ordinary input and 1,000 output with no cache. The [long rates for this case](../../03-How/08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#2-establish-the-charge) are USD 4 per million ordinary input tokens and USD 15 per million output tokens. One long request costs (272,001 × 4 + 1,000 × 15) / 1,000,000 = USD 1.103004. Split the work into two requests, each with 500 output tokens. Context repeated in each request can change the result.
 
 | Additional ordinary input across the two requests | Final input per request | Bands under S | Hypothetical total in USD |
 | --- | --- | --- | --- |
@@ -41,7 +41,9 @@ The same edit could be written by hand or follow many failed requests to a model
 | 270,000 | 271,000 and 271,001 | Both short | 1.094002 |
 | 272,000 | 272,000 and 272,001 | First short, second long | 1.644504 |
 
-**2.5.** Recount the final tokens, including context and framing, before [revising the calculation](../../03-How/08-Analytical-comparisons/06-Workload-scenarios-and-revisions.md#3-reconcile-a-revision).
+**2.5.** Take profile S with **544,000 ordinary input tokens** across two requests, no cache and 500 output tokens per request. At 272,000 input each, both are short and the price is USD 1.098000. Move just one ordinary input token from the first request to the second. At 271,999 and 272,001 the second request is long. The price becomes USD 1.644502. These are hypothetical quantities. A real split might also change the work or the answers.
+
+Recount the final tokens, including context and framing, before [revising the calculation](../../03-How/08-Analytical-comparisons/06-Workload-scenarios-and-revisions.md#3-reconcile-a-revision).
 
 ## 3. What would establish actual expense?
 
