@@ -17,11 +17,11 @@ Candidate allocation · GHO / A01 · A10 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Authority evidence.** Supply the exact actor, resource, action, purpose, scope, validity and audience evidence for a named operation, including restriction or withdrawal. A current authoritative local policy can answer without live consultation when its applicability and freshness are established. Return unknown when they cannot be established. Expose a credential only to its authorized user.
+**2.1.** `#P01` **Authority evidence.** Supply the exact actor, resource, action, purpose, scope, validity and audience evidence for a named operation, including restriction or withdrawal. A current authoritative local policy can answer without live consultation when its applicability and freshness are established. Return unknown when they cannot be established. Expose a credential only to its authorized user. Apply #R01.
 
-**2.2.** `#P02` **Custody.** Receive a bounded incident or outstanding duty with its protected reference, known facts and missing evidence. Return actual acceptance and scope or leave it unacknowledged. Reconfirm after an operator change. Acknowledging a duty cannot settle the external effect.
+**2.2.** `#P02` **Custody.** Receive a bounded incident or outstanding duty with its protected reference, known facts and missing evidence. Return actual acceptance and scope or leave it unacknowledged. Reconfirm after an operator change. Acknowledging a duty cannot settle the external effect. Apply #R02.
 
-**2.3.** `#P03` **Commissioned input.** Supply the selected mode, authorized working context, owner or edition, intended output, effective limits and destination. Include a scheduled or manual instruction where applicable. A reader can pose a question within an approved scope. Reject a conflict with the commission.
+**2.3.** `#P03` **Commissioned input.** Supply the selected mode, authorized working context, owner or edition, intended output, effective limits and destination. Include a scheduled or manual instruction where applicable. A reader can pose a question within an approved scope. Reject a conflict with the commission. Apply #R01.
 
 ## 3. Direct dependencies
 

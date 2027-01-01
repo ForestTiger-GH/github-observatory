@@ -19,11 +19,11 @@ Candidate allocation · GHO / A01 · A30 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Attempt origin.** Accept a bound mode and actual start evidence for the attempt. Return the immutable origin and applicable target, or refuse a conflict. An offline question about the past takes the edition and requested dates as inputs and acquires no simulated live start.
+**2.1.** `#P01` **Attempt origin.** Accept a bound mode and actual start evidence for the attempt. Return the immutable origin and applicable target, or refuse a conflict. An offline question about the past takes the edition and requested dates as inputs and acquires no simulated live start. Apply #R01.
 
-**2.2.** `#P02` **Time evidence.** Accept an identified event, clock basis, original instant or justified range and required ordering witnesses. Return a qualified instant, bound or failure with precision and subject. A later identity check cannot supply the receipt. An issue time alone cannot supply an observation.
+**2.2.** `#P02` **Time evidence.** Accept an identified event, clock basis, original instant or justified range and required ordering witnesses. Return a qualified instant, bound or failure with precision and subject. A later identity check cannot supply the receipt. An issue time alone cannot supply an observation. Apply #R02.
 
-**2.3.** `#P03` **Remaining time.** On a bound active operation take the governing profile, established parent ends and required reserves. Give the worker its limiting end and safe remaining duration including zero. Use fresh host evidence on restart, on actual send and after waiting. A worker must enforce the limit through completion and report any possible outstanding effect.
+**2.3.** `#P03` **Remaining time.** On a bound active operation take the governing profile, established parent ends and required reserves. Give the worker its limiting end and safe remaining duration including zero. Use fresh host evidence on restart, on actual send and after waiting. A worker must enforce the limit through completion and report any possible outstanding effect. Apply #R03.
 
 ## 3. Direct dependencies
 

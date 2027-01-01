@@ -17,11 +17,11 @@ Candidate allocation · GHO / A01 · A40 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Isolated access.** Require the intended role, actual root, purpose, operation and branch or edition where relevant. Check identity, containment, aliases, protection and access before returning a scoped read or work handle. Include object reads without checkout and bounded native execution under controlled configuration. Inspect without executing inputs. Hold a changed binding and any dependent result.
+**2.1.** `#P01` **Isolated access.** Require the intended role, actual root, purpose, operation and branch or edition where relevant. Check identity, containment, aliases, protection and access before returning a scoped read or work handle. Include object reads without checkout and bounded native execution under controlled configuration. Inspect without executing inputs. Hold a changed binding and any dependent result. Apply #R01.
 
-**2.2.** `#P02` **Controlled change.** On an authorized handle take an exact scope, protected starting state, intended bytes or absence, lifetime and required exclusion. Require prior content validation and a delivery check on any newly visible result. Reserve privately, then install and verify under the required exclusion. Return a read-back witness or actual refusal, interruption or uncertainty. Fence mixed results. A multi-file operation needs caller-defined recovery before use. A local change cannot operate a remote reference.
+**2.2.** `#P02` **Controlled change.** On an authorized handle take an exact scope, protected starting state, intended bytes or absence, lifetime and required exclusion. Require prior content validation and a delivery check on any newly visible result. Reserve privately, then install and verify under the required exclusion. Return a read-back witness or actual refusal, interruption or uncertainty. Fence mixed results. A multi-file operation needs caller-defined recovery before use. A local change cannot operate a remote reference. Apply #R01.
 
-**2.3.** `#P03` **End or transfer.** Accept the actual reader and worker set, surviving obligations and permitted retention. Return independently established closures, continuing holds and custody acknowledgments. Never credit disposal of an unknown copy. Restrict a delayed operation even after a handle is closed.
+**2.3.** `#P03` **End or transfer.** Accept the actual reader and worker set, surviving obligations and permitted retention. Return independently established closures, continuing holds and custody acknowledgments. Never credit disposal of an unknown copy. Restrict a delayed operation even after a handle is closed. Apply #R02.
 
 ## 3. Direct dependencies
 

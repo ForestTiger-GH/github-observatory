@@ -21,13 +21,13 @@ Candidate allocation · GHO / A01 · A60 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Source read.** Accept the logical question, exact endpoint, page, subject, grant context and applicable time and resource scope. Return the identified reply and receipt or a refusal, delay, failure or unknown charge. Apply retries internally. A distinct authorized page or closing check uses its own slot. Hold all affected users on an unresolved restriction.
+**2.1.** `#P01` **Source read.** Accept the logical question, exact endpoint, page, subject, grant context and applicable time and resource scope. Return the identified reply and receipt or a refusal, delay, failure or unknown charge. Apply retries internally. A distinct authorized page or closing check uses its own slot. Hold all affected users on an unresolved restriction. Apply #R01, #R02.
 
-**2.2.** `#P02` **Material reservation.** Accept invocation, package or ID, family, exact object and intended access, earlier usage and concurrent claims. Supply a bounded reservation or refusal. On close accept measured use, evidence of non-start, termination and release separately. A verified reuse may save a read without erasing any path contribution.
+**2.2.** `#P02` **Material reservation.** Accept invocation, package or ID, family, exact object and intended access, earlier usage and concurrent claims. Supply a bounded reservation or refusal. On close accept measured use, evidence of non-start, termination and release separately. A verified reuse may save a read without erasing any path contribution. Apply #R03.
 
-**2.3.** `#P03` **Ready work.** Take eligible units, evidence of urgency, elapsed and remaining budgets, requested rotation and its equivalence proof. Return the ordered allowed work, date reservations and deferrals. Recheck actual capacity before work. A reserved but failed date stays attempted.
+**2.3.** `#P03` **Ready work.** Take eligible units, evidence of urgency, elapsed and remaining budgets, requested rotation and its equivalence proof. Return the ordered allowed work, date reservations and deferrals. Recheck actual capacity before work. A reserved but failed date stays attempted. Apply #R04.
 
-**2.4.** `#P04` **Accounting evidence.** Return the authorized snapshot of consumption, outstanding limits, suspensions, eligible resumption conditions and missing proof. It grants no capacity.
+**2.4.** `#P04` **Accounting evidence.** Return the authorized snapshot of consumption, outstanding limits, suspensions, eligible resumption conditions and missing proof. It grants no capacity. Apply #R01, #R02, #R03, #R04.
 
 ## 3. Direct dependencies
 

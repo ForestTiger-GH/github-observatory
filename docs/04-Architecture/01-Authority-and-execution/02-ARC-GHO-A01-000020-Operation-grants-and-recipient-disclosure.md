@@ -17,11 +17,11 @@ Candidate allocation · GHO / A01 · A20 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Act check.** Accept an actor and the specific proposed act with its current binding. Return scoped authority, refusal or insufficient proof. Recheck after a change of destination, provider, audience, session or evidence. No successful check transfers the actor's powers to another caller.
+**2.1.** `#P01` **Act check.** Accept an actor and the specific proposed act with its current binding. Return scoped authority, refusal or insufficient proof. Recheck after a change of destination, provider, audience, session or evidence. No successful check transfers the actor's powers to another caller. Apply #R01.
 
-**2.2.** `#P02` **Content check.** Accept the final typed output and encoding, origin, destination class and protection. Return permitted contents for precisely that binding or a hold. Include failure text, hidden fields and associated files. A clean result supplies no permission to deliver.
+**2.2.** `#P02` **Content check.** Accept the final typed output and encoding, origin, destination class and protection. Return permitted contents for precisely that binding or a hold. Include failure text, hidden fields and associated files. A clean result supplies no permission to deliver. Apply #R02.
 
-**2.3.** `#P03` **Delivery check.** Require the act and content checks on this exact delivery, plus audience, current visibility, related answers and joint disclosure constraints. Return clearance with its limits or hold all affected transfers. Never contact an observed repository to make an offline answer releasable. Recheck changes before exposure.
+**2.3.** `#P03` **Delivery check.** Require the act and content checks on this exact delivery, plus audience, current visibility, related answers and joint disclosure constraints. Return clearance with its limits or hold all affected transfers. Never contact an observed repository to make an offline answer releasable. Recheck changes before exposure. Apply #R01, #R02.
 
 ## 3. Direct dependencies
 

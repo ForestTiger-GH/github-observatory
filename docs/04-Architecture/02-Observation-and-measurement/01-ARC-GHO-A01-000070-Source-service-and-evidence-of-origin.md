@@ -17,9 +17,9 @@ Candidate allocation · GHO / A01 · A70 · same Git edition for all references.
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Source response.** Receive one authorized read at the bound origin with requested contract version, observer, endpoint and exact selector including page. Return status, restrictions, address and the available representation with continuation and error information. Data can be malformed or incomplete. No availability, historical persistence or particular permission is assumed. The caller times and limits the exchange.
+**2.1.** `#P01` **Source response.** Receive one authorized read at the bound origin with requested contract version, observer, endpoint and exact selector including page. Return status, restrictions, address and the available representation with continuation and error information. Data can be malformed or incomplete. No availability, historical persistence or particular permission is assumed. The caller times and limits the exchange. Apply #R01.
 
-**2.2.** `#P02` **Git transfer.** Under the chosen identity and access scope supply reference and object-format evidence and requested objects or qualified limits. Keep object type and full identity. No promise of completeness follows from transport completion. Stop unsupported access without switching identity or interpreting measured content as instructions.
+**2.2.** `#P02` **Git transfer.** Under the chosen identity and access scope supply reference and object-format evidence and requested objects or qualified limits. Keep object type and full identity. No promise of completeness follows from transport completion. Stop unsupported access without switching identity or interpreting measured content as instructions. Apply #R02.
 
 ## 3. Direct dependencies
 
