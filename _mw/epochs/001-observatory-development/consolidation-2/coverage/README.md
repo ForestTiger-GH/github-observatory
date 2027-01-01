@@ -14,3 +14,5 @@ For About start from [the first reading tests](RSL-024_First-reader-tests.md) an
 
 For Architecture start at [an obligation](RSL-025_Allocation-questions.md) or [a surviving effect](RSL-026_Effects-and-handoffs.md).
 Apply [the allocation trials](RSL-027_Allocation-trials.md) and [the exact search](SRC-021_Allocation-uses.md) together. Include the [first-input and later-reading tests](RSL-028_First-inputs-and-later-readings.md) on the revised allocation.
+
+For the detailed design use [the commitment route](RSL-029_Decisions-from-obligations.md) and [the effect route](RSL-030_Decisions-from-effects.md). Read [the first design comparison](SRC-022_Design-uses.md) with [the corrected exchanges and counts](../verification/EVD-104_Existing-issue-inspection.md). For the six-role edition use [the program outcome](RSL-031_Program-outcome.md).

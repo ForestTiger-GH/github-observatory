@@ -1,0 +1,9 @@
+# Which edition can readers use for detailed design?
+
+**Admitted for documentation** by the controller under PROGRAM §1. Effective with this record. Use the complete GHO / A01 design at `d2d0921e6eb0cfd6654f01902677562a898fa5fe`, tree `db4933e91383925497244b323be9dd902bb502d3`, in the single reference tree `b1c660ef073fc72d7f493efbc2590a09bd0367df`. The [whole 18 recheck](../verification/VRF-019_Whole-LLD.md) and [currency check](../verification/EVD-105_Edition-and-currency.md) support this use. Retain the five earlier role decisions. Extend their joint use with this exact design for understanding, comparing and challenging the proposed behavior in that reference.
+
+A rule-only lookup would cost less to maintain. It allowed an inspector to retain the meaning of a valid package while losing the separate exchange on the actual tree. Keep the explicit dependencies and refusal conditions. Reconsider their representation if a different form can recover every required use, exclusion and scope with the same direct access, including loss during publication. One safe scheduling choice remains bounded at L70#R02. Preserve its default when equivalence is unproved.
+
+Readers may follow the current evidence and the proposed obligations, predict the design response and test alternatives at this cut. The proposal establishes no new product duty. D1–D3 remain with the maintainer. Withhold affected reliance on changed inputs, instructions, applicability, operational guarantees, ownership or a material contrary example. Correct the responsible owner, check affected consumers and require a current whole verdict before readmission.
+
+No authorization for acquisition, disclosure, deployment, code design, planning, implementation or epoch transition. The program closure claim requires its own audit and decision.
