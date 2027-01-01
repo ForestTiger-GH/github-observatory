@@ -31,6 +31,17 @@ Candidate allocation · GHO / A01 · A160 · same Git edition for all references
 | #R02 | [A150#P01](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#2-interfaces-and-authority) | requires supported units | amount or list comparison |
 | #R02 | [A150#P02](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#2-interfaces-and-authority) | requires state dependencies | observed state replacement |
 | #R02 | [A60#P01](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority) | prohibits source request | comparison or retry on supplied inputs |
+| #R01 | [A20#R01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure) | requires operation grant | accepting a description |
+| #R01 | [A20#R02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure) | requires recipient clearance | accepting a description |
+| #R01 | [A30#R02](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires original receipt order | comparing descriptions |
+| #R01 | [A80#R02](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires original scan proof | before handing the repeat decision back to discovery |
+| #R01 | [A90#R01](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires qualified descriptive input | testing metadata |
+| #R01 | [A150#R02](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires dependent cohort evidence | changing a prior roster |
+| #R02 | [A20#R02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure) | requires recipient clearance | repeating a ranked exposure decision |
+| #R02 | [A90#R01](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires independent provider qualifications | repeating a provider observation |
+| #R02 | [A90#R02](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires exact target and bounded response proof | admitting target or earlier pairs |
+| #R02 | [A90#R03](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires item and parent evidence | repeating a ranked observation |
+| #R02 | [A140#R02](01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#1-arc-gho-a01-000140-archive-representation-and-exact-expansion) | requires effective values and preservation test | judging a daily replacement |
 
 ## 4. Invariants and challenges
 

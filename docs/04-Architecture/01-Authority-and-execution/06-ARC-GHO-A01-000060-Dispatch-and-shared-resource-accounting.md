@@ -36,11 +36,12 @@ Candidate allocation · GHO / A01 · A60 · same Git edition for all references.
 | #R01 | [A20#P01](02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires current permission | each actual send |
 | #R01 | [A30#P03](03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires limiting end | dispatch and full receipt |
 | #R01 | [A30#P02](03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires qualified receipt | dated response |
-| #R01 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | requires source exchange | authorized REST or GraphQL dispatch |
+| #P01 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | requires source exchange | authorized REST or GraphQL dispatch |
 | #R01 | [A70#P02](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits object transfer | source API dispatch |
 | #R02 | [A30#P03](03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires remaining time | before and after waiting |
 | #R02 | [A40#P01](04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected access | resuming shared accounting |
-| #R01, #R02, #R03, #R04 | [A40#P02](04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected update | when accounting must survive interruption |
+| #P04 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits dispatch | checking consumption |
+| #P01, #P02, #P03 | [A40#P02](04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected update | when accounting must survive interruption |
 | #R03 | [A30#P03](03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires time limit | all material work |
 | #R03 | [A40#P01](04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires checked workspace | all material work |
 | #R03 | [A50#P03](05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires enforceable capacity | reservation and release |

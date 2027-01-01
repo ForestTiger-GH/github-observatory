@@ -39,6 +39,11 @@ Candidate allocation · GHO / A01 · A220 · same Git edition for all references
 | #R02 | [A30#P03](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires applicable end | bounded observation or synchronization |
 | #P03 | [A40#P02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires controlled update | authorized local synchronization |
 | #P02, #P03, #P04 | [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits submission | observation, settlement or consumption of allowance |
+| #R01 | [A190#R02](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#1-arc-gho-a01-000190-candidate-correspondence-and-change-limits) | requires admissible whole effect | checking an evidence child |
+| #R01 | [A210#R01](02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#1-arc-gho-a01-000210-evidence-publication-and-competing-edits) | requires parent and group verdict | reapplying evidence |
+| #R01 | [A210#R02](02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#1-arc-gho-a01-000210-evidence-publication-and-competing-edits) | requires original publisher scope | reapplying evidence |
+| #R02 | [A200#R02](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence) | requires surviving preparation proof | settling an evidence operation |
+| #R02 | [A210#R02](02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#1-arc-gho-a01-000210-evidence-publication-and-competing-edits) | requires exact correction witness | judging a further attempt after a possible correction |
 
 ## 4. Invariants and challenges
 

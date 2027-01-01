@@ -34,6 +34,18 @@ Candidate allocation · GHO / A01 · A260 · same Git edition for all references
 | #P02 | [A50#P05](../01-Authority-and-execution/05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires channel delivery | each authorized hosted event or summary |
 | #R02 | [A10#P02](../01-Authority-and-execution/01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires duty handoff | unsettled obligations or lost reporting |
 | #R02 | [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority), [A250#P02](06-ARC-GHO-A01-000250-Private-object-service-and-write-conditions.md#2-interfaces-and-authority) | prohibits corrective write | reporting or recommending |
+| #R01 | [A60#R01](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#1-arc-gho-a01-000060-dispatch-and-shared-resource-accounting) | requires dispatch facts | counting source calls |
+| #R01 | [A60#R03](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#1-arc-gho-a01-000060-dispatch-and-shared-resource-accounting) | requires charge facts | counting material reads |
+| #R01 | [A120#R02](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#1-arc-gho-a01-000120-historical-job-scope-and-progress) | requires open scope | stating historical completion |
+| #R01 | [A200#R01](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence) | requires pending and final quality facts | reporting normal work |
+| #R01 | [A220#R02](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation) | requires actual publication outcome | reporting a possible advance |
+| #R01 | [A240#R01](05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#1-arc-gho-a01-000240-protected-progress-and-conditional-storage) | requires acceptance facts | reporting local promotion |
+| #R01 | [A240#R02](05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#1-arc-gho-a01-000240-protected-progress-and-conditional-storage) | requires private service outcomes | reporting restore or save |
+| #R02 | [A120#R02](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#1-arc-gho-a01-000120-historical-job-scope-and-progress) | requires package boundaries | recommending split or continuation |
+| #R02 | [A130#R01](../02-Observation-and-measurement/07-ARC-GHO-A01-000130-Preserved-observations-and-permitted-recovery.md#1-arc-gho-a01-000130-preserved-observations-and-permitted-recovery) | requires approved original scope | advising preserved recovery |
+| #R02 | [A170#R01](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#1-arc-gho-a01-000170-git-evidence-renewal-and-replacement) | requires method compatibility | advising reuse of measurements |
+| #R02 | [A170#R02](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#1-arc-gho-a01-000170-git-evidence-renewal-and-replacement) | requires actual census verdict | advising historical work |
+| #R02 | [A220#R02](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation) | requires settlement decision | advising repetition |
 
 ## 4. Invariants and challenges
 

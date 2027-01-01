@@ -42,6 +42,8 @@ Candidate allocation · GHO / A01 · A100 · same Git edition for all references
 | #R01 | [A40#P02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected installation | retaining a pin or authorized working objects |
 | #R02 | [A30#P02](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires subject time | event and reconstruction dating |
 | #R01 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits direct API call | all profiles |
+| #R01 | [A80#R02](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires released subject | binding a normal object context |
+| #R01 | [A110#R04](05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires actual method edition | binding material work |
 
 ## 4. Invariants and challenges
 

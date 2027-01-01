@@ -36,6 +36,7 @@ Candidate allocation · GHO / A01 · A280 · same Git edition for all references
 | #R03 | [A260#R01](../04-Commit-and-recovery/07-ARC-GHO-A01-000260-Attempt-evidence-and-operator-reporting.md#1-arc-gho-a01-000260-attempt-evidence-and-operator-reporting) | requires attempt evidence standard | freshness and operating claims |
 | #R03 | [A270#P01](01-ARC-GHO-A01-000270-Offline-queries-and-evidence-selection.md#2-interfaces-and-authority) | requires historical binding | testing availability as of a cutoff |
 | #R01, #R02, #R03 | [A20#P03](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires combined disclosure decision | returning or combining results |
+| #R03 | [A270#R04](01-ARC-GHO-A01-000270-Offline-queries-and-evidence-selection.md#1-arc-gho-a01-000270-offline-queries-and-evidence-selection) | requires scope and support | testing inference from margins |
 
 ## 4. Invariants and challenges
 

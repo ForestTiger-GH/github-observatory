@@ -31,6 +31,16 @@ Candidate allocation · GHO / A01 · A150 · same Git edition for all references
 | --- | --- | --- | --- |
 | #R01, #R02, #R03 | [A140#P02](01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#2-interfaces-and-authority) | requires omission meaning | compact inputs |
 | #R02, #R03 | [A140#P03](01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#2-interfaces-and-authority) | requires exact encoding comparison | proposed representation change |
+| #R01 | [A80#R02](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires traversal proof | discovery counts |
+| #R01 | [A90#R03](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires list assembly basis | ranked parent and child balances |
+| #R01 | [A100#R02](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires exact membership | event balance |
+| #R01 | [A110#R01](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires stock coverage basis | tree balances |
+| #R01 | [A110#R02](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires endpoints and operation basis | change balances |
+| #R01 | [A140#R01](01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#1-arc-gho-a01-000140-archive-representation-and-exact-expansion) | requires typed keys and controls | joining or totaling supplied records |
+| #R02 | [A80#R02](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires applicable roster witness | confirming a cohort |
+| #R03 | [A100#R02](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires selected frontier | assessing tree equality |
+| #R03 | [A110#R01](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires supported population | testing a tree limit |
+| #R03 | [A110#R03](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires applicable decoding policy | distinguishing a measurement limit from a failed read |
 
 ## 4. Invariants and challenges
 

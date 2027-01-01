@@ -35,6 +35,14 @@ Candidate allocation · GHO / A01 · A170 · same Git edition for all references
 | #R02 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected access | when using retained private comparison proof |
 | #R02 | [A20#P01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires change authority | withdrawal or remeasurement |
 | #R03 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits source refresh | offline assurance |
+| #R01 | [A100#R02](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires selected tree | admitting stock |
+| #R01 | [A150#R02](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires vector and dependent confirmation closure | changing stock support |
+| #R02 | [A100#R02](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires actual compared populations | judging event replacement |
+| #R02 | [A110#R02](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires channel coverage | accepting measured flow |
+| #R02 | [A110#R03](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires edit eligibility | accepting supported file changes |
+| #R02 | [A140#R02](01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#1-arc-gho-a01-000140-archive-representation-and-exact-expansion) | requires empty-channel meaning | accepting inferred flow |
+| #R02 | [A200#R01](../04-Commit-and-recovery/01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence) | requires opportunity definition | identifying pending measurements |
+| #R03 | [A30#R02](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires original order evidence | renewing a verification |
 
 ## 4. Invariants and challenges
 

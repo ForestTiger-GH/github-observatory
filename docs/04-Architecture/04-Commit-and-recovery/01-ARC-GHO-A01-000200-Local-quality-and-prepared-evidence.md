@@ -38,6 +38,10 @@ Candidate allocation · GHO / A01 · A200 · same Git edition for all references
 | #R02 | [A140#P03](../03-Evidence-and-verification/01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#2-interfaces-and-authority) | requires complete representation | assembling public evidence bytes |
 | #R02 | [A190#P03](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires admission verdict | finishing a publishable offer |
 | #R02 | [A180#P02](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires full receipt | historical Git offer |
+| #R01 | [A30#R01](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires fixed day | assessing pending work |
+| #R01 | [A90#R02](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires due set | qualifying a daily attempt |
+| #R02 | [A40#R02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#1-arc-gho-a01-000040-workspace-isolation-and-disposal) | requires original protection and lifetime | resuming preparation |
+| #R02 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires attempt and purpose | binding the effect |
 
 ## 4. Invariants and challenges
 

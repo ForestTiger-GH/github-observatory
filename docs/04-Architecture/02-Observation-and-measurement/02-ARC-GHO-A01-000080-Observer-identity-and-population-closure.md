@@ -34,6 +34,8 @@ Candidate allocation · GHO / A01 · A80 · same Git edition for all references.
 | #R02 | [A30#P02](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires scan time | last successful receipt |
 | #R01, #R02 | [A40#P02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected record | retained identity or traversal proof |
 | #R01, #R02 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits direct service access | all selections |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires commissioned observer context | selecting the account |
+| #R02 | [A160#R01](../03-Evidence-and-verification/03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#1-arc-gho-a01-000160-roster-and-observation-replacement) | requires repeat decision | releasing normal work after traversal |
 
 ## 4. Invariants and challenges
 

@@ -27,6 +27,23 @@ Candidate allocation · GHO / A01 · A140 · same Git edition for all references
 
 This role provides the stated interface. It initiates no calls to other elements in this allocation.
 
+| From | To | Relation | When |
+| --- | --- | --- | --- |
+| #R01 | [A30#R02](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires recorded order and precision | typing stored instants |
+| #R01 | [A80#R01](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires subject identity semantics | typing a sighting |
+| #R01 | [A90#R01](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires provider language grammar | typing language state |
+| #R01 | [A90#R03](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires item grammar | forming a ranked key |
+| #R01 | [A110#R04](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires bucket meaning | forming a material key |
+| #R01 | [A150#R01](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires coverage units | interpreting calendar controls |
+| #R01 | [A160#R01](03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#1-arc-gho-a01-000160-roster-and-observation-replacement) | requires paired identity and precedence | associating archived and current descriptions |
+| #R02 | [A110#R02](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires operation unit | restoring vector contributions |
+| #R02 | [A110#R04](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#1-arc-gho-a01-000110-material-measurement-and-classification) | requires comparison standard | interpreting an older vector |
+| #R02 | [A150#R01](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires logical joins, balances and subtotal rules | interpreting a representation |
+| #R02 | [A150#R02](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires affected confirmation closure | encoding a state change |
+| #R02 | [A150#R03](02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#1-arc-gho-a01-000150-evidence-support-and-dated-state) | requires exact interval effects | encoding ranges |
+| #R02 | [A160#R02](03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#1-arc-gho-a01-000160-roster-and-observation-replacement) | requires existing admission basis | restoring daily amounts |
+| #R02 | [A270#R02](../05-Reading-and-release/01-ARC-GHO-A01-000270-Offline-queries-and-evidence-selection.md#1-arc-gho-a01-000270-offline-queries-and-evidence-selection) | requires resolution limit | qualifying restored categories for a predicate |
+
 ## 4. Invariants and challenges
 
 **4.1.** `#I01` Independent implementations must recover equal keys, amounts, proof and absences at the same scope. A typed zero and an unanswered question have different representations or different provable context.

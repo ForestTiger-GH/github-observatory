@@ -48,6 +48,9 @@ Candidate allocation · GHO / A01 · A310 · same Git edition for all references
 | #P03, #P04 | [A220#P03](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority) | requires separate outcome classification | settling release evidence |
 | #P01, #P02, #P04 | [A220#P01](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [A220#P04](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority) | prohibits submission and reapplication | local use, validation and inspection |
 | #R01, #R02, #R03 | [A230#P02](../04-Commit-and-recovery/04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits direct branch update | all report operations |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires authorized local selection | installing a preview |
+| #R02 | [A320#R02](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires actual trigger and start evidence | automatic generation |
+| #R03 | [A300#R04](04-ARC-GHO-A01-000300-Panel-populations-and-visual-evidence.md#1-arc-gho-a01-000300-panel-populations-and-visual-evidence) | requires correction scope | checking for changed viewer positions |
 
 ## 4. Invariants and challenges
 

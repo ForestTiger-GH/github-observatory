@@ -33,6 +33,10 @@ Candidate allocation · GHO / A01 · A130 · same Git edition for all references
 | #R02 | [A150#P02](../03-Evidence-and-verification/02-ARC-GHO-A01-000150-Evidence-support-and-dated-state.md#2-interfaces-and-authority) | requires dependency closure | state insertion |
 | #R02 | [A160#P01](../03-Evidence-and-verification/03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#2-interfaces-and-authority) | requires paired judgment | descriptive evidence |
 | #R01, #R02 | [A20#P02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires content decision | inventory and permitted projection |
+| #R01 | [A140#R01](../03-Evidence-and-verification/01-ARC-GHO-A01-000140-Archive-representation-and-exact-expansion.md#1-arc-gho-a01-000140-archive-representation-and-exact-expansion) | requires edition and type fence | admitting older layouts |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires authorized local selection | preserved entry |
+| #R02 | [A90#R01](03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires counter and language semantics | converting original state |
+| #R02 | [A90#R03](03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#1-arc-gho-a01-000090-provider-fields-and-audience-eligibility) | requires original list and item rules | converting ranked evidence |
 
 ## 4. Invariants and challenges
 

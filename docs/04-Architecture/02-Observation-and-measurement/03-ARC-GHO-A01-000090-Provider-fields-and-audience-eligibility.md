@@ -38,6 +38,10 @@ Candidate allocation · GHO / A01 · A90 · same Git edition for all references.
 | #R03 | [A20#P01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires list rights | before access and before passing any label |
 | #P03 | [A60#P01](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority) | prohibits fresh acquisition | testing a prior response |
 | #R01, #R02, #R03 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits direct service access | all modes |
+| #R01 | [A80#R02](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires released subject | accepting a normal provider result |
+| #R02 | [A30#R01](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires original day | testing due Traffic |
+| #R02 | [A80#R02](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires released subject | testing due Traffic |
+| #R03 | [A80#R02](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#1-arc-gho-a01-000080-observer-identity-and-population-closure) | requires released subject | opening a normal list request |
 
 ## 4. Invariants and challenges
 

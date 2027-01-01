@@ -44,6 +44,8 @@ Candidate allocation · GHO / A01 · A240 · same Git edition for all references
 | #P04 | [A250#P02](06-ARC-GHO-A01-000250-Private-object-service-and-write-conditions.md#2-interfaces-and-authority) | requires conditional replacement | one eligible save |
 | #P03 | [A250#P02](06-ARC-GHO-A01-000250-Private-object-service-and-write-conditions.md#2-interfaces-and-authority) | prohibits replacement | inspection |
 | #R01, #R02 | [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits reference change | all progress operations |
+| #R01 | [A40#R02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#1-arc-gho-a01-000040-workspace-isolation-and-disposal) | requires continuing protection | retaining pending work |
+| #R01 | [A200#R02](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence) | requires original effect identity | recording pending work |
 
 ## 4. Invariants and challenges
 

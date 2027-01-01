@@ -17,11 +17,13 @@ Candidate allocation · GHO / A01 · A210 · same Git edition for all references
 
 ## 2. Interfaces and authority
 
-**2.1.** `#P01` **Publisher entry.** Require the correct checkout, intended destination, selected operation, matched local result and prepared identity where applicable. Supply scope-limited validation or a verified publication outcome including separate synchronization facts. A report-only request observes prior evidence. A failed gate returns the remaining need without a send. Apply #R02.
+**2.1.** `#P01` **Publisher entry.** Require the correct checkout, intended destination, selected operation, matched local result and prepared identity where applicable. Supply a verified publication outcome including separate synchronization facts. Route inspection of the local contract, archive or report alone to #P04. A failed gate returns the remaining need without a send. Apply #R02.
 
 **2.2.** `#P02` **Reconciliation of versions.** Given original, proposed and remote inputs plus approved scope, return the retained, already satisfied and permitted new groups or a conflict with its witnesses. Preserve any intervening unrelated change. Require a renewed core and all dependent checks before offering the changed result. Apply #R01.
 
 **2.3.** `#P03` **Current effect.** On an authoritative remote reading and protected history, compare exact qualifications, authority and changes, including target and earlier date, both counts, labels and clocks. Report current satisfaction, displacement or unresolved need independently of original attribution. No submit on this port. Apply #R02.
+
+**2.4.** `#P04` **Local publisher checks.** Require the same entry and checkout checks with a single validation or report mode. Supply only the actual scope of validation or the established outcomes for reporting. No send, active reconciliation or synchronization. Apply #R02.
 
 ## 3. Direct dependencies
 
@@ -33,12 +35,18 @@ Candidate allocation · GHO / A01 · A210 · same Git edition for all references
 | #R01 | [A130#P02](../02-Observation-and-measurement/07-ARC-GHO-A01-000130-Preserved-observations-and-permitted-recovery.md#2-interfaces-and-authority) | requires original precedence | preserved recovery on a new base |
 | #R01 | [A170#P01](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#2-interfaces-and-authority) | requires compatible tree | affected stock |
 | #R01 | [A170#P02](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#2-interfaces-and-authority) | requires joint census | affected channels |
-| #R01 | [A180#P01](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority), [A180#P02](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires renewed verification | new historical Git package and base |
+| #R01 | [A180#R01](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#1-arc-gho-a01-000180-independent-git-verification-and-receipt) | requires independent comparison result supplied by the verifier | new historical Git package and base |
+| #R01 | [A180#P02](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires renewed receipt | new historical Git package and base |
+| #R01 | [A180#P01](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority), [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits acting as source verifier | publisher reconciliation |
 | #R01 | [A200#P01](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority), [A200#P02](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires complete new preparation | revalidated replacement on a new base |
 | #R02 | [A20#P01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires destination authority | publisher operation |
 | #R02 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires exclusive checkout | publisher access to workspace |
-| #R02 | [A200#P03](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires prepared boundary | submission or recovery |
-| #P01 | [A190#P01](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires scope verdict | validation entry |
+| #P01, #P03 | [A200#P03](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires prepared boundary | submission or recovery |
+| #P04 | [A190#P01](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires scope verdict | contract or archive validation |
+| #P04 | [A220#P01](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [A220#P04](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits submission or reapplication | validation or reporting alone |
+| #P01 | [A190#P01](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires scope verdict | checking the proposed content |
+| #P01 | [A190#P04](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires checked earlier proof | relying on a retained comparison |
+| #P02 | [A190#P02](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires fresh correspondence | replacement that needs a new comparison |
 | #P01 | [A190#P03](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires current gate | actual evidence proposal |
 | #P01 | [A220#P04](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority) | requires prior consumption of allowance | before changing the publication base |
 | #P01 | [A220#P01](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority) | requires guarded operation | approved submission or unchanged publication check |
@@ -48,6 +56,9 @@ Candidate allocation · GHO / A01 · A210 · same Git edition for all references
 | #P03 | [A190#P04](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires bound comparison evidence | attributing an earlier correction |
 | #P03 | [A220#P01](03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits submission | inspection |
 | #R01, #R02 | [A230#P02](04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits direct update | all evidence modes |
+| #R01 | [A170#R03](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#1-arc-gho-a01-000170-git-evidence-renewal-and-replacement) | requires verification dependencies | grouping conflicting evidence |
+| #R01 | [A190#R02](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#1-arc-gho-a01-000190-candidate-correspondence-and-change-limits) | requires change closure and decision | reconciling versions |
+| #R02 | [A200#R01](01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence) | requires finalized exit evidence | normal submission |
 
 ## 4. Invariants and challenges
 

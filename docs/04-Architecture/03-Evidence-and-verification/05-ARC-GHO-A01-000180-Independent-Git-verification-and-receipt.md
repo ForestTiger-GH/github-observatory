@@ -42,6 +42,9 @@ Candidate allocation · GHO / A01 · A180 · same Git edition for all references
 | #R02 | [A20#P02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires protected content control | report or receipt |
 | #R02 | [A40#P02](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires verified installation | requested report or durable receipt |
 | #R02 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits live substitution | issuing or reading a receipt |
+| #R01 | [A170#R03](04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#1-arc-gho-a01-000170-git-evidence-renewal-and-replacement) | requires applicable time basis | checking empty support |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires exact verification request | opening the comparison |
+| #R02 | [A120#R02](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#1-arc-gho-a01-000120-historical-job-scope-and-progress) | requires work unit definition | reporting comparison progress |
 
 ## 4. Invariants and challenges
 

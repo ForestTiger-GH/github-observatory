@@ -24,6 +24,10 @@ For an uncertain write, a competing update or a stale protected object, inspect 
 
 For a qualification, classification at reading, a price, or the actual release, follow [answering a question and controlling release](05-Reading-and-release/).
 
-The coverage of the candidate is partial. Use only declared responsibilities. The complete configuration remains under examination.
+For hosted and standalone boundaries, start with [binding the operating configurations and recovering across boundaries](06-System-composition/).
+
+For a first trace start at [the mode table](06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#2-interfaces-and-authority). To explain one changed viewer position, trace A310 back through A300 and A270. Test the earlier admission through A210, A190, A160 and A90. For a missed attempt, begin at A260. Inspect the A220 witness before a repeat and A240 before trusting protected progress. For a missing command input, trace the authority back to A20 and A10.
+
+The allocation covers the six areas of the proposed system. Existence of a role or an interface establishes no operational grant or deployed capability.
 
 For the [calendar and state](../03-How/04-Evidence-reconciliation/), [descriptions and observation](../03-How/02-Source-acquisition/), [measuring material](../03-How/03-Git-measurement/), [later mappings](../03-How/07-Archive-queries/) and [publication and protected progress](../03-How/06-Publication-and-recovery/) use the governing processes.

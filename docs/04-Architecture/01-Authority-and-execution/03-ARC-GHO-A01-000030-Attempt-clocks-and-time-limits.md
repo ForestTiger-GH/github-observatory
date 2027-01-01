@@ -33,6 +33,7 @@ Candidate allocation · GHO / A01 · A30 · same Git edition for all references.
 | #R02 | [A50#P01](05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires time witness | live local receipt or check |
 | #R03 | [A50#P01](05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires elapsed and wall evidence | active execution and restart |
 | #R03 | [A50#P03](05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires enforceable stop | bounded host work |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires actual invocation and normal inputs | binding the start and target |
 
 ## 4. Invariants and challenges
 

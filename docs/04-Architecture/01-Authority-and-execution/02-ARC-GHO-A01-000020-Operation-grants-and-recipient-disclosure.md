@@ -30,6 +30,7 @@ Candidate allocation · GHO / A01 · A20 · same Git edition for all references.
 | #R01 | [A10#P01](01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires current authority | on every act check |
 | #R02 | [A10#P01](01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires applicable restrictions | on review of an output or combination |
 | #R02 | [A10#P02](01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires referral | on discovery of possible prior exposure |
+| #R01 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires operation and scope | checking the grant |
 
 ## 4. Invariants and challenges
 

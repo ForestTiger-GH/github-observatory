@@ -39,6 +39,8 @@ Candidate allocation · GHO / A01 · A110 · same Git edition for all references
 | #R01, #R02, #R03 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires isolated access | transient source material |
 | #R01, #R02 | [A20#P02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires output control | passing aggregates and comparison evidence |
 | #P03, #P04 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits fresh access | comparison of recorded evidence |
+| #R01 | [A100#R02](04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires selected tree | measuring stock |
+| #R02 | [A100#R02](04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires channel and parent proof | measuring changes |
 
 ## 4. Invariants and challenges
 

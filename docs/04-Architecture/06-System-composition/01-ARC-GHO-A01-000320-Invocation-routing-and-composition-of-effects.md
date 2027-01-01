@@ -1,0 +1,158 @@
+# Invocation routing and composition of effects
+
+Start with the requested operation. A single hosted job can make several attempts at distinct effects. Each has a last responsible participant and a point beyond which cancellation requires investigation.
+
+Candidate allocation · GHO / A01 · A320 · same Git edition for all references. Scope covers the seven invocation families, their protected handoffs and their supported hosted and local combinations. Narrower conditions apply at each use.
+
+1. Locate the decisions and their enforcement.
+2. Check the input, outcome and limits of each port.
+3. Follow the authorized dependencies and exclusions.
+4. Test the boundary and the alternative.
+
+## 1. ARC-GHO-A01-000320 Invocation routing and composition of effects
+
+**1.1.** `#R01` **FIXED.** Decides and enforces [H-ENTRY](../../03-How/01-Run-control/01-Invocation-and-result-routing.md#1-select-the-work), [H-NORMAL-INPUT](../../03-How/01-Run-control/01-Invocation-and-result-routing.md#2-open-normal-collection), [H-RESULT-BOUNDARY](../../03-How/01-Run-control/01-Invocation-and-result-routing.md#3-hand-off-a-partial-result). The invocation controller owns mode selection, attempt scope and the decision to route a result. Require the commissioned inputs and actual host at entry. Reject mixed operations before dependent access. Bind the immutable initial contexts and actual limits. Open only the selected interfaces below. Carry each handoff as checked input with origin, time, grant, edition, remaining obligations and scope. No command, directory or process identity implicitly opens another interface.
+
+**1.2.** `#R02` **FIXED.** Decides and enforces [H-REFRESH-DUE](../../03-How/06-Publication-and-recovery/08-Daily-publication-and-refresh-eligibility.md#1-determine-the-trigger), [H-REFRESH-START](../../03-How/06-Publication-and-recovery/08-Daily-publication-and-refresh-eligibility.md#2-open-the-separate-release-attempt). The hosted normal controller alone determines the automatic obligation from the bound run and the later start from actual remaining authority and time. Record them separately. Transfer only the eligible reading and release scope to presentation. No failure there reverses the evidence outcome. A separate requested issue has its own basis.
+
+**1.3.** `#R03` **FIXED.** The enclosing controller owns coordination, including barriers between participants. Place standalone commands on a controlled local host, the optional private object at its own service, and participating normal and historical hosted jobs on isolated runner workspaces in one writer queue. Use the same guards against nonparticipants. Bind active readers and workers before work. Keep source identity only in the permitted acquisition and verification roles, separate private service access from publication, and separate reporting from both. Bind the renderer only for presentation. Revoke further work on cancellation, preserve evidence of possible handoff and require independent closure, isolation or acknowledged custody for every outstanding use before reuse or disposal.
+
+**1.4.** `#R04` **FIXED.** The configuration authority for this design is the maintainer acting with the resource owners. Before combining or changing providers bind each side's effective edition, grant, limits, representations, guarantees, validity period and recovery route. A different process arrangement is admissible only with the same protection, independent checks, lifetime and observable outcomes. A weakened guarantee, even behind an unchanged name, suspends each affected use. Trace incoming dependencies and local checks back through all affected entries. Requalify before restoring service. Retire only after isolating old writers, resolving or transferring outstanding duties and preserving authorized earlier interpretation. Restoring an older executable cannot restore an expired grant, a changed parent or a missing witness.
+
+## 2. Interfaces and authority
+
+**2.1.** `#P01` **Normal acquisition.** From an actual daily start bind D, then discover, reconcile and release the eligible set before scheduling. Return independent provider, audience and Git proposals with failures. Feed only admitted target evidence into the earlier comparison using the original response. Return protected proof and candidate contents to #P05. Keep required transient evidence until that comparison finishes within its lifetime. Apply #R01, #R03, #R04.
+
+**2.2.** `#P02` **Historical work.** Open or resume the exact permitted local or hosted plan. Return estimates alone for planning. For execution resolve remaining scope on the actual base, measure one permitted package and feed #P05. Receive the settled outcome before proceeding across a dependent interval. Hosted continuation recalculates holes even when previous progress looked complete. Apply #R01, #R03, #R04.
+
+**2.3.** `#P03` **Preserved input.** Supply the exact local Observatory original under the approved scope. Return protected inventory alone or compare and convert into a separate candidate for #P05. Never fill a gap with present source work. Apply #R01, #R03, #R04.
+
+**2.4.** `#P04` **Git verification.** Receive the bound actual request independently from the output, actual candidate, protected workspace, comparison level and permitted report request. Return actual comparison and any separately delivered report. Only a whole matched proof can accompany the historical offer. Apply #R01, #R03, #R04.
+
+**2.5.** `#P05` **Local preparation.** At the start of an evidence attempt reserve its identity. On proposed output freeze the full core, obtain independent content and correspondence judgments and require the complete gate for a publishable result. For historical Git use #P04 on the frozen package. Return the actual local outcome, proof and surviving needs. Any new publication act goes through #P06. Apply #R01, #R03, #R04.
+
+**2.6.** `#P06` **Evidence offer.** Require the single explicit submitting mode, verified local result, actual destination and separate grant. The publisher checks the parent, calls the common guard and returns a witnessed outcome, refusal or pending boundary. On movement stop for #P16 before a changed offer. On uncertainty enter #P14. No source token passes to the hosted writer. Apply #R01, #R03, #R04.
+
+**2.7.** `#P07` **Offline reading.** Take a profile or explicit question through the analytics command or the authorized Python reader. Return only eligible answers, item results, comparisons or estimates on the bound selection. No rendering, measured access, private progress or publication prerequisite. Apply #R01, #R03, #R04.
+
+**2.8.** `#P08` **Local dashboard.** From the explicit permitted reading and chosen local destination return a checked rendering and local installation outcome or a hold. Keep this destination separate from any release request. Apply #R01, #R03, #R04.
+
+**2.9.** `#P09` **Progress.** If configured, restore before normal acquisition, check each class before reuse, and promote only against confirmed publication with current proof. Save remotely only after actual accepted advancement with a valid condition. Return per-stage outcomes and preserve independent cold work on optional failure. Apply #R01, #R03, #R04.
+
+**2.10.** `#P10` **Account and transfer.** For each authorized stage including failures, take distinct facts or missing proof. Return permitted outcomes, delivery status and unresolved work to the operator. During hosted historical execution handle events as they occur and attempt the separate summary on handled termination. An abrupt loss leaves the original operator responsible even when no channel survives. Apply #R01, #R03, #R04.
+
+**2.11.** `#P11` **Local publisher diagnosis.** Receive exactly one limited check, full validation or report request. Return the bounded verdict or existing outcomes. A report-only request cannot activate #P06 or reconcile an external operation. Apply #R01, #R03, #R04.
+
+**2.12.** `#P12` **Automatic refresh decision.** Use the actual hosted normal attempt, including manual dispatch. Test the final exit, successful in-run publication and cancellation. When due test time and authorization immediately before starting. Bind a fresh published reading and a separate workspace under the earlier of eight minutes and job end. Pass an authorized rendering to the independent package check. Only with separate permission route an eligible issue through #P13. Report the actual start, intervening stop and release separately through #P10. Apply #R01, #R02, #R03, #R04.
+
+**2.13.** `#P13` **Report issue.** Require a permitted explicit request or eligible automatic step. Return the independently checked complete issue on the actual reading and the guarded release outcome. Recheck on movement. On a lost response enter #P14. A corrected figure does not itself settle any earlier release. Apply #R01, #R03, #R04.
+
+**2.14.** `#P14` **Effect inspection.** For the specified pending operation require a current inspection right. Route to the corresponding evidence, report or object judgment alone. Return present state, attribution evidence, survival of possible delivery and safe next action separately. Keep uncertainty if inspection is unavailable. No inferred permission to send. Apply #R01, #R03, #R04.
+
+**2.15.** `#P15` **Historical status.** Accept the existing local workspace alone. Return the established progress, inconsistency or absence within that grant. Require a separate request to resume. Apply #R01, #R03, #R04.
+
+**2.16.** `#P16` **Changed base.** Receive the exact proposal, attempted and actual parents, remote proof and prior settlement. Require the evidence publisher to establish compatibility and obtain the single durable allowance under #P06 before changing base. Route any required historical verification back to an authorized verifier under #P04 with its own inputs and access. Only the resulting proof crosses back to the publisher. Return the fully revalidated preparation or a conflict. The publisher alone can offer the new version within the original limits. Apply #R01, #R03, #R04.
+
+**Which combination is in force?** The rows below select phase contracts within this controller. Each number names the corresponding local port. An explicit request or a standing instruction must cover each applicable effect. Results between phases carry proof, never a credential for a different use. The actual calls outside the controller are specified in section 3.
+
+| Operator or host | Execution and custody | Stop or continuation |
+| --- | --- | --- |
+| Hosted normal | Under #P01 bind start and inputs before work. Use #P09 for the enabled restore and individual reuse checks. Reserve #P05 at entry. Complete it on the local outcome. Use #P06 on an eligible package. | Reconcile uncertainty under #P14. Check #P09 for local acceptance and any save. Evaluate #P12 independently at the final step. A missing store result or summary supplies no veto. |
+| Standalone normal | Apply #P01 and #P05 in the operator's workspace. Separate a local candidate from the admitted archive. Local protected credit through #P09 still needs a publication witness. | Require a distinct #P06 operation for publication. No automatic report step. |
+| Standalone Git history | Use #P15 for status alone. Use #P02 for estimates or actual work. Preserve the seed, pin and progress separately. On execution use #P05, with #P04 required before a publishable result. | Keep unfinished plans under local custody. A separate #P06 needs the exact verified package. Public-only selection does not permit a private fallback. |
+| Hosted Git history | Bind the queue and the actual main reading. Use #P02, #P05, #P04 and #P06 per eligible package with independent reporting through #P10. | Return confirmed effects and actual coverage to #P02. Limit the loop by scope, advancement, resources and the enclosing time. Stop on no safe progress. No automatic dashboard. |
+| Preserved history or separate verification | Run #P03 on local objects or #P04 on the authorized pinned scope. For conversion use #P05 and the original source witness. Keep any requested verification file protected. | Inventory, a sample, a local comparison and a verification file cannot offer evidence by themselves. A qualified converted effect requires a separate #P06. |
+| Evidence publisher | Select #P11 alone for diagnostics. For submission apply #P06. Compare a competing advance through #P16, with its one prior allowance for a changed base. | Reenter #P06 only on current proof. Inspect a possible handoff first under #P14. A second conflict ends this offer. Preserve a surviving effect on local synchronization failure. |
+| Analyst or reader | Run #P07 on the fixed permitted inputs. | End at a qualified result or refusal. No source, private job state or renderer needed. |
+| Dashboard | Run #P08 on the local selection, or open a fresh release binding through #P13 on explicit authority or after #P12. | A loss goes to #P14. Release failure leaves the evidence publication intact. |
+
+Apply #P10 within the actual reporting mandate at stage boundaries and at interruption. A duty can survive the last executable phase. Separate a revised interpretation, a new observation, an authorized public issue and a later attempt to prove what happened. When a measurement policy changes, test each reused observation and bound proof under the requested property. A later regrouping can reuse existing distinctions. A new measurement cannot replace a missing earlier observation of access or traffic.
+
+## 3. Direct dependencies
+
+| From | To | Relation | When |
+| --- | --- | --- | --- |
+| #R01 | [A10#P03](../01-Authority-and-execution/01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires exact commissioned operation | entry or change of requested mode |
+| #R01 | [A20#P01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires current operation right | entry and every transition |
+| #R01 | [A20#P03](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires combined audience check | any delivery including errors |
+| #R01 | [A30#P01](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires attempt origin | starting a timed invocation |
+| #R03 | [A30#P03](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires effective limit | bounded work, waiting and cleanup |
+| #R03 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires isolated access | binding local inputs or work |
+| #R03 | [A40#P03](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires closure or transfer | termination, expiry or change of worker |
+| #R03 | [A10#P02](../01-Authority-and-execution/01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires disposition | loss, disputed change or continuing duty |
+| #R03 | [A50#P04](../01-Authority-and-execution/05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires actual queue and job evidence | participating hosted run |
+| #R04 | [A10#P01](../01-Authority-and-execution/01-ARC-GHO-A01-000010-Operator-mandate-and-custody-of-unresolved-work.md#2-interfaces-and-authority) | requires binding from responsible authorities | provider change, retirement and restoration |
+| #P01 | [A80#P01](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#2-interfaces-and-authority), [A80#P02](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#2-interfaces-and-authority) | requires bound discovery | normal portfolio |
+| #P01 | [A160#P01](../03-Evidence-and-verification/03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#2-interfaces-and-authority) | requires actual reconciliation | normal discovery or description |
+| #P01 | [A80#P03](../02-Observation-and-measurement/02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#2-interfaces-and-authority) | requires checked work set | before normal fan-out |
+| #P01 | [A60#P03](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority) | requires ordered work | normal scheduling |
+| #P01 | [A90#P01](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#2-interfaces-and-authority) | requires observed state | provider evidence due |
+| #P01 | [A90#P02](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#2-interfaces-and-authority) | requires dated response judgment | daily Traffic decision |
+| #P01 | [A90#P04](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#2-interfaces-and-authority) | requires ranked list judgment | due permitted list |
+| #P01 | [A160#P02](../03-Evidence-and-verification/03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#2-interfaces-and-authority) | requires family decision | normal observation or target admission |
+| #P01 | [A90#P03](../02-Observation-and-measurement/03-ARC-GHO-A01-000090-Provider-fields-and-audience-eligibility.md#2-interfaces-and-authority) | requires comparison of original reply | eligible earlier views |
+| #P01 | [A160#P03](../03-Evidence-and-verification/03-ARC-GHO-A01-000160-Roster-and-observation-replacement.md#2-interfaces-and-authority) | requires older effect decision | eligible earlier views |
+| #P01 | [A100#P01](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#2-interfaces-and-authority) | requires bound object selection | normal Git work |
+| #P01 | [A100#P02](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#2-interfaces-and-authority) | requires event and date selection | normal history |
+| #P01 | [A110#P01](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#2-interfaces-and-authority) | requires measured tree | due normal stock |
+| #P01 | [A110#P02](../02-Observation-and-measurement/05-ARC-GHO-A01-000110-Material-measurement-and-classification.md#2-interfaces-and-authority) | requires measured change | due normal flow |
+| #P01 | [A170#P01](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#2-interfaces-and-authority) | requires admissibility | normal stock decision |
+| #P01 | [A170#P02](../03-Evidence-and-verification/04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#2-interfaces-and-authority) | requires joint census | normal event or flow decision |
+| #P02 | [A120#P01](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#2-interfaces-and-authority) | requires plan binding | new, resumed or repeated measurement or estimate |
+| #P02 | [A120#P03](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#2-interfaces-and-authority) | requires remaining set | starting or continuing historical execution |
+| #P02 | [A120#P02](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#2-interfaces-and-authority) | requires bounded contributions | one historical package |
+| #P03 | [A130#P01](../02-Observation-and-measurement/07-ARC-GHO-A01-000130-Preserved-observations-and-permitted-recovery.md#2-interfaces-and-authority) | requires original evidence | inventory and recovery |
+| #P03 | [A130#P02](../02-Observation-and-measurement/07-ARC-GHO-A01-000130-Preserved-observations-and-permitted-recovery.md#2-interfaces-and-authority) | requires eligible conversion | preserved recovery |
+| #P04 | [A180#P01](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires independent comparison | each Git verification |
+| #P04 | [A180#P02](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires exact receipt | for whole package reliance |
+| #P04 | [A180#P03](../03-Evidence-and-verification/05-ARC-GHO-A01-000180-Independent-Git-verification-and-receipt.md#2-interfaces-and-authority) | requires protected report | requested comparison output |
+| #P05 | [A200#P01](../04-Commit-and-recovery/01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires preparation | identity reservation and candidate freeze |
+| #P05 | [A200#P03](../04-Commit-and-recovery/01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires recovered binding | resuming a preparation |
+| #P05 | [A190#P01](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority), [A190#P02](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires independent examination | proving contents and correspondence of the proposed effect |
+| #P05 | [A190#P03](../03-Evidence-and-verification/06-ARC-GHO-A01-000190-Candidate-correspondence-and-change-limits.md#2-interfaces-and-authority) | requires combined decision | offerable local result |
+| #P05 | [A200#P02](../04-Commit-and-recovery/01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#2-interfaces-and-authority) | requires actual completion verdict | finishing local work |
+| #P06 | [A210#P01](../04-Commit-and-recovery/02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#2-interfaces-and-authority) | requires exclusive evidence publisher | actual submission decision |
+| #P07 | [A270#P04](../05-Reading-and-release/01-ARC-GHO-A01-000270-Offline-queries-and-evidence-selection.md#2-interfaces-and-authority) | requires scoped answer | questions including retained items |
+| #P07 | [A280#P01](../05-Reading-and-release/02-ARC-GHO-A01-000280-Analytical-comparison-and-unsupported-inference.md#2-interfaces-and-authority) | requires comparison basis | contrasting readings |
+| #P07 | [A280#P02](../05-Reading-and-release/02-ARC-GHO-A01-000280-Analytical-comparison-and-unsupported-inference.md#2-interfaces-and-authority) | requires population and exposure test | normalized estimate |
+| #P07 | [A280#P03](../05-Reading-and-release/02-ARC-GHO-A01-000280-Analytical-comparison-and-unsupported-inference.md#2-interfaces-and-authority) | requires inference test | claims beyond observed totals |
+| #P07 | [A290#P01](../05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#2-interfaces-and-authority) | requires workload estimate | modeled work |
+| #P07 | [A290#P02](../05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#2-interfaces-and-authority) | requires separate price | token valuation |
+| #P07 | [A290#P03](../05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#2-interfaces-and-authority) | requires evidence qualification | usage, funding, task or labor claim |
+| #P08 | [A310#P02](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires independently checked package | preview or local update |
+| #P08 | [A310#P01](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires explicit installation | permitted local destination |
+| #P09 | [A240#P03](../04-Commit-and-recovery/05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#2-interfaces-and-authority) | requires restore decision | enabled hosted store before collection |
+| #P09 | [A240#P02](../04-Commit-and-recovery/05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#2-interfaces-and-authority) | requires independent qualification | using protected work |
+| #P09 | [A240#P01](../04-Commit-and-recovery/05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#2-interfaces-and-authority) | requires checked promotion | accepting local credit |
+| #P09 | [A240#P04](../04-Commit-and-recovery/05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#2-interfaces-and-authority) | requires protected replacement | eligible remote save |
+| #P10 | [A260#P01](../04-Commit-and-recovery/07-ARC-GHO-A01-000260-Attempt-evidence-and-operator-reporting.md#2-interfaces-and-authority) | requires separate attempt facts | recording stages and interruptions |
+| #P10 | [A260#P02](../04-Commit-and-recovery/07-ARC-GHO-A01-000260-Attempt-evidence-and-operator-reporting.md#2-interfaces-and-authority) | requires permitted projection | local or hosted output |
+| #P10 | [A260#P03](../04-Commit-and-recovery/07-ARC-GHO-A01-000260-Attempt-evidence-and-operator-reporting.md#2-interfaces-and-authority) | requires disposition | unresolved duty |
+| #P11 | [A210#P04](../04-Commit-and-recovery/02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#2-interfaces-and-authority) | requires limited publisher access | checking or reporting without submission |
+| #R02 | [A200#R01](../04-Commit-and-recovery/01-ARC-GHO-A01-000200-Local-quality-and-prepared-evidence.md#1-arc-gho-a01-000200-local-quality-and-prepared-evidence), [A220#R02](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation) | requires in-run results | evaluating automatic obligation |
+| #R02 | [A50#P04](../01-Authority-and-execution/05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#2-interfaces-and-authority) | requires run state | obligation and actual start |
+| #R02 | [A30#P03](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires remaining time | before and throughout refresh |
+| #R02 | [A220#P02](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority) | requires current main evidence | binding the new authorized reading |
+| #R02 | [A310#P02](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires isolated package validation | eligible automatic rendering |
+| #P13 | [A310#P02](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires actual issue check | evaluating the proposal for release |
+| #P13 | [A310#P03](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires guarded issue | authorized report release |
+| #P14 | [A210#P03](../04-Commit-and-recovery/02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#2-interfaces-and-authority) | requires evidence witness | inspecting an evidence offer |
+| #P14 | [A310#P04](../05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#2-interfaces-and-authority) | requires issue witness | inspecting a report offer |
+| #P14 | [A240#P03](../04-Commit-and-recovery/05-ARC-GHO-A01-000240-Protected-progress-and-conditional-storage.md#2-interfaces-and-authority) | requires current object evidence | inspecting a protected save |
+| #P15 | [A120#P04](../02-Observation-and-measurement/06-ARC-GHO-A01-000120-Historical-job-scope-and-progress.md#2-interfaces-and-authority) | requires local record only | status request |
+| #P16 | [A210#P02](../04-Commit-and-recovery/02-ARC-GHO-A01-000210-Evidence-publication-and-competing-edits.md#2-interfaces-and-authority) | requires comparison and revalidation | assessing competing evidence versions |
+| #P03, #P05, #P06, #P07, #P08, #P11, #P12, #P13, #P14, #P15, #P16 | [A70#P01](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](../02-Observation-and-measurement/01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits measured access | preserved, private preparation, writer, reading, presentation and inspection contexts |
+| #P01, #P02, #P03, #P04, #P05, #P07, #P08, #P09, #P10, #P11, #P12, #P14, #P15, #P16 | [A220#P01](../04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [A230#P02](../04-Commit-and-recovery/04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits reference submission | each non-submitting phase |
+| #P06, #P13 | [A230#P02](../04-Commit-and-recovery/04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#2-interfaces-and-authority) | prohibits bypass of the reference guard | both publication modes |
+| #R02 | [A20#R01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure) | requires continuing grant | starting a due refresh |
+| #R02 | [A20#R02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure) | requires recipient and payload conditions | handing off a permitted issue |
+| #R02 | [A30#R01](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits) | requires actual start and trigger | testing the automatic obligation |
+| #R02 | [A260#R01](../04-Commit-and-recovery/07-ARC-GHO-A01-000260-Attempt-evidence-and-operator-reporting.md#1-arc-gho-a01-000260-attempt-evidence-and-operator-reporting) | requires separate stage vocabulary | recording the refresh outcome |
+
+## 4. Invariants and challenges
+
+**4.1.** `#I01` A return or stop can leave another duty active. Within the selected invocation dispatch only eligible phases. Each named continuation requires a separate binding at its own port. Ending a phase gives no worker the rights of its successor. Preserve every still-possible outcome through custody.
+
+**4.2.** `#V01` Under #R01 compare a standalone daily attempt and a hosted one with the same D, local exit 3 and confirmed unchanged publication. Under #R02 only the uncancelled hosted job owes the automatic step. Cancel during handoff. Under #R03 inspect both effects independently and protect the pending operation beyond worker exit. Under #R04 change only the receiver's continuity guarantee. Suspend both writers while an authorized offline analysis of an established reading still works.
+
+**Boundary choice.** Running each entry as an independent pipeline simplifies local execution. It can multiply capacity, confuse uncertainty with retry permission and lose the common reference condition on one route. One unrestricted process instead couples all permissions and dependencies. Keep a common attempt contract across the selected phases with separate state and effect decisions. Revisit placement if the actual host cannot provide these boundaries.
