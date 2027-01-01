@@ -9,3 +9,5 @@ For the route between an article, its evidence and its lineage, use [Science use
 Keep actual coverage and unfinished extraction by subject in this directory. Keep findings and verification verdicts with their respective owners.
 
 For HOW compare [consumer and failure paths](RSL-020_Interaction-expectations.md) with [responsibilities derived from WHAT](RSL-021_Required-mechanisms.md). Apply the [additional interactions](RSL-022_Additional-HOW-interactions.md) and [reverse lookup](SRC-019_How-uses.md). Use [the consumer paths](RSL-023_How-consumer-paths.md) for the full reading exercise. Inspect both the primary disposition and each independent use.
+
+For About start from [the first reading tests](RSL-024_First-reader-tests.md).
