@@ -22,6 +22,4 @@ For [matched rates](06-Reader-results/05-Comparable-periods-and-matched-rates.md
 
 To read [the dashboard](07-Dashboard-claims/) check [the reporting domain](07-Dashboard-claims/01-Reporting-portfolio-and-display-periods.md#3-which-dates-count), [observed stock substitution](07-Dashboard-claims/03-Portfolio-totals-and-stock-substitution.md#3-paired-stock) and [leader eligibility](07-Dashboard-claims/04-Leaders-and-residual-membership.md).
 
-This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
-
-[Engineering reference](../)
+For [a corrected viewer date](07-Dashboard-claims/06-Daily-viewers-and-corrected-dates.md#3-a-changed-past-point) identify [the actual release](07-Dashboard-claims/08-Readable-values-and-release-identity.md#2-which-reading). These articles define the documentation candidate. The [reference root](../) also routes to existing operating guides.
