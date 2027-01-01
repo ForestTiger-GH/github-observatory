@@ -34,7 +34,7 @@ Resolve individual metric uses through [the measurement partition](SRC-014_Measu
 | W-VERIFICATION-DISCLOSURE | Q2, Q3 | Q02.4.2 | P | Q02.3 F66 H analytics.py 327–360, 582–585. Report actual applicable verification even where H need not load refresh ranges for an unfiltered call. |
 | W-STATISTICAL-OPERATION | Q3 | Q03.1.1 | I | A54 F30–68 S83–88 Q02.1. Retain grain-specific operators including path-days and one-item selection. See M01 for the exhaustive members. |
 | W-OPERATION-ERROR | Q3 | Q03.1.2 | P | Q02.1.2 H analytics.py 180–203 and 539–564. Prevent membership drift from changing a valid operator. Reassess on a named new measure or reducer. |
-| W-ITEM-READ | Q3 | Q03.1.3 | P | Q02.1.3 M04 in WHAT H analytics.py 675–698. Deterministic presentation with absent ranks preserved. Distribution stays separately controlled. |
+| W-ITEM-READ | Q3 | Q03.1.3 | P | Q02.1.3 M04 in WHAT H analytics.py 675–697. Deterministic presentation with absent ranks preserved. Distribution stays separately controlled. |
 | W-QUERY-GRAIN | Q3 | Q03.2.1 | I | A54 S83–88 Q02.3–4. Select independent total or supported detail once. No unsupported zeros for an incomplete wider scope. |
 | W-SCOPE-RESULT | Q3 | Q03.2.2 | P | F62–66 Q02.5.1. Preserve all supported fields, evidence limits and failure locations over a single aggregate. Compact expansion must be lossless for this job. |
 | W-QUERY-COUNTS | Q3 | Q03.3.1 | I | F62–66 Q02.5.1 E01.2. Distinguish amount supplier count from completeness and control denominators. |

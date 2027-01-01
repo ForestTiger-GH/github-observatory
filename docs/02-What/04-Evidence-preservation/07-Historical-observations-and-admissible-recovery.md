@@ -55,7 +55,15 @@ On selected records require schema_version daily-v2, matching date_utc and posit
 
 **Check.** Four provider amounts and a blank push can yield a complete counter vector and no push. An empty complete language map with declared count zero can supply zero for a named provider language. A map declaring one item but missing that item cannot. Rejecting the entire date for one missing independent family would lose usable evidence. Withhold more if a defect compromises shared identity or time.
 
-**3.2.** `W-ARCHIVED-AUDIENCE` **Proposed.** For views or clones require a complete matching daily family with both counts, including zeros, and unique no greater than total. This uses the old bucket's own evidence, independently of the current provider opportunity. For a returned list require its family, public eligibility at observation, a source rolling window, a top limit of ten, complete or partial status, valid bounds where supplied and exactly the declared number of distinct valid items with [supported pairs and positions](../03-Measured-quantities/04-Popular-paths-and-referrer-lists.md). Preserve missing ranks as unknown. Keep path titles out. Accept a suppressed inapplicable control only with explicit private navigation suppression, no reported item count and no items. Require current authority independently for any new exposure.
+**3.2.** `W-ARCHIVED-AUDIENCE` **Proposed.** For views or clones require a complete matching daily family with both counts, including zeros, and unique no greater than total. This uses the old bucket's own evidence, independently of the current provider opportunity. For traffic_top apply the following case-sensitive input values. A blank is an empty field. Other combinations need a separately qualified input profile. The source limitation codes here are not new public reason codes.
+
+| status | limitation_code | Additional conditions |
+| --- | --- | --- |
+| complete | Blank | Public returned list with the stated item count |
+| partial | legacy_empty_list_unverified | Public list with returned_count 0 and no items. Preserve the uncertainty about the empty result. |
+| not_applicable | private_navigation_suppressed | Blank returned_count, visibility, window_basis, both window bounds and top_n_limit. No items. |
+
+For a public list require visibility `public`, window_basis `source_rolling_window`, top_n_limit `10`, valid bounds where supplied and exactly the declared number of distinct valid items with [supported pairs and positions](../03-Measured-quantities/04-Popular-paths-and-referrer-lists.md). Preserve missing ranks as unknown. Keep path titles out. Require current authority independently for any new exposure.
 
 **Check.** A partial rolling control with count zero remains partial. An inapplicable control with a private item fails the suppression condition. An archived complete clone pair can support an authorized repair months later, when ordinary late recovery cannot. Excluding every old list would avoid new exposure, and is required where authority or trustworthy source eligibility cannot be established.
 
