@@ -1,5 +1,7 @@
-# Choosing a starting point
+# Start with a question
 
-To explore a repository, start with [repository statistics and profiles](../../profiles/). For an unfamiliar figure, identify its population and date in [Science](../06-Science/) and its permitted interpretation in [What](../02-What/).
+These guides explain the Observatory design with invented cases. For operating guidance use the [engineering reference entrance](../).
 
-To investigate a missing result, follow [How](../03-How/) from acquisition to the reader. For an operating concern, locate the responsible boundary in [Architecture](../04-Architecture/).
+Start by [reading one result](01-Reading-a-result/). To check a misleading number, go straight to [the point behind a caption](01-Reading-a-result/01-Where-a-figure-comes-from.md). For a gap that later disappeared see [the late response](01-Reading-a-result/03-When-a-gap-can-change.md).
+
+For a comparison, follow the [analytical mechanisms](../03-How/08-Analytical-comparisons/). For a lost reply use [publication and recovery](../03-How/06-Publication-and-recovery/).
