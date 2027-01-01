@@ -4,6 +4,8 @@ Start with [the Observatory boundary](01-Observatory-boundary/). For a disputed 
 
 To establish which repositories and dates contributed, see [repository population and time](02-Repository-population/). Check [repeat scans](02-Repository-population/01-Repository-identity-and-discovery.md#3-what-survives-another-attempt) for a changed denominator and [the order of descriptions](02-Repository-population/02-Descriptive-state-and-order.md#2-one-decision-for-a-live-update) for a disputed label.
 
+Use [measured quantities](03-Measured-quantities/) to look up a field or control. See [daily Traffic](03-Measured-quantities/03-Daily-traffic-and-late-views.md) for a changed past day and [popular items](03-Measured-quantities/04-Popular-paths-and-referrer-lists.md) for an absent label.
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
