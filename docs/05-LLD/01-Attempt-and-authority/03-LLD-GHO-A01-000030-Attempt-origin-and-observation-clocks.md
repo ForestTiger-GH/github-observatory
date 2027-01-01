@@ -18,9 +18,13 @@ For normal execution compute D by taking the preceding UTC calendar date. Send t
 
 **1.2.** `#R02` **FIXED.** On a time-bearing input the qualifier identifies the event, family, subject, basis, attempt and response. Check start ≤ request start ≤ completion at available precision where those events apply. Bind the end of the actual data response or final page for discovery. Floor a valid receipt to its UTC second for storage and retest any claim requiring retained precision. Equal stored seconds remain tied. Reject an ordering that a mere bound cannot establish.
 
+For direct Git membership the relevant response is the successful source reply or complete advertisement that fixes the mutable default to this exact commit for this acquisition, or positively establishes scoped emptiness. Use its actual receipt end for the new census or the normal check of an existing census. Require the complete identity and population proof before using that instant. An unproved selection supplies no clock. When a single response both selects the head and supplies objects, use the end of that response.
+
+Retain completion of later pinned transfers and local verification separately. They can establish that the earlier selection qualifies, but cannot move its source instant. A restart on the retained pin keeps the original witness. A later direct renewal requires a new authorized selection with its own complete proof. Date an actual historical reconstruction by completion of its supported measurement in that scope. Reopening its result alone cannot renew it.
+
 Route committer time to event day, receipt time to age eligibility and later verification to its own span. Retain the proper basis for observed, reconstructed or permitted proxy times. A delayed closing identity check can disqualify an answer but cannot redate it. Never assign a group bound as an individual instant.
 
-`#V02` **Check.** A response starts at second 02.800 and ends at 02.100. Reject it before storage. Reverse these instants and supply push 02.500. Keep independently valid counters but withhold the push against retained second 02. No invented subsecond tie break.
+`#V02` **Check.** A response starts at second 02.800 and ends at 02.100. Reject it before storage. Reverse these instants and supply push 02.500. Keep independently valid counters but withhold the push against retained second 02. No invented subsecond tie break. A head response completed at 10:00 UTC and pinned parent objects received at 10:05 do not meet a 10:03 membership threshold. A single selecting response ending at 10:05 can meet it on complete proof.
 
 ## 2. Exchanges and failure
 

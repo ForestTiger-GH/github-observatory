@@ -2,6 +2,8 @@
 
 Read each row from its local member to every named target separately. An A address selects the allocated responsibility. An L address selects the detailed operation. Where listed together, both carry the stated requirement or exclusion on the same event. Calling a port, applying a judgment and testing it give different rights. Use the paired check in the decision for the test input.
 
+Internal judgment rows bind a decision across mechanisms of one participant. The When cell selects the precise procedure uses at the consumer and supplier. These rows grant no access and require no recursive call.
+
 ## 1. L10
 
 Local owner [LLD-GHO-A01-000010](01-LLD-GHO-A01-000010-Operation-grants-and-delegated-scope.md#1-lld-gho-a01-000010-operation-grants-and-delegated-scope) · GHO / A01 · same Git edition for all references · all configurations of this mechanism, limited by each use.
@@ -40,6 +42,7 @@ Local owner [LLD-GHO-A01-000020](02-LLD-GHO-A01-000020-Output-clearance-and-comb
 | #P02 | [A20#P03](../../04-Architecture/01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires the named provider | this exchange |
 | #P02 | [A20#R01](../../04-Architecture/01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure), [L10#R02](01-LLD-GHO-A01-000010-Operation-grants-and-delegated-scope.md#1-lld-gho-a01-000010-operation-grants-and-delegated-scope), [A20#R02](../../04-Architecture/01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure), [L20#R01](02-LLD-GHO-A01-000020-Output-clearance-and-combined-disclosure.md#1-lld-gho-a01-000020-output-clearance-and-combined-disclosure) | requires application of the judgment | at the bound port within each rule’s conditions |
 | #I01 | [A20#I01](../../04-Architecture/01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
+| #R01 | [A20#R01](../../04-Architecture/01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#1-arc-gho-a01-000020-operation-grants-and-recipient-disclosure), [L10#R02](01-LLD-GHO-A01-000010-Operation-grants-and-delegated-scope.md#1-lld-gho-a01-000010-operation-grants-and-delegated-scope) | requires internal judgment on effective right for this disclosure | H-RECIPIENT-TEST using H-ACT-GRANT under their stated conditions |
 
 ## 3. L30
 
@@ -85,3 +88,4 @@ Local owner [LLD-GHO-A01-000040](04-LLD-GHO-A01-000040-Host-admission-and-expiri
 | #P04 | [A30#R03](../../04-Architecture/01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits), [L40#R02](04-LLD-GHO-A01-000040-Host-admission-and-expiring-work.md#1-lld-gho-a01-000040-host-admission-and-expiring-work) | requires application of the judgment | at the bound port within each rule’s conditions |
 | #I01 | [A30#I01](../../04-Architecture/01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
 | #I01 | [A50#I01](../../04-Architecture/01-Authority-and-execution/05-ARC-GHO-A01-000050-Execution-host-and-local-storage-guarantees.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
+| #R02 | [A30#R01](../../04-Architecture/01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#1-arc-gho-a01-000030-attempt-clocks-and-time-limits), [L30#R01](03-LLD-GHO-A01-000030-Attempt-origin-and-observation-clocks.md#1-lld-gho-a01-000030-attempt-origin-and-observation-clocks) | requires internal judgment on actual origin and elapsed setup | H-DEADLINES using H-START-WITNESS under their stated conditions |

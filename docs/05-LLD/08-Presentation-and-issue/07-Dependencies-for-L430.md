@@ -2,6 +2,8 @@
 
 Read each row from its local member to every named target separately. An A address selects the allocated responsibility. An L address selects the detailed operation. Where listed together, both carry the stated requirement or exclusion on the same event. Calling a port, applying a judgment and testing it give different rights. Use the paired check in the decision for the test input.
 
+Internal judgment rows bind a decision across mechanisms of one participant. The When cell selects the precise procedure uses at the consumer and supplier. These rows grant no access and require no recursive call.
+
 ## 1. L430
 
 Local owner [LLD-GHO-A01-000430](05-LLD-GHO-A01-000430-Report-release-and-post-loss-inquiry.md#1-lld-gho-a01-000430-report-release-and-post-loss-inquiry) · GHO / A01 · same Git edition for all references · all configurations of this mechanism, limited by each use.
@@ -28,3 +30,5 @@ Local owner [LLD-GHO-A01-000430](05-LLD-GHO-A01-000430-Report-release-and-post-l
 | #P02 | [A220#P03](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [L300#P03](../06-Effects-and-restart/03-LLD-GHO-A01-000300-Remote-inspection-and-effect-attribution.md#2-exchanges-and-failure) | requires separate outcome classification | settling release evidence |
 | #P02 | [A220#P04](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#2-interfaces-and-authority), [L290#P02](../06-Effects-and-restart/02-LLD-GHO-A01-000290-Guarded-reference-change-and-retry-limit.md#2-exchanges-and-failure) | prohibits submission and reapplication | local use, validation and inspection |
 | #I01 | [A310#I01](../../04-Architecture/05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
+| #R01 | [A310#R02](../../04-Architecture/05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#1-arc-gho-a01-000310-preview-installation-and-report-release), [L420#R01](04-LLD-GHO-A01-000420-Preview-installation-and-issue-integrity.md#1-lld-gho-a01-000420-preview-installation-and-issue-integrity) | requires internal judgment on current agreement of issue and reading | H-RELEASE-ADVANCE using H-REPORT-BINDING under their stated conditions |
+| #R01 | [A310#R02](../../04-Architecture/05-Reading-and-release/05-ARC-GHO-A01-000310-Preview-installation-and-report-release.md#1-arc-gho-a01-000310-preview-installation-and-report-release), [L420#R01](04-LLD-GHO-A01-000420-Preview-installation-and-issue-integrity.md#1-lld-gho-a01-000420-preview-installation-and-issue-integrity) | requires internal judgment on current agreement of issue and reading | H-RELEASE-ADVANCE using H-REPORT-PACKAGE under their stated conditions |

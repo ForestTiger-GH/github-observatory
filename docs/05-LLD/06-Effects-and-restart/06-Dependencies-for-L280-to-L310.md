@@ -2,6 +2,8 @@
 
 Read each row from its local member to every named target separately. An A address selects the allocated responsibility. An L address selects the detailed operation. Where listed together, both carry the stated requirement or exclusion on the same event. Calling a port, applying a judgment and testing it give different rights. Use the paired check in the decision for the test input.
 
+Internal judgment rows bind a decision across mechanisms of one participant. The When cell selects the precise procedure uses at the consumer and supplier. These rows grant no access and require no recursive call.
+
 ## 1. L280
 
 Local owner [LLD-GHO-A01-000280](01-LLD-GHO-A01-000280-Publication-scope-and-competing-edits.md#1-lld-gho-a01-000280-publication-scope-and-competing-edits) · GHO / A01 · same Git edition for all references · all configurations of this mechanism, limited by each use.
@@ -134,6 +136,9 @@ Local owner [LLD-GHO-A01-000300](03-LLD-GHO-A01-000300-Remote-inspection-and-eff
 | #P03 | [A40#P02](../../04-Architecture/01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority), [L50#P04](../01-Attempt-and-authority/05-LLD-GHO-A01-000050-Workspace-identity-and-surviving-output.md#2-exchanges-and-failure) | requires controlled update | authorized local synchronization |
 | #I01 | [A220#I01](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
 | #I01 | [A230#I01](../../04-Architecture/04-Commit-and-recovery/04-ARC-GHO-A01-000230-Repository-host-and-reference-continuity.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
+| #R02 | [A220#R01](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation), [L290#R01](02-LLD-GHO-A01-000290-Guarded-reference-change-and-retry-limit.md#1-lld-gho-a01-000290-guarded-reference-change-and-retry-limit) | requires internal judgment on exact guarded operation and allowance history | H-PUBLICATION-RESULT using H-TIP-GUARD under their stated conditions |
+| #R02 | [A220#R01](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation), [L290#R01](02-LLD-GHO-A01-000290-Guarded-reference-change-and-retry-limit.md#1-lld-gho-a01-000290-guarded-reference-change-and-retry-limit) | requires internal judgment on exact guarded operation and allowance history | H-REMOTE-FACTS using H-TIP-GUARD under their stated conditions |
+| #R02 | [A220#R01](../../04-Architecture/04-Commit-and-recovery/03-ARC-GHO-A01-000220-Reference-transitions-and-effect-reconciliation.md#1-arc-gho-a01-000220-reference-transitions-and-effect-reconciliation), [L290#R01](02-LLD-GHO-A01-000290-Guarded-reference-change-and-retry-limit.md#1-lld-gho-a01-000290-guarded-reference-change-and-retry-limit) | requires internal judgment on exact guarded operation and allowance history | H-REPEAT-AFTER-LOSS using H-REAPPLICATION under their stated conditions |
 
 ## 4. L310
 

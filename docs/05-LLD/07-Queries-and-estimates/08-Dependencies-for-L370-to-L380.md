@@ -2,6 +2,8 @@
 
 Read each row from its local member to every named target separately. An A address selects the allocated responsibility. An L address selects the detailed operation. Where listed together, both carry the stated requirement or exclusion on the same event. Calling a port, applying a judgment and testing it give different rights. Use the paired check in the decision for the test input.
 
+Internal judgment rows bind a decision across mechanisms of one participant. The When cell selects the precise procedure uses at the consumer and supplier. These rows grant no access and require no recursive call.
+
 ## 1. L370
 
 Local owner [LLD-GHO-A01-000370](05-LLD-GHO-A01-000370-Workload-scenarios-and-request-prices.md#1-lld-gho-a01-000370-workload-scenarios-and-request-prices) · GHO / A01 · same Git edition for all references · all configurations of this mechanism, limited by each use.
@@ -51,3 +53,5 @@ Local owner [LLD-GHO-A01-000380](06-LLD-GHO-A01-000380-Payment-and-labor-evidenc
 | #P01 | [A290#P03](../../04-Architecture/05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#2-interfaces-and-authority) | requires the named provider | this exchange |
 | #P01 | [A290#R03](../../04-Architecture/05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#1-arc-gho-a01-000290-workload-scenarios-and-request-valuation), [L380#R01](06-LLD-GHO-A01-000380-Payment-and-labor-evidence.md#1-lld-gho-a01-000380-payment-and-labor-evidence) | requires application of the judgment | at the bound port within each rule’s conditions |
 | #I01 | [A290#I01](../../04-Architecture/05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#4-invariants-and-challenges) | requires invariant enforcement | within the assigned responsibility |
+| #R01 | [A290#R01](../../04-Architecture/05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#1-arc-gho-a01-000290-workload-scenarios-and-request-valuation), [L370#R01](05-LLD-GHO-A01-000370-Workload-scenarios-and-request-prices.md#1-lld-gho-a01-000370-workload-scenarios-and-request-prices) | requires internal judgment on work evidence behind the proposed inference | H-EFFORT-TEST using H-WORK-SET under their stated conditions |
+| #R01 | [A290#R02](../../04-Architecture/05-Reading-and-release/03-ARC-GHO-A01-000290-Workload-scenarios-and-request-valuation.md#1-arc-gho-a01-000290-workload-scenarios-and-request-valuation), [L370#R02](05-LLD-GHO-A01-000370-Workload-scenarios-and-request-prices.md#1-lld-gho-a01-000370-workload-scenarios-and-request-prices) | requires internal judgment on conditional price and identification limits | H-FUNDING-TEST using H-PRICE-IDENTIFICATION under their stated conditions |

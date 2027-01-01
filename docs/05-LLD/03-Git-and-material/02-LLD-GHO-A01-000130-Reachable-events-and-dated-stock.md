@@ -14,7 +14,7 @@ Candidate design · GHO / A01 · L130 · [L130 dependencies](06-Dependencies-for
 
 For an observed state take the pinned tip. For eligible historical stock walk its first-parent chain until the first member dated no later than the requested day. An exhausted complete chain has no state. A missing required edge leaves a gap. Compute selected reachability separately through all parents, including later-dated ancestors. Do not remove a member during traversal on date alone.
 
-Compare each channel at all newly relevant, previously supported, outstanding or potentially displaced dates. Include a vanished population as a proposed empty set only on supporting evidence. Send the pair of sets with proof for joint reconciliation. Revisit affected stock independently. Stop a dependent replacement if required withdrawals exceed scope.
+Compare each channel at all newly relevant, previously supported, outstanding or potentially displaced dates. Include a vanished population as a proposed empty set only on supporting evidence. Send the pair of sets with proof for joint reconciliation. For new direct membership bind the qualified selection receipt. Carry proof completion and any later measurement separately. Missing timing bars the dependent new observation. Revisit affected stock independently. Stop a dependent replacement if required withdrawals exceed scope.
 
 `#V01` **Check.** Root A is dated day 5. Children B and C are dated day 1. Tip M on day 3 has parents B then C. With earlier creation, day 1 has two ordinary events, chooses B and reaches B and A. Observed M reaches four. Swapping the parents selects C for day 1 at the same count. Reject reuse justified by the count alone.
 
