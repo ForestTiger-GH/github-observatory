@@ -1,5 +1,7 @@
-# Observation meaning and reader guarantees
+# GitHub Observatory target definition
 
-Start with [identity and fields](../../SCHEMA.md#identity-and-fields) to establish which repository, metric and dimensions a result describes. Use [populations and reducers](../../SCHEMA.md#metric-populations-and-reducers) to check which values can be combined.
+Start with [the Observatory boundary](01-Observatory-boundary/). For a disputed use, check [source access and retention](01-Observatory-boundary/02-Source-access-and-retention.md) and [authority for a new release](01-Observatory-boundary/03-Release-authority-and-disclosure.md).
 
-For a missing value, compare [evidence coverage](../../SCHEMA.md#evidence-coverage) with [result interpretation](../../profiles/README.md#interpret-the-result). Follow [How](../03-How/) for the mechanism behind a confirmation or correction.
+This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
+
+[Engineering reference](../)

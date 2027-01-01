@@ -21,7 +21,7 @@
 
 ## 2. Conditions derived from the jobs and operating constraints
 
-In the last column **keep** identifies an inherited constraint or documented interface in its stated scope. **Decide** requires an explicit candidate choice or limit. **Exclude** means retain the negative conclusion without supplying an unsupported capability. All such choices require a reason and a reversal condition. Names in the first column are service lookup keys with the responsibility prefix in ENDO-003. Record the defining article, promise and acceptance case by input key as each partition is assembled. Any input still lacking that disposition remains pending.
+In the last column **keep** identifies an inherited constraint or documented interface in its stated scope. **Decide** requires an explicit candidate choice or limit. **Exclude** means retain the negative conclusion without supplying an unsupported capability. All such choices require a reason and a reversal condition. Names in the first column are service lookup keys with the responsibility prefix in ENDO-003. Record the defining article, promise and acceptance case by input key as each partition is assembled in [the disposition partitions](SRC-011_Commitment-uses.md). Any input still lacking that disposition remains pending.
 
 | Input | Origin | Challenge | Job | Required distinction or open decision |
 | --- | --- | --- | --- | --- |
