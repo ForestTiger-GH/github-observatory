@@ -8,6 +8,8 @@ Use [measured quantities](03-Measured-quantities/) to look up a field or control
 
 A changed Git result can reflect [a different reachable set](03-Measured-quantities/05-Git-graph-and-dated-populations.md#5-changed-membership), [pairing of identical files](03-Measured-quantities/07-File-operations-and-endpoint-counts.md#3-exact-moves-and-copies) or [a measurement policy](03-Measured-quantities/09-Material-classification-and-comparability.md#4-measurement-and-reading-editions).
 
+For a missing or compact record start with [evidence preservation](04-Evidence-preservation/). Distinguish an [independent total](04-Evidence-preservation/02-Coverage-and-partial-amounts.md#3-grain-and-consistency) from a [missing component](04-Evidence-preservation/03-Sparse-amounts-and-empty-channels.md#2-sparse-detail).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
