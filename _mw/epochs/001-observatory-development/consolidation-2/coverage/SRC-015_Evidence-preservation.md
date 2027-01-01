@@ -25,6 +25,7 @@ Resolve each column of the four header provisions by its exact spelling after th
 | W-DESCRIPTION-RECORD | E1 | E01.4.2 | I | S30 E03.2 H metadata.py HISTORY_FIELDS and _history_record. Eleven fields. Preserve archive provenance on the event actually recovered. |
 | W-ARCHIVE-SPELLING | E1 | E01.5.1 | P | S11 H daily.py _LABEL and metadata.py 18–94. Use the tighter shared new label syntax. Retain the truth of older spelling with its eligibility assessed separately. |
 | W-ARCHIVE-ORDER | E1 | E01.5.2 | P | S11 E03.1–2 H daily.py 518–619, 662–679 and metadata.py 94–132. Adopt the witnessed byte conventions for replay. Close the choice of visible ordering without prescribing the writer. |
+| W-CANONICAL-FORMS | E1, E2 | E01.5.3 | P | S11 S53 S59 S114 E03.2–4 EVD-037. Separate permissible input variants from one encoding per fixed edition. Require the exact omission test and a deterministic realization of the remaining spelling choices. |
 | W-EVIDENCE-STATUS | E2 | E02.1.1 | I | A30–32 S104–110 E01.2. Retain every outcome even where a consumer can use no amount. No new meaning from a compact control. |
 | W-COVERAGE-UNITS | E2 | E02.1.2 | I | S26 S51 S112 E01.2 H daily.py 262–289. Keep control and quantity in separate units and roles. |
 | W-COVERAGE-PROOF | E2 | E02.1.3 | P | A46 S51 E01.2 E01.4. Require the measured subset and exhaustive proof. A number of attempts is inadequate as a membership witness. |
@@ -67,13 +68,16 @@ Resolve each column of the four header provisions by its exact spelling after th
 | W-MEMBERSHIP-RELATION | E4 | E06.1.2 | P | S122 S126 G02.2 H daily.py 168–185. Keep proof domains separate. Equal empty sets have one membership even after rotation. |
 | W-CENSUS-INDEPENDENCE | E4 | E06.2.1 | I | A55 S122 G02.1–3. Preserve the verified graph change and withdraw all incompatible material. Neither the old total nor flow failure vetoes an authorized census. |
 | W-FLOW-REPLACEMENT | E4 | E06.2.2 | P | S122 R02.4 H observatory.py 798–907 and 1023–1071. Preserve pending coverage per control. Restrict isolated history requests where necessary invalidation is outside authority. |
+| W-DAY-CUTOVER | E4, M5 | E06.2.3 | P | A54–55 S81 S122 G02.2–3. One graph owns the two counts. A proved change forces the whole new census with explicit pending work on an unproved sibling. Preserve earlier evidence in its prior edition. |
 | W-UNPROVED-RENEWAL | E4 | E06.3.1 | P | G02.2–3 EVD-005 Membership challenge in detail, H observatory.py 1038–1052. Keep the four-control replacement floor and require settlement of previously measured optional scopes without proof of equal members. |
 | W-HISTORICAL-FLOW | E4, E6 | E06.3.2 | I | S59 S122 G02.4 E03.4 H analytics.py 306–324. Distinguish an absent old basis from a basis contradicting the census. |
 | W-HISTORY-THRESHOLD | E4 | E06.4.1 | I | S122–124 G02.3 H analytics.py 306–358, 618–645. Inclusive qualified clock, with no age credit to unsupported file work. |
 | W-REFRESH-DOMAIN | E4 | E06.4.2 | P | S124 G02.3 H observatory.py 1073–1103. Keep the verified suffix and protect a wider incumbent. Prefer the newer equal-domain proof where valid, unlike H's keep-on-containment rule. |
+| W-FLOW-WATERMARK | E4, Q2, Q3 | E06.4.3 | P | A33 S122–124 G02.3 H analytics.py 339–358. Adopt the membership clock on a matched basis. The later file acquisition is a different event. See EVD-038 §4. |
 | W-LEGACY-GRAIN | E6 | E07.1.1 | I | S47 S86 S88 G02.4 E03.4. Keep earlier count populations outside the current graph. Equal totals are insufficient proof. |
 | W-RECOVERY-WITNESS | E6 | E07.1.2 | I | A49 S71 O94–104 E03.4 R01.1. Preserve ID, scope, acquisition and proxy status at the correct grain. |
 | W-ARCHIVE-SOURCE | E6 | E07.2.1 | P | R01.1 EVD-010 H metadata_archive.py 18–94. Constrain the supported import to the qualified source profile and its approved revision. Exact supported cut in EVD-038 §5. |
+| W-ARCHIVE-INPUT | E6, C3 | E07.2.2 | P | H metadata_archive.py 18–30, 82–205 EVD-010. Require 33 names and exact actual widths. Ignore unrelated columns, keep the parent evidence relation and reject ambiguous expansion. |
 | W-ARCHIVED-PROVIDER | E6 | E07.3.1 | P | S30 S71 R01.1 H metadata_archive.py 112–163. Preserve family-specific requirements and distinguish historical proxies from direct receipt. |
 | W-ARCHIVED-AUDIENCE | E6 | E07.3.2 | P | S71 S85 S120 R01.1 H metadata_archive.py 165–207. Keep measured pairs and qualified lists under their historical origin, subject to current distribution rights. |
 | W-ARCHIVE-PRECEDENCE | E6, C3 | E07.4.1 | I | A49 O94–104 R01.1 H metadata_archive.py 249–287. Protect existing Traffic and confirmed provider state. Prior carry does not prove a direct acquisition. |

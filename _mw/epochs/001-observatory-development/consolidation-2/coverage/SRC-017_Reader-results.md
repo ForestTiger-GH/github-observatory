@@ -39,6 +39,7 @@ Resolve individual metric uses through [the measurement partition](SRC-014_Measu
 | W-SCOPE-RESULT | Q3 | Q03.2.2 | P | F62–66 Q02.5.1. Preserve all supported fields, evidence limits and failure locations over a single aggregate. Compact expansion must be lossless for this job. |
 | W-QUERY-COUNTS | Q3 | Q03.3.1 | I | F62–66 Q02.5.1 E01.2. Distinguish amount supplier count from completeness and control denominators. |
 | W-RESULT-FIELDS | Q3 | Q03.3.2 | P | F62–66 Q02.5 H analytics.py 27–67, 435–455. Preserve native types for all qualified values. The named fields do not authorize arithmetic. |
+| W-TRAFFIC-DOMAIN | Q1, Q3, M3 | Q03.3.3 | P | S28 S110–118 F62–66 Q01.2 H analytics.py 596–617. Admission of an exclusion controls the offline denominator. The request boundary alone cannot remove a selected day. |
 | W-AGGREGATE-STATUS | Q3 | Q03.4.1 | P | Q02.5 EVD-015. Keep carried and mixed populations distinct. Unknown membership can defeat a homogeneous status among known members. |
 | W-RESULT-REFUSAL | Q3 | Q03.4.2 | P | Q02.5.3 A31–34. Protect the original request against silent scope reduction. Separate an authorized narrower result. |
 | W-PRIMARY-SECTOR | Q4 | Q04.1.1 | I | A56 S130 L31–34 Q01.3.3. Bind the seven H repository_groups.json sectors with fallback and explicit unassigned state. |

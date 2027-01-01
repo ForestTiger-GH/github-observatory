@@ -55,6 +55,10 @@ The candidate inherits the measure-specific operations. The qualification of mix
 
 **Check.** A carried push instant belongs to a qualified reading. It is not the time of a new push. No accepted record on the date and no eligible earlier reading leave both fields absent. A single amount field with a separate status could be equivalent if a caller could never mistake qualified results for exact ones.
 
+**3.3.** `W-TRAFFIC-DOMAIN` **Proposed.** For a selected ID and day, exclude a daily views or clones scope only on admitted evidence of inapplicability for that ID, date and family. Require its explicit not_applicable control. A later creation date can [excuse the request](../03-Measured-quantities/03-Daily-traffic-and-late-views.md#1-one-daily-observation). It does not remove a selected ID when reading this series. Without the family control retain an unmeasured scope. Keep a request exemption, a measured zero and an exclusion distinct. Apply the same rule to the two unique measures.
+
+**Check.** A complete 1 January scan includes 11 with zero views and 12 created on 2 January without a views control. The total is a partial zero with one of two supplying. An explicit valid exclusion for 12 would give an exact zero with one of one. Reconstructing exclusions from the latest catalog could make the same observations look complete after a descriptive edit. Use that approach only for a separately defined population with a fixed creation record.
+
 ## 4. Outcome of a valid request
 
 **4.1.** `W-AGGREGATE-STATUS` **Proposed.** Resolve selection errors and evidence conflicts separately. For valid inputs apply the following conditions in order. A value here is one that can contribute to the chosen operation.

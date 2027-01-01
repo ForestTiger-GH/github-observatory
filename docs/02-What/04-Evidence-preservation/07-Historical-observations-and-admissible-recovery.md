@@ -22,7 +22,7 @@ This candidate inherits the December 2026 archive boundaries. The admission test
 
 ## 2. Source eligibility
 
-**2.1.** `W-ARCHIVE-SOURCE` **Proposed.** The supported preserved input is an identified Observatory daily-v2 edition with one dated CSV per available day under `observations/daily/YYYY/YYYY-MM-DD.csv`. Bind the exact approved archive revision and requested closed dates independently of the files that survive. Require matching schema, date and ID for selected records, unique unambiguous fields, valid widths, consistent identities and no duplicate authoritative record for a key. Require the selected family's profile below, legacy_run_start as observation basis and a valid UTC start after that reporting day. Admit only fields needed for the defined outcomes and permitted under [retention and access](../01-Observatory-boundary/02-Source-access-and-retention.md).
+**2.1.** `W-ARCHIVE-SOURCE` **Proposed.** The supported preserved input is an identified Observatory daily-v2 edition with one dated CSV per available day under `observations/daily/YYYY/YYYY-MM-DD.csv`. Bind the exact approved archive revision and requested closed dates independently of the files that survive. Require matching schema, date and ID for selected records, unique unambiguous fields, valid widths, consistent identities and no duplicate authoritative record for a key. Require the selected family's parent control to have the profile below, legacy_run_start as observation basis and a valid UTC start after that reporting day. Admit only fields needed for the defined outcomes and permitted under [retention and access](../01-Observatory-boundary/02-Source-access-and-retention.md).
 
 | Record population | Required metric profile |
 | --- | --- |
@@ -32,6 +32,22 @@ This candidate inherits the December 2026 archive boundaries. The admission test
 | traffic_top | legacy_github_rolling_traffic |
 
 **Check.** A row matching the date and ID but declaring the daily profile for a rolling list fails the family test. A superficially similar wide archive can preserve useful amounts but has different clocks and membership fields. Its use would require a separately verified mapping of every required support and limitation. An inaccessible earlier revision leaves a recovery gap.
+
+**2.2.** `W-ARCHIVE-INPUT` **Proposed.** Require a UTF-8 comma-separated table with standard double-quote escaping and one header. The header has distinct nonempty names and must include all 33 names below exactly as written, in any order. Additional distinct columns are allowed and confer no meaning here. Require every logical record, even an unselected one, to have exactly the actual header width. Never read a short record as a sequence of trailing empty fields. Structural ambiguity invalidates use of that table.
+
+| Field group | Required columns |
+| --- | --- |
+| Identity | schema_version, date_utc, record_type, repository_id, repository_full_name |
+| Evidence | observed_at, observation_basis, metric_profile, status, limitation_code |
+| Description | description, created_at, visibility, archived, fork |
+| State | pushed_at, github_repository_size_kb, stars, forks, subscribers |
+| Language | language, github_language_bytes |
+| Audience | family, count, uniques, rank, referrer, traffic_path |
+| List support | returned_count, top_n_limit, window_basis, window_start_utc, window_end_utc |
+
+On selected records require schema_version daily-v2, matching date_utc and positive repository_id. A repository record can supply a qualified name. A blank historical label supplies none. Resolve each named population by record_type within ID and date. Require a unique parent for each family, including views and clones under traffic_daily and paths and referrers under traffic_top. A github_language child supplies language and bytes under github_languages. A traffic_path or traffic_referrer child supplies its corresponding item, pair and optional rank under the matching list. Children inherit the control's acquisition, basis, profile and status. Blank child evidence fields require this parent. Reject conflicts, duplicate items and orphaned children. Other record types supply no recovery evidence.
+
+**Check.** A header with 103 distinct fields including all required names admits width 103. An extra distinct column makes the required width 104. A duplicate rank name fails at either width. A child with a blank clock under one complete language control can qualify. A fixed whole-file header would be safer if unfamiliar columns could change those meanings. Restrict this projection to the approved source edition and recheck any change in interpretation.
 
 ## 3. What can be restored
 
