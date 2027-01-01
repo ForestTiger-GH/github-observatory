@@ -2,15 +2,15 @@
 
 - **Status** — ACTIVE
 - **Layer** — LLD
-- **Phase** — Whole-set reconciliation
-- **Subject** — Recheck corrected direct uses and graph time across all consumers
+- **Phase** — Whole-set verification
+- **Subject** — All mechanisms, variants and interactions at d9343610cc649fa18f2705b6b49ec54d9aa39a24
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled e473b18b. 41 with [DEC-011](decisions/DEC-011_LLD-assembly.md) and [the exact technical set](decisions/DEC-010_Architecture-reliance.md).
+- **Method** — 04 reconciled d9343610. 18 under [DEC-011](decisions/DEC-011_LLD-assembly.md) and [the technical set](decisions/DEC-010_Architecture-reliance.md).
 
 ## Established
 
-All contributions and [author correction](verification/EVD-102_Graph-time-and-internal-uses.md) established. Independent 18 expectations prepared on 85ea2e4a. No LLD verdict.
+[Producer comparison](verification/EVD-103_Whole-design.md) and [routes](coverage/SRC-022_Design-uses.md) established. A separate reviewer prepared expectations at 85ea2e4a and identified a missing internal exchange at A310#P04. Whole verdict pending. No admission.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Confirm the corrected tree and cold recheck. Complete joint handoff under 41 including both reconstructed accounts, variants, failures, direct and reverse dependencies. Freeze one edition for separate whole-set 18.
+Verify the last write against main and assess changes relative to H, N and Q. Establish the full 18 findings against d9343610 before repair. Check every local port reference outside Apply, including isolated validation of the current issue after loss. Repair under 41 and require a new whole verdict before any admission.
