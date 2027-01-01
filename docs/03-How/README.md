@@ -10,6 +10,8 @@ For repeated collection and compact storage use [evidence reconciliation](04-Evi
 
 For interrupted work use [repair and verification](05-Repair-and-verification/). Compare [what can be reused](05-Repair-and-verification/02-Progress-credit-and-interval-splitting.md) with [what a receipt proves](05-Repair-and-verification/03-Pinned-source-comparison-and-receipts.md) and [which effects are allowed](05-Repair-and-verification/05-Candidate-validation-and-source-correspondence.md).
 
+For competing work or a lost response use [publication and recovery](06-Publication-and-recovery/). Check [the expected parent](06-Publication-and-recovery/03-Expected-parent-and-publication-outcomes.md#2-require-the-exact-transition) and distinguish [historical admission from present evidence](06-Publication-and-recovery/04-Lost-replies-and-safe-continuation.md#2-compare-then-and-now).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
