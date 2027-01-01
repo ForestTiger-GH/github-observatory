@@ -2,6 +2,8 @@
 
 Start with [the Observatory boundary](01-Observatory-boundary/). For a disputed use, check [source access and retention](01-Observatory-boundary/02-Source-access-and-retention.md) and [authority for a new release](01-Observatory-boundary/03-Release-authority-and-disclosure.md).
 
+To establish which repositories and dates contributed, see [repository population and time](02-Repository-population/). Check [repeat scans](02-Repository-population/01-Repository-identity-and-discovery.md#3-what-survives-another-attempt) for a changed denominator and [the order of descriptions](02-Repository-population/02-Descriptive-state-and-order.md#2-one-decision-for-a-live-update) for a disputed label.
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
