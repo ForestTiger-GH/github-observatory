@@ -29,9 +29,13 @@ This candidate retains the README and PNG surface. The requirements below are FI
 
 **Check.** A mapping revision and a repaired observation can change different parts of a report through the same date. An unchanged language image can remain correct after a fresh derivation. Requiring a new byte sequence for every image would create churn without proving numerical agreement.
 
-**2.2.** `W-REPORT-LINK` **Proposed.** A reproduction route from an identified release must resolve to that edition or declare its unavailability. Keep a latest-version route explicitly separate. Verify both embedded and expanded image identity and the numerical reading. Do not silently substitute a newer report, resolve an invalid selection by dropping its filter or widen access on a failed lookup.
+**2.2.** `W-REPORT-LINK` **Proposed.** A reproduction route from an identified release must resolve to that edition or declare its unavailability. Label the chart's direct destination as latest on main. Offer the edition-specific reproduction route separately. Verify both embedded and expanded image identity and the numerical reading. Do not silently substitute a newer report, resolve an invalid selection by dropping its filter or widen access on a failed lookup.
 
 **Check.** If the inline image belongs to Monday and its enlarged target to Tuesday, the latter cannot reproduce the former. Opening a new version can be useful when the reader explicitly chooses current information. Equal titles alone cannot prove equality of evidence.
+
+**2.3.** `W-LATEST-PNG` **Inherited.** Each chart in the README links directly to the corresponding PNG on main. Keep that destination available as the latest view wherever the chart is offered. It follows the branch.
+
+**Check.** After a new release, following the chart to the PNG on main can show a revised point. A link only to an image description page or only to the frozen earlier PNG loses this direct current view.
 
 ## 3. Release boundary
 

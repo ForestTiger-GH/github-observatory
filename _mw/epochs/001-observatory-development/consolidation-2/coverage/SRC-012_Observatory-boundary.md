@@ -14,7 +14,7 @@ Use the [commitment resolver](SRC-011_Commitment-uses.md). Directory `01-Observa
 | W-DERIVATION | B1 | B01.2.2 | I | A47 S85 U5 L25. O05.1 Q05.4. Preserve source rank. Keep computed rank and analytical mappings in reads. |
 | W-QUALIFICATION | B1 | B01.3.1 | I | A30–34 A48 S114 F64–68. E01.2–3. One of two supports a zero contribution without supporting a total. |
 | W-PRIORITY | B1 | B01.3.2 | P | A55 S122 R03.1–2. Retain usable independent evidence over withholding all. Stop the inseparable scope on failure. C4 and C5 must recover actual effect. |
-| W-COLLECTOR | B4 | B01.4.1 | I | A49–50 F34 O5 O35. R02.2. Retain named roles and explicit technology constraints. Specific commands, installation and the version of a hosted interpreter remain operating details. Preserve designated entry points as operating constraints for HOW. |
+| W-COLLECTOR | B4 | B01.4.1 | I | A49–50 F34 O5 O35. R02.2. Retain the four named operating entry points in A49. Preserve the governing technology constraints. Installation, invocation examples and hosted interpreter version remain operating details. EVD-048. |
 | W-AUTHORITY | B2 | B02.1.1 | I | O11 O76 A42. R05.1 O01.1. Separate observer, owner match, visibility and specific endpoint. No actual privilege measurement. |
 | W-DESTINATION | B2 | B02.1.2 | I | O126 O132–134. R04.4 R05.1. Separate hosted source and write functions. Local validity cannot transfer authority. |
 | W-RETENTION | B2 | B02.2.1 | I | A44–46 A53 S30 U133. R05.1–3. The archive commit can identify former evidence. That does not justify a working pin, file inventory or private path. |

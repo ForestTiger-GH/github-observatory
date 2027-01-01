@@ -19,6 +19,10 @@ This candidate inherits offline profiles and discovery-based or explicit selecti
 
 **Check.** Loading half the dates with an old language map and half after a replacement cannot support a common-map trend. Reusing an already read date from another archive with the same filename also fails. Explicit dated assignments could support a different question with evidence of their effective dates.
 
+**1.3.** `W-PYTHON-READ` **Inherited.** Provide the offline Python interface in `scripts/analytics.py`. A statistical `query` returns `status`, `exact`, `subtotal`, `measured_scopes`, `expected_scopes` and `scopes` with [the selected coverage](03-Statistical-reduction-and-coverage.md#3-outer-and-inner-coverage). Each scope exposes date, repository ID, channel, status, applicable acquisition and verification clocks and available coverage counts. For state preserve `state_day`, `provenance` and `state_carried` under [the state selection](02-State-selection-and-freshness.md#2-one-date). For an authorized rolling list, `read_items` returns `status` and `items` with the applicable source qualifications.
+
+**Check.** An offline Python caller must be able to inspect a subtotal of zero, an unknown denominator and the contributing scopes separately. An empty list of items alone cannot tell the caller whether a valid empty result or a gap was recorded. An image or interactive table alone supplies neither interface.
+
 ## 2. Expected subjects
 
 **2.1.** `W-READ-BOUNDS` **Proposed.** A statistical request identifies a known [measure and grain](../03-Measured-quantities/01-Measurement-keys-and-reductions.md#1-how-to-read-a-name) and an ordered inclusive interval of real UTC reporting dates. An omitted end means the starting date alone. Reject an inverted range, unsupported field, control or compact marker as an amount. The reader can inspect supporting evidence separately. A gap in recorded dates must remain in the requested interval. A reporting question about an unclosed day cannot claim an observed closed-day result.

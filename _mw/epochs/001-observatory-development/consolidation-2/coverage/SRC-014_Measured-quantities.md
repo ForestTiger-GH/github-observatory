@@ -68,7 +68,7 @@ Resolve each grouped M01 table rule to all and only the rows of its table. Each 
 | W-TREE-ENTRIES | M6 | M06.2.1 | I | A46 S78 G03.1. Do not count links twice or include submodule contents. |
 | W-BLOB-BYTES | M6 | M06.2.2 | I | A46 S78 G03.1–3. One full size per qualifying occurrence of a path. No inference from provider kilobytes or a failed size read. |
 | W-POINTER-POPULATION | M6 | M06.3.1 | I | S79 O18 G04.4. Inspection optional. Separate declared payloads by path from the physical size of the pointer and the inaccessible payload. |
-| W-POINTER-ACCEPTANCE | M6 | M06.3.2 | P | G04.4 EVD-013 H materials.py _lfs_size. Adopt the bounded local recognition rule. It is not a guarantee of upstream validity or of remote availability. |
+| W-POINTER-ACCEPTANCE | M6 | M06.3.2 | P | G04.4 EVD-013 H materials.py 637–661 EVD-048. Reserve the full extension prefix. Generic acceptance can count an invalid declaration. Adopt the bounded local recognition rule. It is not a guarantee of upstream validity or of remote availability. |
 | W-STOCK-COVERAGE | M6 | M06.4.1 | P | S51 S112 EVD-032 §3 G03.1 G04.4. Preserve measured zero on proved disqualification. Incomplete evidence leaves missing counts. |
 | W-STOCK-EMPTY | M6 | M06.4.2 | P | G03.1 G04.1 H materials.py 850–883. Empty population, no eligible text, unresolved member and disabled mode have distinct outcomes. |
 | W-COMPARISON-PARENT | M7 | M07.1.1 | I | A54 S82 G03.2. A root, ordinary event and merge each have a single comparison. |

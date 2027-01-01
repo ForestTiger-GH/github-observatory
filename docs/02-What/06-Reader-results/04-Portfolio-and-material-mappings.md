@@ -11,7 +11,7 @@ The candidate inherits the separation between measurement and grouping. The mapp
 
 ## 1. Portfolio assignments
 
-**1.1.** `W-PRIMARY-SECTOR` **Inherited.** Apply one primary sector per ID at read time. Explicit placement in Others counts as assigned. An ID absent from the mapping or with no selected sector falls into Others and remains marked unassigned. Preserve the difference between absent entry and unset sector in the assignment evidence. A display label cannot replace the ID. The reference profile has the following sector order.
+**1.1.** `W-PRIMARY-SECTOR` **Inherited.** Apply one primary sector per ID at read time. Explicit placement in Others counts as assigned. An ID absent from the mapping or with no selected sector falls into Others and remains marked unassigned. Preserve the difference between absent entry and unset sector in the assignment evidence. A display label cannot replace the ID. Every portfolio profile must declare `others` last in sector display order. The reference profile has the following sector order.
 
 | Key | Sector |
 | --- | --- |
@@ -23,7 +23,7 @@ The candidate inherits the separation between measurement and grouping. The mapp
 | trading | Trading |
 | others | Others |
 
-**Check.** With three explicit Others and two unassigned entries, Others has five members. An explicit assignment count of five is incorrect. A sector total includes all five selected contributors exactly once.
+**Check.** With three explicit Others and two unassigned entries, Others has five members. An explicit assignment count of five is incorrect. A sector total includes all five selected contributors exactly once. Reordering two other sectors can be valid. Moving Others first violates the display contract even with the same five IDs.
 
 **1.2.** `W-COHORT-UNION` **Inherited.** Select the union of requested `sectors`. Select the union of requested projects and analytical cohorts in `cohorts`. Intersect these restrictions with one another and the [selected IDs](01-Repository-profiles-and-selection.md#2-expected-subjects). A missing or empty group restriction selects all on its axis. Apply each distinct ID once. Membership can cross sectors and projects. Only projects receive display symbols.
 
@@ -47,7 +47,7 @@ The candidate inherits the separation between measurement and grouping. The mapp
 
 **Check.** Moving one member with seven events from Business to Trading removes seven from the former and adds seven to the latter under a common new mapping. The overall total is unchanged. An additional project membership changes neither primary assignment.
 
-**2.2.** `W-MAPPING-INPUT` **Proposed.** Require a coherent authorized mapping edition with one entry per declared ID, one or no assigned sector per entry, valid sector references, distinct known project references, unique selector keys and explicit analytical cohort member sets. An assignment can refer to an ID outside the selected population without adding an observation. Require exact key spelling. Reject unknown names, bare strings supplied as collections, conflicting rules and invalid references. Use the same edition for every dependent result in a common reading. Without the membership input do not reconstruct the selected groups from display names.
+**2.2.** `W-MAPPING-INPUT` **Proposed.** Require a coherent authorized mapping edition with one entry per declared ID, one or no assigned sector per entry, valid sector references, distinct known project references, unique selector keys and explicit analytical cohort member sets. An assignment can refer to an ID outside the selected population without adding an observation. Require exact key spelling. Reject unknown names, bare strings supplied as collections, conflicting rules and invalid references. Require unique nonempty labels within the sectors, within their chart labels and across projects and analytical cohorts. Require distinct, nonempty material view labels within their own set. Use the same edition for every dependent result in a common reading. Hold reads using a defective selector or membership mapping. A purely graphical defect blocks its dependent displays without discrediting independently established membership or underlying evidence. Without the membership input do not reconstruct the selected groups from display names.
 
 **Check.** A selector spelled `Private` cannot silently become the key `private`. To reproduce an older chart use its assignments. To assert the assignment then in force for each historical date requires dated decisions. File modification times alone cannot establish those dates. A common mapping loses that temporal question but prevents undocumented reclassification within a comparison.
 

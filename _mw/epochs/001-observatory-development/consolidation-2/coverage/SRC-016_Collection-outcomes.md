@@ -33,7 +33,7 @@ Use the named modes, time and budget profiles, historical family names, progress
 | W-PROGRESS-UNITS | C2 | C02.3.2 | P | R02.3 R02.5.3 EVD-024 §2. Separate tree prefix, closed flow and verification. Multiple disjoint contributions must be independently identifiable. |
 | W-INTERVAL-CAP | C1, C2 | C02.4.1 | I | O39–48 R02.5.4–6. Keep ceiling, verification and explicit single-day gaps. |
 | W-INTERVAL-ACCOUNT | C2 | C02.4.2 | P | R02.5.5–6 H backfill.py 230–272, 359–365. Permit census-only admission. No forced bisection where time is exhausted. An unchanged proposal leaves a distinct comparison job. |
-| W-GIT-VERIFICATION | C2 | C03.1.1 | I | A49 O83–92 U118 R02.5. Require full receipt even on a previously sampled scope. |
+| W-GIT-VERIFICATION | C2 | C03.1.1 | I | A49 O83–92 U118 R02.5. H verify.py 745–792 EVD-048. Keep the requested local JSON report separate from the full receipt required even on a previously sampled scope. |
 | W-VERIFIER-SCOPE | C2 | C03.1.2 | P | R02.5.1–3 H verify.py 155–171 and 489–637. Derive membership and affected results on another path over checking only agreement among stored totals. Require stronger independence if shared-rule defects threaten reliance. |
 | W-COMPARISON-LEVEL | C2 | C03.1.3 | P | R02.5.1 H verify.py 464–465, 574–620. Retain reproducible material probes. The exact sample algorithm can change with the verifier edition. The full obligation is invariant. |
 | W-VERIFIED-ABSENCE | C2 | C03.2.1 | P | R02.5.2 R03.4.3 EVD-013. Require each claimed reader zero over the cheaper census match. Weaken only if the public meaning itself changes. |
@@ -69,7 +69,9 @@ Use the named modes, time and budget profiles, historical family names, progress
 | W-ATTEMPT-REPORT | C7 | C07.1.2 | P | R03.1 R02.5.6 H publish.py 1191–1244, backfill.py 359–411. Require an effective result for a favorable joint status. Preserve historical budget stops as distinct. |
 | W-OPERATING-COUNTS | C7 | C07.2.1 | P | O24 O49–58 R03.1 R05.3 EVD-019. Protect distinct coverage against attempt counts and overlaps. A single counter suffices only at a proved common grain. |
 | W-RECOVERY-ACTION | C7 | C07.2.2 | P | O24 O46–60 R01.1 R02.5. Qualify the next action by actual recoverability. Acceptance of an intrinsic limit is narrow. |
-| W-HISTORICAL-EVENTS | C7 | C07.3.1 | I | O48–60 A53 R05.3.4–5. Protected detail and bounded operating outputs at the authorized scope. |
+| W-HISTORICAL-EVENTS | C7 | C07.3.1 | I | O48–60 A53 R05.3.4–5. H backfill_diagnostics.py 329, 379–381 EVD-048. Retain the JSON event stream and Actions summary at the permitted scope with protected detail held back. |
 | W-REPORT-FAILURE | C7 | C07.3.2 | P | R05.3.3–5 H backfill_diagnostics.py 208–391 EVD-019. Extend meaningful scope validation to extra fields, combinations and error reporting. |
-| W-DASHBOARD-DELIVERY | C7, D6 | C07.4.1 | I | O26–35 R03.5.1 H collect.yml 116–181. Combined display release has independent fate from collection. |
+| W-DASHBOARD-DELIVERY | C7, D6 | C07.4.1 | I | O26–35 L29 R03.5.1 H collect.yml 80–84, 116–119 EVD-048. Preserve the final automatic daily attempt after uncancelled successful publication. The display has its own outcome. |
 | W-DELIVERY-EDITION | C7, D6 | C07.4.2 | P | R03.5.2 R05.4. Require the actual reading and release boundary. Authority for a later display does not derive from data publication. |
+| W-REFRESH-ELIGIBILITY | C7, D6 | C07.4.3 | P | O28 O116–126 L29 R03.5 H publish.py 1241–1243 EVD-048. Include effective no-change cases. Preserve the attempt when only ancillary reporting or checkpoint work fails. |
+| W-LOCAL-PREVIEW | C7, D6 | C07.4.4 | I | O28–35 Q08.1 H render_readme.py 184–206 EVD-048. Retain separate preview and checkout updates without measured-source credentials. |

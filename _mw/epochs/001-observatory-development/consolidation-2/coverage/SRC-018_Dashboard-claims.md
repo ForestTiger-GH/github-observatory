@@ -19,7 +19,7 @@ Resolve panel members by the literal names in the articles under the same readin
 | W-REPORT-ROSTER | D1, Q1 | D01.1.2 | P | U11 Q05.1 H readme_data.py 351–388. Use one retrospective set over a changing denominator. Name a separate dated-membership comparison where needed. |
 | W-DISPLAY-PERIODS | D1, D2, D3, D4, D5 | D01.2.1 | I | U15–17 U27 U37 U47 U57 U63 U69 O03.4. Distinct starts and clipped period exposure. A report at month end has only one final stock checkpoint. |
 | W-SIX-MONTH-START | D1, D4 | D01.2.2 | P | O03.4 H readme_data.py 104–130. Use the exclusive-end convention over whole named months. Change only with a newly identified window. |
-| W-DISPLAY-DOMAIN | D1, D2, D3, D5 | D01.3.1 | P | Q05.1–3 Q06.1,3 H readme_data.py 163–170 and 366–413. Preserve three eligibility conventions over a single convenient rectangular grid. Recheck earlier zero and imported history on a new edition. |
+| W-DISPLAY-DOMAIN | D1, D2, D3, D5 | D01.3.1 | P | Q05.1–3 Q06.1 Q06.3 H readme_data.py 163–170 and 366–413. Preserve three eligibility conventions over a single convenient rectangular grid. Recheck earlier zero and imported history on a new edition. |
 | W-DISPLAY-POINT | D1, D2, D3, D4, D5, Q3 | D01.4.1 | P | Q05.1.3 Q06.3–4 H readme_data.py 150–161. Require support separately from geometry and empty-query identity. Explicit zero and partial zero have different tests. |
 | W-DISPLAY-PRECISION | D1, D2, D3 | D01.4.2 | P | U57 Q06.1.1. Require integer units over adding rounded labels and exact evidence over rounded bounds. A display-only precision change cannot rerank a selected set. |
 | W-SECTOR-PANELS | D1 | D02.1.1 | I | U25–53 L29–39 Q05.2. Bind nine combinations exactly once. Preserve all sector members including forced remainder names. |
@@ -35,12 +35,12 @@ Resolve panel members by the literal names in the articles under the same readin
 | W-LEADER-EXCLUSIONS | D2 | D04.1.1 | I | U15 L38 Q05.4.1 H repository_groups.json remainder_prefixes. Match either current label without removing the contribution. |
 | W-RANK-LABEL | D2, B3 | D04.1.2 | P | Q05.4 Q08.5 H readme_data.py 332–348. Suppress unsupported naming over guessing a missing name from an alias. Check joint exposure separately. |
 | W-LEADER-DATE | D2 | D04.2.1 | I | U15 L38 Q05.4. Select separately on the last complete point. The reporting date need not qualify. |
-| W-LEADER-ORDER | D2 | D04.2.2 | P | Q05.4.1,3 H readme_data.py 193–214. Retain the eight-place limit and communicate the tie over an enlarged legend. Numeric identity survives relabeling. |
+| W-LEADER-ORDER | D2 | D04.2.2 | P | Q05.4.1 Q05.4.3 H readme_data.py 193–214. Retain the eight-place limit and communicate the tie over an enlarged legend. Numeric identity survives relabeling. |
 | W-REMAINDER | D2 | D04.3.1 | P | U15 L38 Q05.4.2–3. Preserve fixed membership and exhaustive sum across complete points. Period-specific winners answer a different question. |
 | W-STRUCTURAL-ZERO | D2 | D04.3.2 | P | Q05.4.2. Keep the stack shape with an explicit exclusion over a spurious historical observation. Recheck eligibility after reassignment. |
 | W-REPOSITORY-SHADE | D2 | D04.4.1 | I | L31–39 U15 H portfolio.py 56–63. Fixed shade, primary sector and residual identity. Recheck on palette changes rather than observation-only changes. |
-| W-PALETTE-INPUT | D2, D3 | D04.4.2 | P | Q06.1 Q08.4 L31–40 H portfolio.py 118–160. Require usable validation over reliance on a color distinction. The unassigned case remains visible. |
-| W-REPOSITORY-GRID | D3 | D05.1.1 | I | U55–59 L35–38 Q06.1. Weekly endpoint amounts, three reference project symbols and primary sector. A commit matrix would replace volume with frequency. |
+| W-PALETTE-INPUT | D2, D3 | D04.4.2 | P | Q06.1 Q08.4 L31–40 H portfolio.py 118–160. EVD-048. Require one printable visible scalar and a legible result. Single-code-point validation alone could hide a pair of identical placeholder glyphs. The unassigned case remains visible. |
+| W-REPOSITORY-GRID | D3 | D05.1.1 | I | U55–59 L35–38 Q06.1. Weekly endpoint amounts, three reference project symbols and primary sector. Apply the single distinct symbol and common color rules to changed settings. A commit matrix would replace volume with frequency. |
 | W-ROW-ORDER | D3 | D05.1.2 | P | Q06.1.2 H readme_data.py 329–348. Numeric support before label order, with qualification for partial size. Use exact stable IDs to settle equal folded names. |
 | W-ROW-COVERAGE | D3, D1 | D05.2.1 | P | Q06.1.3 EVD-014. Keep change in applicability over a uniform absent fill. Limit a peak to complete evidence for comparability under later corrections. |
 | W-ROW-INTENSITY | D3 | D05.3.1 | P | U57 L35 Q06.1.3–5 H readme_charts.py 475–518. Preserve the local logarithmic comparison and a separately readable scale. Common scales suit magnitude questions. |
@@ -56,11 +56,12 @@ Resolve panel members by the literal names in the articles under the same readin
 | W-LANGUAGE-PANEL | D5 | D07.3.1 | I | U73–77 L21–25 Q06.4. Use observed implementation paths on the reporting date. No fallback to language bytes. |
 | W-LANGUAGE-ORDER | D5 | D07.3.2 | P | Q06.4.1 H readme_data.py 285–310. Bounded names with qualified tail over unbounded labels. Show both unmapped categories apart. Recheck where assignments or counts change. |
 | W-LANGUAGE-SUPPORT | D5, Q3 | D07.4.1 | P | Q06.4.2–3 EVD-025. Require independent total over visible reconciliation alone. A full partition with complete support is a stronger case. |
-| W-READABLE-FIGURE | D6 | D08.1.1 | P | Q08.1,4 Q05.2.4 EVD-014. Preserve a permitted nonvisual answer over a title alone without mandating an additional public dataset. Recheck the intended recipient's actual access. |
+| W-READABLE-FIGURE | D6 | D08.1.1 | P | Q08.1 Q08.4 Q05.2.4 EVD-014. Preserve a permitted nonvisual answer over a title alone without mandating an additional public dataset. Recheck the intended recipient's actual access. |
 | W-LEGIBLE-MARK | D6 | D08.1.2 | P | Q08.4 Q06.1. Require readable parity at different widths and contrast settings over a native pixel sample. No general accessibility certification. |
 | W-RELEASE-COMBINATION | D6, B3 | D08.1.3 | P | Q08.5 R05.4. Hold unsafe combinations even where individual summaries are safe. Recheck scope or an alternative projection when authority changes. |
 | W-REPORT-BINDING | D6 | D08.2.1 | P | Q07.3–4 Q08.2 EVD-016. Bind actual input and output over last-modified timestamps. Permit identical components with the required meaning in a new edition. |
 | W-REPORT-LINK | D6 | D08.2.2 | P | Q07.4.2 Q08.2. Require a reproducible expansion over a moving default. Keep an explicit latest use when currency is the question. |
+| W-LATEST-PNG | D6 | D08.2.3 | I | O28 Q07.4 EVD-016 EVD-048. Keep direct access to the PNG on main. The separate reproduction duty uses the bound release. |
 | W-REPORT-PACKAGE | D6, C7 | D08.3.1 | P | U7–79 Q07.3 EVD-016. Require coherent text and images over independently observed files. Scope a no-report release separately. |
 | W-REPORT-RECHECK | D6, C5 | D08.3.2 | P | R03.5 Q07.3–4. Require a confirmed claim after change or lost acknowledgment. Permit a complete rebuild over unproved incremental independence. |
 | W-DISPLAY-BOUNDARY | D6, B5 | D08.4.1 | I | A38 PROGRAM §§1–2 Q08.1–5 QST-001 D1–D3. Exclude an extra site and unrestricted distribution. A separately authorized comparison could revisit interaction, without acquiring new facts. |
