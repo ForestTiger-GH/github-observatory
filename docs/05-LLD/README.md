@@ -5,6 +5,7 @@ Use one Git edition of the candidate [commitments](../02-What/), [procedures](..
 1. [Starting and limiting an attempt](01-Attempt-and-authority/)
 2. [Qualifying an observation](02-Source-and-scope/)
 3. [Measuring Git history and material](03-Git-and-material/)
+4. [Recovering dated evidence](04-Evidence-and-time/)
 
 This is a partial design. Where another detailed operation is outstanding, its allocated contract still bounds the contribution. Hold joint reliance until all detailed counterparts and their interactions are established.
 
