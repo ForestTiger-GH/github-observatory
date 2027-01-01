@@ -7,3 +7,5 @@ For the current evidence and synthesis preparation use [source lineage](SRC-001_
 For the route between an article, its evidence and its lineage, use [Science uses](SRC-003_Science-uses.md). To locate a target obligation or an exclusion, start with the [commitment census](RSL-018_Commitment-census.md).
 
 Keep actual coverage and unfinished extraction by subject in this directory. Keep findings and verification verdicts with their respective owners.
+
+For HOW compare [consumer and failure paths](RSL-020_Interaction-expectations.md) with [responsibilities derived from WHAT](RSL-021_Required-mechanisms.md). Inspect both the primary disposition and each independent use.
