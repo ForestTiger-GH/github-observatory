@@ -7,6 +7,7 @@ Use one Git edition of the candidate [commitments](../02-What/), [procedures](..
 3. [Measuring Git history and material](03-Git-and-material/)
 4. [Recovering dated evidence](04-Evidence-and-time/)
 5. [Revising and checking the archive](05-Revision-and-proof/)
+6. [Committing an effect and recovering after loss](06-Effects-and-restart/)
 
 This is a partial design. Where another detailed operation is outstanding, its allocated contract still bounds the contribution. Hold joint reliance until all detailed counterparts and their interactions are established.
 
