@@ -2,15 +2,15 @@
 
 - **Status** — ACTIVE
 - **Layer** — LLD
-- **Phase** — Whole-set verification
-- **Subject** — All mechanisms, variants and interactions at d9343610cc649fa18f2705b6b49ec54d9aa39a24
+- **Phase** — Repair after whole-set review
+- **Subject** — Current issue proof after a lost reply and all local exchange references
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled d9343610. 18 under [DEC-011](decisions/DEC-011_LLD-assembly.md) and [the technical set](decisions/DEC-010_Architecture-reliance.md).
+- **Method** — 04 reconciled 0d336796. 41 with [DEC-011](decisions/DEC-011_LLD-assembly.md) and [the exact technical set](decisions/DEC-010_Architecture-reliance.md).
 
 ## Established
 
-[Producer comparison](verification/EVD-103_Whole-design.md) and [routes](coverage/SRC-022_Design-uses.md) established. A separate reviewer prepared expectations at 85ea2e4a and identified a missing internal exchange at A310#P04. Whole verdict pending. No admission.
+[VRF-018](verification/VRF-018_Whole-LLD.md) records FAIL on d9343610. No admission. Technical inputs remain unchanged.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Establish the full 18 findings against d9343610 before repair. Check every local port reference outside Apply, including isolated validation of the current issue after loss. Repair under 41 and require a new whole verdict before any admission.
+Verify the last write against main and assess changes relative to H, N and Q. Reconstruct local references beyond Apply. Correct the direct records at L430#P02 and related consumers. Distinguish a required check from supplied evidence and a separate entry. Repeat both directions, the affected behavior and all phases. Submit one immutable revision to a fresh whole 18.
