@@ -22,6 +22,8 @@ For a corrected date, expansion of a blank, a changed tree or a disputed receipt
 
 For an uncertain write, a competing update or a stale protected object, inspect [settling a write and retaining the right evidence](04-Commit-and-recovery/).
 
+For a qualification, classification at reading, a price, or the actual release, follow [answering a question and controlling release](05-Reading-and-release/).
+
 The coverage of the candidate is partial. Use only declared responsibilities. The complete configuration remains under examination.
 
 For the [calendar and state](../03-How/04-Evidence-reconciliation/), [descriptions and observation](../03-How/02-Source-acquisition/), [measuring material](../03-How/03-Git-measurement/), [later mappings](../03-How/07-Archive-queries/) and [publication and protected progress](../03-How/06-Publication-and-recovery/) use the governing processes.
