@@ -20,6 +20,8 @@ For a change in a ratio or a valuation use [analytical comparisons](08-Analytica
 
 For a displayed amount use [dashboard delivery](09-Dashboard-delivery/). Check [the expected population](09-Dashboard-delivery/01-Report-date-and-eligible-history.md#3-bind-the-domain) and [the source of both stock amounts](09-Dashboard-delivery/03-Cumulative-commits-and-paired-tree-stocks.md#2-choose-both-stocks-together).
 
-The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
+To recover a value without an image use [the numerical lookup](09-Dashboard-delivery/08-Preview-and-numerical-reading.md#2-supply-a-keyboard-route). For an older image check [its actual release](09-Dashboard-delivery/09-Release-identity-and-competing-updates.md#1-identify-the-edition).
+
+These candidate mechanisms describe the target for documentation. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
