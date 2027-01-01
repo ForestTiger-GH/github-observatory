@@ -13,3 +13,4 @@ For HOW compare [consumer and failure paths](RSL-020_Interaction-expectations.md
 For About start from [the first reading tests](RSL-024_First-reader-tests.md) and [the actual passages](SRC-020_About-uses.md).
 
 For Architecture start at [an obligation](RSL-025_Allocation-questions.md) or [a surviving effect](RSL-026_Effects-and-handoffs.md).
+Apply [the allocation trials](RSL-027_Allocation-trials.md) and [the exact search](SRC-021_Allocation-uses.md) together.
