@@ -55,6 +55,7 @@ Candidate allocation · GHO / A01 · A190 · same Git edition for all references
 | #R01 | [A100#R01](../02-Observation-and-measurement/04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#1-arc-gho-a01-000100-git-object-access-and-historical-populations) | requires original pin and graph limits | checking independent correspondence |
 | #R01 | [A170#R03](04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#1-arc-gho-a01-000170-git-evidence-renewal-and-replacement) | requires proper renewal scope | verifying later checks |
 | #R02 | [A320#R01](../06-System-composition/01-ARC-GHO-A01-000320-Invocation-routing-and-composition-of-effects.md#1-arc-gho-a01-000320-invocation-routing-and-composition-of-effects) | requires allowed result class | checking a candidate effect |
+| #P02 | [A170#P04](04-ARC-GHO-A01-000170-Git-evidence-renewal-and-replacement.md#2-interfaces-and-authority) | requires independent reconstruction of refresh eligibility and slot choice | normal Git comparison including an absent proposal |
 
 ## 4. Invariants and challenges
 
