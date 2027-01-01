@@ -8,6 +8,8 @@ For a changed past date compare [Git measurements](03-Git-measurement/) at the [
 
 For repeated collection and compact storage use [evidence reconciliation](04-Evidence-reconciliation/). Trace a [disputed late correction](04-Evidence-reconciliation/02-Provider-state-and-audience-repeats.md#3-bind-a-correction-to-its-source) or distinguish [a measured subtotal](04-Evidence-reconciliation/04-Control-selection-and-subtotals.md#4-preserve-the-limited-reading) from [an omitted pair](04-Evidence-reconciliation/05-Sparse-values-and-empty-channels.md#2-recover-a-scalar).
 
+For interrupted work use [repair and verification](05-Repair-and-verification/). Compare [what can be reused](05-Repair-and-verification/02-Progress-credit-and-interval-splitting.md) with [what a receipt proves](05-Repair-and-verification/03-Pinned-source-comparison-and-receipts.md) and [which effects are allowed](05-Repair-and-verification/05-Candidate-validation-and-source-correspondence.md).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
