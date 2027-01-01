@@ -24,9 +24,9 @@ Check aliases, clipping, scales, ties, tiny amounts, source indications, inert l
 
 ## 2. Exchanges and failure
 
-**2.1.** `#P01` **Form or validate.** Return the complete checked package and binding or a bounded rejection. Checking an existing tree in isolation grants no installation.
+**2.1.** `#P01` **Form or validate.** Return the complete checked package and binding or a bounded rejection. For an existing tree accept the isolated observed contents, their immutable revision, the permitted reading and the same required settings, scope and destination. Test the actual tree in place under isolation. Distinguish a demonstrated mismatch from missing evidence. Return the findings bound to that observation. No regeneration in place or installation.
 
-**2.2.** `#P02` **Install.** Return the verified local tree, confirmed restoration or protected unresolved destination. No local outcome proves a remote change.
+**2.2.** `#P02` **Install.** Accept only the exact package with its independent validation. Return the verified local tree, confirmed restoration or protected unresolved destination. No local outcome proves a remote change.
 
 ## 3. Invariant and alternative
 

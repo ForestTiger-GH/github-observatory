@@ -24,7 +24,7 @@ Within a comparable group keep R when P equals B, take a still admissible P when
 
 ## 2. Exchanges and failure
 
-**2.1.** `#P01` **Offer.** Pass the bound scope and proof to the common guard only after base and domain checks. Return submission, effect, remaining need and local synchronization separately. After a lost reply allow inquiry only until settlement.
+**2.1.** `#P01` **Offer.** Pass the bound scope and proof to the common guard only after base and domain checks. Return submission, effect, remaining need and local synchronization separately. Require the separate current effect comparison for any claim of present satisfaction. After a lost reply allow inquiry only until settlement. Route a purely local diagnosis to its own entry.
 
 **2.2.** `#P02` **Reconcile.** Return the versions and witnesses for retained, satisfied, changed and contested groups, including path and interpretation limits. Classification alone creates no new offer.
 

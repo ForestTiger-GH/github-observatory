@@ -1,0 +1,28 @@
+# Which package did the validator actually check?
+
+**Producer repair under 41** after [VRF-018](VRF-018_Whole-LLD.md). Reconcile GHO / A01 at design tree `db4933e91383925497244b323be9dd902bb502d3` in reference tree `b1c660ef073fc72d7f493efbc2590a09bd0367df`. Retain the [earlier comparison](EVD-103_Whole-design.md) only within its actual scope. The original observation and the current issue can diverge. Admission remains withheld.
+
+## 1. Find local requirements before applying the tables
+
+Read the numbered architecture declarations again at f660124e. Exclude the defining key and the final Apply clause. Recover 107 remaining local member mentions over 105 ordered pairs. The 81 rule uses in local architecture checks belong to the existing V provisions. Of 26 remaining mentions, 25 are in ports and one in an invariant. They give 24 pairs. Twelve match existing phase evidence pairs. The two references to preparation in normal acquisition concern the same proposed output. Check both the reserved identity and the opposite transfer of results. Both a current satisfaction claim and loss at the evidence offer require the current verdict. No second permission.
+
+Account for all other twelve pairs explicitly. The exclusive sender invariant constrains both the guard and the inspection role. Later release must re-enter the offer port and transmission during inspection is separately prohibited. Include three additional local prohibitions from the actual operations. Diagnosis cannot settle, inspection cannot install and validation of an existing tree cannot install. This gives 17 new rows with both allocated and detailed targets.
+
+- A120's status and A210's local diagnosis are separate entries. Present evidence satisfaction at L280#P01 requires the proof from L280#P03. A retained successful preparation cannot supply it.
+- A220's invariant identifies L290#P01 at both L290 and L300. A boundary referenced by an invariant conveys no permission to send. The two authorized submitting paths are unchanged.
+- At A310, installation and the offer each require validation of their exact package. On loss, independently check the actual observed tree through the validating side of L420#P01. Keep the operation isolated. No new issue, installation or allowance. Reverse lookup now finds the three prior users plus L420#P02, L430#P01 and L430#P02. A future offer requires a fresh authorized entry.
+- At A320 preserve separate submission after preparation, both diagnostic prohibitions and the automatic stage's reporting duty. A lost summary cannot create another cycle.
+
+## 2. Try a wrong replacement
+
+Only the isolated check adds a local operation to the phase calculation. The union now has 1,047 phase and member pairs. The sole addition is A320#P14 with A310#P02. This adds two exclusions to the original 2,322 phase uses of section 3 declarations. Recheck all 99 positive probes and 160 sensitive cases. Preview can install, automatic eligibility can check, issue can offer and inspection can check the existing issue. Phase 14 has no path to installation, offer, guarded submission, reapplication, source transfer or protected save.
+
+Remove the new check, replace it by the content rule or substitute remote observation. Each loses precisely that one pair. Replacing the check by installation adds two unwanted pairs. Replacing it by an offer adds six and even reaches the reference update. Replacing either side of the direct requirement with a supplied package proof fails exact comparison even with unchanged endpoints. Test role and condition as well as reachability.
+
+In 16,384 isolated settings vary binding, permission, isolation, available evidence, ancestry, acknowledgment, possible late delivery and earlier validation. Vary six current comparisons for reading, destination, membership of the issue, numerical agreement, image integrity and disclosure. Compare Boolean conjunction with rejection on first failed test only after establishing the four prerequisites to inspect. Obtain 15,360 unknown, 1,008 disproved and 16 positive current answers. Of the latter eight retain possible late delivery and four have neither ancestry nor acknowledgment evidence. Trusting a favorable earlier receipt would overcredit 8,184 cases, including 504 observed mismatches. These variables exercise distinctions, without estimating frequencies or emulating a service.
+
+## 3. Reconcile the entire set
+
+The first five layer trees, all 203 assigned operations and judgments, 330 keys, 81 paired checks, 46 design identities, upstream conditions and all three projected rule sets in [the lookup account](../coverage/SRC-022_Design-uses.md) remain unchanged. Preserve their earlier evidence. Recheck the four changed mechanisms, five relation partitions and design navigator against the whole set. Replace the former direct totals in areas 03, 06, 08 and 09 with 271, 316, 265 and 544. L290#P01 now has two invariant uses in addition to the two submitting consumers. Its twenty exclusions remain distinct.
+
+Compare the raw tables and GFM interpretation again. The 1,311 rows include 966 grouped rows. They yield 2,545 facts, targeting 1,313 ARC, 974 detailed and 258 process addresses, counted with their uses. Recover 2,154 requirements, 310 prohibitions and 81 tests. The 12,725 single changes to presence, multiplicity, meaning, condition and target all disturb the expected inverse. Of 582 distinct positive operation or local application pairs, 328 can individually disappear while the same phase reachability survives. The [earlier limits](EVD-103_Whole-design.md) on shared wording and finite cases still apply. The corrected set needs a separate whole verdict.

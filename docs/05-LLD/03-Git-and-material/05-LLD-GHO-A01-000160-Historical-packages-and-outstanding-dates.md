@@ -24,7 +24,7 @@ For hosted work rederive holes on current admitted evidence, including prior cla
 
 ## 2. Exchanges and failure
 
-**2.1.** `#P01` **Plan.** Return scope, pin evidence, cost limits and unknowns. Keep the exact request available for independent verification. Refuse mixed status and measurement.
+**2.1.** `#P01` **Plan.** Return scope, pin evidence, cost limits and unknowns. Keep the exact request available for independent verification. Refuse mixed status and measurement. Direct status alone to its separate local entry.
 
 **2.2.** `#P02` **Package.** Accept the exclusive workspace, valid plan, base and remaining budget. Return one proposal, affected withdrawals, proved progress or an interruption. Only a separate publisher can settle it remotely.
 

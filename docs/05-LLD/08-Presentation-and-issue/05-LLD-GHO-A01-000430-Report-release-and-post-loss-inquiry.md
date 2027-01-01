@@ -16,13 +16,13 @@ After movement check existing release and intervening work including boundary, c
 
 After possible send freeze the exact operation and stop submissions. Obtain current remote evidence under a read grant. Reconstruct the issue against its bound reading independently and compare current satisfaction. Resolve inclusion, attribution and outstanding effects separately. Require exclusion or proved convergence including delivery and disclosure, continued permission, renewed guard and remaining allowance before considering any repeat. Keep custody of unresolved risk.
 
-`#V01` **Check.** A sibling publishes an equivalent validated issue after the reply is lost. Present need can be settled without attributing the release. A later change of main can then lead the moving link elsewhere. Preserve the original immutable issue and never resubmit merely because the link moved.
+`#V01` **Check.** A sibling publishes an equivalent validated issue after the reply is lost. With an independent check of the actual tree, present need can be settled without attributing the release. Disable validation of existing trees while retaining the ability to build new ones. The old receipt and a newly built match still cannot establish the present issue. Keep that finding unknown. Do not spend the allowance. A later change of main can then lead the moving link elsewhere. Preserve the original immutable issue and never resubmit merely because the link moved.
 
 ## 2. Exchanges and failure
 
-**2.1.** `#P01` **Offer.** Take the current binding and checked package. Return the actual release outcome, remote evidence, outstanding risk and any failed local synchronization. A rebuild does not renew the attempt.
+**2.1.** `#P01` **Offer.** Require independent validation bound to the exact package and current reading. Renew that proof for any changed binding before another authorized offer. Return the actual release outcome, remote evidence, outstanding risk and any failed local synchronization. A rebuild does not renew the attempt.
 
-**2.2.** `#P02` **Inspect.** Use only the authorized original operation and isolated current comparison. Return the independent findings and conditions for reconsideration. No transmission of a new proposal on inquiry.
+**2.2.** `#P02` **Inspect.** Bind the original operation and the actual remote observation. Under the inspection grant obtain an isolated check of that existing tree against the current permitted reading. Require the validator’s result on that tree even if the original package passed. Retain proven historical facts. Withhold a positive current verdict if the check is unavailable. Return separate findings and conditions for reconsideration. No installation, transmission or use of the reapplication allowance. Any later offer requires separate entry.
 
 ## 3. Invariant and alternative
 
