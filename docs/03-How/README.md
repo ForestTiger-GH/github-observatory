@@ -12,6 +12,8 @@ For interrupted work use [repair and verification](05-Repair-and-verification/).
 
 For competing work or a lost response use [publication and recovery](06-Publication-and-recovery/). Check [the expected parent](06-Publication-and-recovery/03-Expected-parent-and-publication-outcomes.md#2-require-the-exact-transition) and distinguish [historical admission from present evidence](06-Publication-and-recovery/04-Lost-replies-and-safe-continuation.md#2-compare-then-and-now).
 
+For an unexpected operator result check [the reporting units](06-Publication-and-recovery/07-Operator-reports-and-disclosure-checks.md#2-count-actual-units), [eligibility of protected progress](06-Publication-and-recovery/05-Checkpoint-acceptance-and-class-specific-reuse.md#4-authorize-the-requested-use) and [the final daily step](06-Publication-and-recovery/08-Daily-publication-and-refresh-eligibility.md).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
