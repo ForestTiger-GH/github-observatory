@@ -6,6 +6,8 @@ To establish which repositories and dates contributed, see [repository populatio
 
 Use [measured quantities](03-Measured-quantities/) to look up a field or control. See [daily Traffic](03-Measured-quantities/03-Daily-traffic-and-late-views.md) for a changed past day and [popular items](03-Measured-quantities/04-Popular-paths-and-referrer-lists.md) for an absent label.
 
+A changed Git result can reflect [a different reachable set](03-Measured-quantities/05-Git-graph-and-dated-populations.md#5-changed-membership), [pairing of identical files](03-Measured-quantities/07-File-operations-and-endpoint-counts.md#3-exact-moves-and-copies) or [a measurement policy](03-Measured-quantities/09-Material-classification-and-comparability.md#4-measurement-and-reading-editions).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
