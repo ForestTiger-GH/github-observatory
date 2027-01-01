@@ -53,7 +53,7 @@ Resolve each grouped M01 table rule to all and only the rows of its table. Each 
 | W-LIST-POSITION | M4 | M04.3.2 | I | S85 O05.1 H daily.py _check_list. Keep rank optional on retained evidence. Sorting creates no missing rank. |
 | W-LIST-REPEAT | M4 | M04.4.1 | P | O05.2–4 R05.2. Preserve retained items against a moving replacement window. Legacy partial selection is distinct from a new complete one. |
 | W-GIT-PIN | M5 | M05.1.1 | I | A44 A49–50 S66–71 G01.1. One immutable population per ID and acquisition. No reference names in durable public dimensions. |
-| W-GIT-IDENTITY | M5 | M05.1.2 | P | G01.1 EVD-005 §4 native fixtures, H native_work.py 183–239. Full identity within each format, including existing object contexts. Reject implicit conversion. |
+| W-GIT-IDENTITY | M5 | M05.1.2 | P | G01.1 EVD-005 Independent calculation and isolated fixtures, item 4, H native_work.py 183–239. Full identity within each format, including existing object contexts. Reject implicit conversion. |
 | W-GIT-RESOLUTION | M5 | M05.1.3 | P | G01.1 H history.py resolve_head, native_work.py remote_head and reconstruct.py _acquire_pin. Keep qualified public-only empty evidence separate. Unknown default can require a later attempt. |
 | W-GIT-CLOSURE | M5 | M05.2.1 | P | G01.2 EVD-005 source example. Strengthen H partial parent evidence. Accept the cost of a complete graph over certifying an omitted merge edge. Reconsider equivalent attestation. |
 | W-GIT-EMPTY | M5 | M05.2.2 | P | G01.1 G01.3 S66–71. Separate proved emptiness from the selected empty tree. No invented frontier. |

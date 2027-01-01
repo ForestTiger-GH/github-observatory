@@ -10,6 +10,8 @@ A changed Git result can reflect [a different reachable set](03-Measured-quantit
 
 For a missing or compact record start with [evidence preservation](04-Evidence-preservation/). Distinguish an [independent total](04-Evidence-preservation/02-Coverage-and-partial-amounts.md#3-grain-and-consistency) from a [missing component](04-Evidence-preservation/03-Sparse-amounts-and-empty-channels.md#2-sparse-detail).
 
+A historical correction can require [preserving a later confirmation](04-Evidence-preservation/04-State-vectors-and-dated-confirmations.md#5-effect-of-an-earlier-correction). For an unchanged event count and missing files see [membership and verification](04-Evidence-preservation/06-Git-census-replacement-and-verification.md#3-lost-comparison-evidence).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
