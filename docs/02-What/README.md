@@ -18,6 +18,8 @@ A [normal exit](05-Collection-outcomes/04-Collection-quality-and-candidate-admis
 
 For [profiles and statistical questions](06-Reader-results/) identify the population and [state policy](06-Reader-results/02-State-selection-and-freshness.md). Check [whether a zero is supported](06-Reader-results/03-Statistical-reduction-and-coverage.md#4-outcome-of-a-valid-request) and [what a filter means](06-Reader-results/04-Portfolio-and-material-mappings.md).
 
+For [matched rates](06-Reader-results/05-Comparable-periods-and-matched-rates.md#3-shared-support) check missing sides. For a cost question start with [what Git proves](06-Reader-results/07-Git-work-and-conditional-estimates.md) and check [funding and effort](06-Reader-results/08-Request-pricing-and-accounting.md#4-claims-outside-the-price-comparison).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
