@@ -1,0 +1,7 @@
+# Use of the Observatory mechanisms
+
+**Admitted for reader orientation and subsequent product allocation within this documentation program** by the controller under PROGRAM §1. Effective with this record. Bind all HOW at `1677fb93f8810005060eae21822977a8d7b9acb9`, tree `2f8b7553eb63308cdc91b4d26437a402fbc47d65`, and the same underlying WHAT at 7f503e08 under [DEC-004](DEC-004_What-reliance.md). Use the two layers together for these jobs with the inputs and limits of [the whole-set verdict](../verification/VRF-010_Whole-How.md).
+
+Keep independent comparison against the retained evidence and exact time tests. A shorter process based on a validated reply and a matching output would be simpler to explain. It permits a correct copy of an inadmissible replacement. Retain the explicit boundaries and their inspection cost unless a different proof preserves the same results, including the negative cases. A change to a premise, an unresolvable direct use or two compatible readings that imply different protected actions requires rechecking the affected owner.
+
+First establish and review the reader structure. Require separate assurance and admission of About before allocating the product. This decision covers the documentation candidate alone. It grants no collection, implementation, change in operational contract, access, exposure or publication of data. The three contingent decisions under QST-001 remain with the maintainer.
