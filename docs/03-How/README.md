@@ -16,6 +16,8 @@ For an unexpected operator result check [the reporting units](06-Publication-and
 
 For a disputed answer use [archive queries](07-Archive-queries/). Compare [the reading available by a cutoff](07-Archive-queries/01-Offline-inputs-and-information-cutoffs.md#1-establish-the-reading), [the state selected for each ID](07-Archive-queries/04-State-selection-and-history-thresholds.md#2-choose-before-filtering) and [the qualified amount](07-Archive-queries/06-Coverage-counts-and-qualified-results.md#3-return-the-decision).
 
+For a change in a ratio or a valuation use [analytical comparisons](08-Analytical-comparisons/). Inspect [the shared observations](08-Analytical-comparisons/02-Matched-rates-and-concentration.md#1-keep-common-support), [a missing request split](08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#3-decide-whether-one-price-follows) or [a revised estimate](08-Analytical-comparisons/06-Workload-scenarios-and-revisions.md#3-reconcile-a-revision).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.

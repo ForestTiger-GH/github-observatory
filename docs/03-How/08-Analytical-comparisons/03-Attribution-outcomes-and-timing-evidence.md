@@ -1,0 +1,37 @@
+# Which claim requires another source?
+
+The candidate analyst tests whether two histories consistent with the same observations could give different answers. The test can limit an answer. It grants no additional collection or disclosure.
+
+1. Bound an overlap or attribution.
+2. Require the events for outcomes and delivery.
+3. Establish duration, freshness and inventory limits.
+
+## 1. Test the missing association
+
+**1.1.** `H-MARGIN-TEST` **FIXED.** Guard [W-UNSUPPORTED-INFERENCE](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#1-membership-and-attribution) and [W-ATTRIBUTION-SCOPE](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#1-membership-and-attribution). Start with [H-QUERY-RESULT](../07-Archive-queries/06-Coverage-counts-and-qualified-results.md#3-return-the-decision) and the exact joint fact needed. Keep repository identity, sector, material type, assigned role, language, actor and origin distinct. Use actual joint support where available. Otherwise require invariance under all compatible assignments. Preserve uncertainty when only the margins are known. With two comparable sets of sizes a and b their union is at least the larger count and at most their sum, capped by a known universe. Tighten with known joint restrictions. Use no such bounds across incompatible definitions. Label any scenario allocation separately.
+
+**Check.** Two comparable sets of three may represent three through six members, or at most four with universe four. Three documentation and two implementation operations across two commits can occupy two single-role commits or two mixed commits. A name match or proportional split would manufacture evidence. Two proved automated, five human and three unresolved among ten imply an automated fraction of 20% through 50% if these were supplied classifications. Git activity alone does not supply them.
+
+## 2. Require the right transitions
+
+**2.1.** `H-ENTRANT-TEST` **FIXED.** Guard [W-COHORT-OUTCOME](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#2-process-questions). For a probability require stable issue or review IDs, separate entity classes, the qualifying entry interval, follow-up horizon, eligible states, treatment of drafts and later transfers, reopening rule, unresolved subjects and censoring policy. Trace each entrant through its ordered transitions. Count the desired outcome once per eligible entrant for an eventual-outcome share. With incomplete follow-up give only supported bounds or a distinct modeled result. For backlog instead reconcile opening stock, every entry and exit across the boundary and closing stock. A merge count per day answers only a volume question. Withhold the transition claim on Git counts alone.
+
+**Check.** Three merges and one new request today can all concern different subjects. Starting at ten with two openings and three closures gives nine only absent other changes. One reopening and one inward transfer give eleven. Neither calculation can recover the probability for today's entrant.
+
+**2.2.** `H-DELIVERY-TEST` **FIXED.** Guard [W-DELIVERY-EVIDENCE](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#2-process-questions). Separate workflow definition, run, attempt and job and declare which counts. Match retried attempts to the logical run before taking its final status. For an asset increment require the same asset identity and comparable readings with reset evidence. For deployment frequency require service, environment, eligible deliveries, exposure and ordered statuses. For lead time match each defined change to its qualifying delivery. For failure or remediation shares identify affected deliveries and linked effects. Require matched impact and restoration to time recovery. Stop at the last proved event if any link is absent.
+
+**Check.** A failure followed by a successful retry gives one of two attempts failed and one of one final runs successful. A replacement asset, a passing test or an Observatory report release can all occur without a production deployment. Using the last success as restoration needs that separate linkage.
+
+## 3. Distinguish clocks and samples
+
+**3.1.** `H-DURATION-TEST` **FIXED.** Realize [W-DURATION-EVIDENCE](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#3-time-and-use) only on a supplied admissible population. Align units and ordered starts and ends on the same subjects. Separate queue, execution, elapsed and resource time. Preserve negative intervals for diagnosis and unknown or unfinished cases separately. For a nearest-rank quantile require a nonempty eligible sample of size N and fraction p greater than zero and at most one. Sort and take the observation at one-based rank ceiling(p × N). With only disjoint populations in common lower-inclusive, upper-exclusive bins, sum counts by bin, then take the first cumulative count reaching that rank. Give the interval, with no finite upper estimate for an open upper bin. Refuse an exact pooled quantile from group medians.
+
+**Check.** Three ones and five nines have pooled median nine. Change two of the five to ones and obtain one with the same group sizes and medians. A bin from 30 to below 120 seconds cannot resolve its own midpoint. Two parallel one-minute jobs can use two job-minutes in one elapsed minute.
+
+**3.2.** `H-FRESHNESS-TEST` **FIXED.** Guard [W-HEALTH-EVIDENCE](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#3-time-and-use). Specify the requested stage, subject, comparison time and event kind. Examine [H-REPORT-FACTS](../06-Publication-and-recovery/07-Operator-reports-and-disclosure-checks.md#1-assemble-the-report) and [H-AS-PUBLISHED](../07-Archive-queries/01-Offline-inputs-and-information-cutoffs.md#1-establish-the-reading) for the relevant scope. Find the latest proved success through that cutoff and require a complete search for later successes before asserting it is the last. Otherwise identify only a known witness. Require causally matched compatible times for any latency. A failure after a success is separate from the age of that success. A history of archive partitions cannot establish request success rates.
+
+**Check.** A reply omitting the target on day four, a local measurement on day three and a published observation on day two supply three distinct facts. The chart's first use remains unknown. Using the most recent response for all three could conceal a failed publication.
+
+**3.3.** `H-INVENTORY-TEST` **FIXED.** Guard [W-INVENTORY-LIMIT](../../02-What/06-Reader-results/06-Attribution-delays-and-unavailable-answers.md#3-time-and-use). Bind the time, visibility, entries, exclusions and completeness of the actual inventory. Use a provider summary as corroboration only after matching those conditions and revision. Require independent application or usage evidence before inferring hits, enforcement, quality, complete dependency reach, security state or charges. With only counts return counts. Refer any proposal for new telemetry or linkage to a separate authority decision under [H-ACT-GRANT](../01-Run-control/02-Authority-and-workspace-isolation.md#1-rights-at-the-point-of-use).
+
+**Check.** Equal cache sizes permit zero hits and many hits. Even an exact file count cannot establish usefulness. Finer telemetry would change retention and exposure, so this question ends at the measured size.
