@@ -14,6 +14,8 @@ For competing work or a lost response use [publication and recovery](06-Publicat
 
 For an unexpected operator result check [the reporting units](06-Publication-and-recovery/07-Operator-reports-and-disclosure-checks.md#2-count-actual-units), [eligibility of protected progress](06-Publication-and-recovery/05-Checkpoint-acceptance-and-class-specific-reuse.md#4-authorize-the-requested-use) and [the final daily step](06-Publication-and-recovery/08-Daily-publication-and-refresh-eligibility.md).
 
+For a disputed answer use [archive queries](07-Archive-queries/). Compare [the reading available by a cutoff](07-Archive-queries/01-Offline-inputs-and-information-cutoffs.md#1-establish-the-reading), [the state selected for each ID](07-Archive-queries/04-State-selection-and-history-thresholds.md#2-choose-before-filtering) and [the qualified amount](07-Archive-queries/06-Coverage-counts-and-qualified-results.md#3-return-the-decision).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
