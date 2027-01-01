@@ -1,0 +1,23 @@
+# Operating bounds and historical coverage
+
+Author checks under DEC-003 against the [collection dispositions](../coverage/SRC-016_Collection-outcomes.md) and 1415df3b. H operators and guides remain unchanged at this cut. N and Q remain the two later research additions. Test ability to distinguish permission to attempt, completed units, verified scope and preserved observations. No source, hosted operation, archive repair or remote publication of data was used.
+
+## 1. Retries with more than one limit
+
+Repeat [the isolated client traces](EVD-009_Transport-and-outcome-challenges.md) and the [time, pending and closed flow cases](EVD-024_Recovery-reading.md) on H with fake responses, inert clocks, isolated expressions and in-memory progress. The 8,275 comparisons, 14,402 envelope pairs, 13,824 charge checks and 3,570 flow checks give the earlier results. Among the traces a two-second hint can override a reset that needs 46 seconds and a failed GraphQL reply can leave an exhausted resource locally available. These are counterexamples to treating client willingness as source permission.
+
+For W-RETRY-BOUND use integer seconds. Cross previous retries 0–3, time left 0,1,2,3,7,45,46,47,59,60,61,65,123, remaining local attempts 0–2, retry hints absent or 0,2,60,61, exhausted reset absent or at relative −1,0,45,59,60 and ordinary or throttled fallback. Absent reset in this grid means no exhaustion signal. The separate case of exhaustion without usable reset suspends access. All supplied bounds here apply simultaneously. Compare the latest applicable minimum subject to dispatch limits with the earliest admissible integer in 0–60 seconds satisfying every constraint independently.
+
+All 9,360 cases agree. 1,602 permit the retry. In 1,116 cases an otherwise usable hint alone allows an early attempt. Of these 480 can wait longer within the budget and 636 must defer. This measures a policy distinction in a constructed grid. It estimates neither provider behavior nor failure frequency.
+
+## 2. Scope and credit
+
+- Split intervals of each length 1–12 starting 26 February 2028. Exhaust the sets of difficult dates. With five abstract units of capacity per package charge one per ordinary day, six per difficult day. Divide a failing interval at its middle, retaining the odd extra day in the first part. Assume each singleton still permits its census and every allowed submission is verified and admitted. Across 8,190 masks the ordered census always reconstructs the intended dates exactly. Flow coverage and the 45,057 unresolved date occurrences are disjoint and reconstruct those same dates. No split count reaches the interval length. This proves accounting on the fixture, independent of actual cost or scheduling.
+- For six distinct operations exhaust 64 completion masks and 720 permutations. Compare the subjects obtained by transplanting positions into the new order with the original completed set. Separately compare the old initial consecutive success set with the set at the same prefix length after permutation. Of 46,080 cases, 41,040 change the completed set and 19,656 change the prefix set. Even equal sets alone do not prove equal contributions.
+- For synthetic IDs 1–128 and history, flow, stock, use 30 dates from 16 December 2026. Reproduce the standard detail predicate of H verify.py 464–465 and 574–620 (endpoints or first SHA-256 byte below 16 on ASCII ID, family and ISO date joined by colons). For the 256 material scopes 6,705 of 7,680 date positions fall outside detailed comparison, including 29 scopes with boundaries only. History has no corresponding material detail. This is a selection census. There is no claim of an undetected actual error or H skipping the ordinary date check.
+
+## 3. Limits on reliance
+
+Read through the January correction and the March overhang against [the replacement tests](EVD-038_Correction-and-comparability.md). The former can require an extra representation at the next confirmation. The latter introduces an unsupported additional day. At H metadata_archive.py 225–289 can narrow by ID. The publication interface in publish.py 1158–1180 and 1254–1271 regenerates by date range. An interval alone cannot prove continued restriction to one ID. The candidate requires the original scope.
+
+Use these results to test claims about a retry, plan, partial resume and verified interval. They establish no production throughput, source availability, external right, publication outcome or independent assessment. Reopen on changes to response interpretation, settings, progress representation, supported selection, interval closure or verification strength.

@@ -12,6 +12,8 @@ For a missing or compact record start with [evidence preservation](04-Evidence-p
 
 A historical correction can require [preserving a later confirmation](04-Evidence-preservation/04-State-vectors-and-dated-confirmations.md#5-effect-of-an-earlier-correction). For an unchanged event count and missing files see [membership and verification](04-Evidence-preservation/06-Git-census-replacement-and-verification.md#3-lost-comparison-evidence).
 
+For a stalled request or repair, see [collection outcomes](05-Collection-outcomes/). Check [reusable progress](05-Collection-outcomes/02-Git-reconstruction-and-progress.md#3-reusable-progress) before assuming a repeat can skip work.
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
