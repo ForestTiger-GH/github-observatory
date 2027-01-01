@@ -18,6 +18,8 @@ For a disputed answer use [archive queries](07-Archive-queries/). Compare [the r
 
 For a change in a ratio or a valuation use [analytical comparisons](08-Analytical-comparisons/). Inspect [the shared observations](08-Analytical-comparisons/02-Matched-rates-and-concentration.md#1-keep-common-support), [a missing request split](08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#3-decide-whether-one-price-follows) or [a revised estimate](08-Analytical-comparisons/06-Workload-scenarios-and-revisions.md#3-reconcile-a-revision).
 
+For a displayed amount use [dashboard delivery](09-Dashboard-delivery/). Check [the expected population](09-Dashboard-delivery/01-Report-date-and-eligible-history.md#3-bind-the-domain) and [the source of both stock amounts](09-Dashboard-delivery/03-Cumulative-commits-and-paired-tree-stocks.md#2-choose-both-stocks-together).
+
 The mechanism reference is under assembly. For the required outcomes follow [daily acquisition](../02-What/03-Measured-quantities/), [reconstruction, recovery and competing publications](../02-What/05-Collection-outcomes/), [state and correction](../02-What/04-Evidence-preservation/), [query selection](../02-What/06-Reader-results/) and [dashboard claims](../02-What/07-Dashboard-claims/).
 
 Use the numbered articles for the study path. To find a decision from a requirement, search this edition for its exact W key and inspect the role and condition at each use. For one member include uses of the whole named family. Follow an H key to its defining provision and local check. A fixed rule protects the specified outcome. A bounded choice names its selector, limits and comparison.
