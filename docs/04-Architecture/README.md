@@ -1,5 +1,23 @@
-# Data ownership and publication boundaries
+# Where is the effect decided?
 
-Follow the [evidence layout](../../README.md#evidence-organization) to distinguish the calendar, repository state and descriptive metadata. Compare [measurement rules](../../classification/README.md#measurement-rules) with [read-time mappings](../../classification/README.md#read-time-mappings) before assessing a classification change.
+This candidate separates responsibility from deployment. Each article names a participant or an external contract. Use the same Git edition of this reference for all bindings. For a particular amount or operation follow the linked decisions into [How](../03-How/) and their precise obligations in [What](../02-What/). Read the numbered areas in sequence to build a view of the system.
 
-At the write boundary, locate [publication](../../scripts/README.md#validation-and-publication) and [protected runtime state](../../scripts/README.md#protected-runtime-state). Continue to [Low-Level Design](../05-LLD/) for deciding conditions.
+## Find a decision or a caller
+
+Under GHO / A01, A60 means ARC-GHO-A01-000060. Use the area index or search for the full code in a defining section. Keep the digits when an article moves. In that scope #R01 is a rule, #P01 a port, #I01 an invariant and #V01 a test. Keep their keys when renumbering prose. A fixed rule protects its decision. Only the stated alternatives of a bounded choice are available. An unresolved blocking premise suspends dependent use.
+
+Each rule decides and enforces the named process choices in its scope. The linked provision binds its exact inputs, checks, units, negative cases and limits. Follow its explicit field uses, including every member of any whole family. Each caller also enforces the preconditions of the port, the limits on its returned result and the stop on missing evidence. These roles never authorize a new operation. Local authority is conditional on the actual grant.
+
+Read a row from the consuming member to the target. A required invocation obtains the named service when its condition applies. A requirement for a decision, proof or binding can instead be met by a checked input under that contract. A permission allows only its stated choice. A prohibition excludes the specified use. A test grants no operating right. Expand comma lists as every pair within one row only. A return belongs to that exchange. Unlisted calls, separate callbacks and transfers have no grant. A participant can provide a value through a caller without transferring the right to invoke its supplier.
+
+To inspect a change, match the exact target in all direct tables, including each member when reviewing an element. Follow local rules, invariants and checks at each end. Preserve the condition and direction at every step. A second path may explain impact but cannot replace a missing direct duty. Check the same effective variant and stop expanding an already examined use in that context. A missing, conflicting, stale or retired binding stops the affected reliance. Read an old responsibility at its old edition. Require explicit rebinding on a split.
+
+## Start with a question
+
+For loss of permission, a job that crossed midnight or a worker spending the last slot, start with [choosing a job, granting an effect and reserving resources](01-Authority-and-execution/).
+
+For missing observations, changes of identity, Git objects and historical requests, follow [qualifying an observation and its measurement basis](02-Observation-and-measurement/).
+
+The coverage of the candidate is partial. Use only declared responsibilities. The complete configuration remains under examination.
+
+For the [calendar and state](../03-How/04-Evidence-reconciliation/), [descriptions and observation](../03-How/02-Source-acquisition/), [measuring material](../03-How/03-Git-measurement/), [later mappings](../03-How/07-Archive-queries/) and [publication and protected progress](../03-How/06-Publication-and-recovery/) use the governing processes.
