@@ -1,0 +1,31 @@
+# Which completed work survives a failure?
+
+Author challenge of [C04–C07](../coverage/SRC-016_Collection-outcomes.md) under DEC-003, following 61d05560. H remains the product cut. Compare the candidate with a second decision criterion and challenge shortcuts that collapse distinct outcomes. No live source, store, workflow, archive repair, data submission or chart refresh. All new enumerations use synthetic inputs.
+
+## 1. Quality or coverage
+
+Define 15 Boolean notices, in order, as changed discovery, census issue, core stock issue, current core flow issue, failed views, failed clones, omitted eligible target pair, overdue or unaged core replay, metadata, languages, paths, referrers, requested text limit, deferred work below escalation and old calendar gap. Treat flags independently across a portfolio. On a completed traversal with valid finalization take required first (first eight flags), then other limitations (next six), then complete. Exclude an old calendar notice from both decisions.
+
+Of 32,768 combinations, 32,640 give 1, 126 give 4 and two give 0. Toggle failed initial traversal and fatal finalization independently as overrides. Direct branching and maximum priority in the order 0, 4, 1, 3, 2 agree in 131,072 abstract cases. They test precedence, including some impossible combinations for one actual job. Treat the omission alone as neutral in the comparison route, holding all other classifications fixed. Two complete cases and 126 with limits then lose the candidate's required signal. At H observatory.py 386–460 the omission branch itself need not call note. These counts isolate a proposed change, without predicting H processes or reconstructing run labels.
+
+## 2. Source correspondence
+
+Repeated [the January challenge](EVD-020_January-across-boundaries.md) including all 512 ordinary simulated transitions, identical repeats and both sets of six alterations. Recoveries on day 1, day 2 and neither still number 2, 32 and 478. In both sets a moved pair and a false compact zero survive the isolated H scope gate. The correct acquired pair and its date distinguish them.
+
+For two eligible IDs and two eligible omitted dates, hold all other bindings equal. At each position independently choose no qualifying pair, 0/0, 4/3, 4/1 or 3/3 as the expected change, and again as the proposal. Compare ordered equality with exact equality of maps of admitted pairs by ID and date. Both accept precisely 625 of 390,625 combinations. Among 390,000 wrong proposals, 17,904 preserve both pooled sums even when an empty set is distinguished from a nonempty all-zero one. These sums serve only as an intentionally weak comparison. No assertion of additive unique audience.
+
+## 3. Competition and acknowledgment
+
+- For one already scoped group choose absence or amount and clock (0,1), (1,1), (1,2), (2,1) independently for base, proposal and remote. Compare W-THREE-VERSIONS with all outputs retaining both departures from base, or retaining base when neither departed. Exactly 65 triples have one solution, 60 have none. Omitting clock masks 18 conflicts. Rerun other dependencies after combination. This experiment assumes group formation and both input versions are independently valid.
+- With chains A → B → C and A → B → S → V, propose C against B or V against S. Cross six current tips, valid or invalid remaining prerequisites and possible outstanding effect or none. Among 48 cases exactly two permit a fresh changed submission. A strict-ancestor fast-forward alone with the other checks present also permits C from A and V from A or B. Parent equality excludes all three. No actual reference changed.
+- Repeat the [lost acknowledgment models](RESE-001_Recovery-after-a-lost-acknowledgment.md). Direct enumeration and aggregated transition counts agree on 31, 75 and 6,561 histories. Even in the 75 forward histories, 28 can end including the candidate without ever naming it as tip. In 26 the end includes the candidate while the selected value differs. Unrelated paths and the 22 hidden ancestry positives on synthetic predicate errors still prohibit a general inference from a failed comparison. For each of the two conditional store starts, 63 of 64 final matches of the original condition have a different intervening state. These finite alternatives supply no frequency estimate or guarantee of origin behavior.
+
+## 4. Protected progress and delivery
+
+For three distinct records start with old versions. Replace in each of six orders, stop after zero through three completions and independently vary eligibility of each new record. Admit exactly the new entries independently valid for this attempt. Compare by ID with the intersection of the completed prefix and qualifying IDs. All 192 agree, 96 have mixed local versions, 102 would overcredit by taking the completion count alone. This generalizes the two-ID interruption in [the H challenge](EVD-011_Publication-and-restart-challenges.md) on an abstract storage model. Old entries can have other uses.
+
+For one proposed progress record vary confirmed origin, authority, observer scope, measurement compatibility, observation tree, pin, applicable event membership identity, credited unit order and corresponding public event basis independently. Given all unvaried requirements, a stock credit independent of the two event checks qualifies in four of 512, flow in one. These are necessary tests for the specified classes under the candidate, without a claim about a real private store.
+
+Repeat [the 1,220 protection comparisons](EVD-019_Exposure-and-retention-boundaries.md). Individual permitted coordinates can still identify different events. Require their semantic and combined release checks even on reporting failure. H publish.py 1191–1244 combines normal summaries before the chart step. A favorable summary cannot evidence that future delivery. H backfill.py 193–224 counts publication before local synchronization. Preserve a verified remote result on a later local failure.
+
+Use only as author evidence for the stated decisions and counterexamples. Reopen when the provider protocol, eligibility, exposure, failure semantics, supported write conditions, checkpoint identity, reporting or delivery changes. No independent layer verdict.
