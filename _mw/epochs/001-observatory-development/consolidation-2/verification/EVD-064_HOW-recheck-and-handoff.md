@@ -1,0 +1,23 @@
+# Recheck of package and supplier evidence
+
+Bind `4fe46d1964514a96373336de4fa3809effbcf841`, HOW tree `79eebcf01ea9c2b71f58b26f77925d5df86ca740`, WHAT `8286453b864a2801b1633f346d8f9707127f4d04`, coverage `53cbfe00591376c217da49e9790b98614deb5151` and verification `ddd7a9d72d4ead00d764f19fbafc6f0638c9c565`. The two [reported ambiguities](EVD-063_HOW-consumer-interpretation.md) changed four provisions. The other 254 keep their text. The reader under 24 repeated the two jobs with knowledge of its earlier objections and without a role in the repair.
+
+## 1. Informed consumer result
+
+The reader confirmed no interval admission credit on the merge that preserves the base contents without an earlier witness. A trusted guarded transition proves historical admission despite displacement. A descendant retaining the actual package and its compatible intended effect supports the package claim without attribution. A matching sibling alone cannot confirm the proposed package.
+
+On a complete vector of seven role-unknown py paths the reader recovered the assigned zero and the partial resolved result without a number, zero suppliers of one and a separate range 0–7. With measured matching zero and possible additional contributions the reader recovered partial zero on one of one. A known mismatch removes the uncertainty. The compact writer must preserve supplier evidence.
+
+Both objections are resolved for the exercised inputs. This was an informed static review by the original consumer. It establishes no general conformance, product behavior or admission.
+
+## 2. Controller's additional checks on effects
+
+Parsed both immutable Git cuts by section and key independently of the link writer. All 61 articles keep their keys and anchors across 215 sections. At the second cut there are 1,135 technical and 123 navigator links. All four new uses resolve. Reversing the full member relation recovers the same 1,333 duties by key. In 1,617 possible label substitutions within one destination section the link would still find that section. The expected subject and actual decision determine semantic agreement. In particular removing W-REMOTE-WITNESS at H-PUBLICATION-RESULT leaves it reachable through H-REMOTE-FACTS. Preserve the explicit duty.
+
+The four changes have thirteen direct incoming uses from twelve decisions. Include H-EMPTY-FLOW, H-COMPACT-WRITE and the readers of H-READ-GRAIN. Empty established operations cannot add an unresolved positive. H-ROLE-STACK takes assigned roles, H-REPORT-DOMAIN asks about dated commits and H-SCOPE-ANSWER keeps actual suppliers on restricted reads. In a separate model let two known types contribute definite implementation and unresolved roles. Each of four changed-line cells can be absent, measured zero, one or seven in an otherwise exhaustive vector. Compare assigned and resolved readings by each type and across both. Dropping every explicit zero indiscriminately changes the supplier result in 68 of 256 combinations. In 32, checking the wider reading alone misses the loss. Protecting the definite zeros whenever either unresolved cell is positive preserves all tested readings. This conservative comparison is a challenge to blind omission, not a new encoding rule.
+
+For publication inspect H-REPORT-FACTS, H-CREDIT-ORIGIN, H-REFRESH-DUE, H-REPEAT-AFTER-LOSS and H-RELEASE-LOSS separately. A retained current package, a trusted past transition, an unchanged result and an equivalent sibling can each have an effective witness inside the step or lack one. Add a base alone and ancestry alone without that witness. Cross those ten cases with favorable step execution, hosted normal mode, uncancelled run, execution authority, time remaining and save success as six independent flags. Assume eligible exit and all unrelated gates. The 640 possibilities include 256 with a changed package confirmed at some time. Of those, 240 give no refresh duty. Of the 32 due cases 16 have no changed package for this attempt. Eight can start and four of them have failed saves. No arithmetic on these outcomes establishes actual delivery or permission to repeat.
+
+## 3. Handoff
+
+Take the entire frozen candidate and [the actual use paths](../coverage/SRC-019_How-uses.md) with [the consumer tests](../coverage/RSL-023_How-consumer-paths.md) to the separate 18 assessment. Preserve the 257 fixed and one bounded decision with all stated assumptions and exceptions. Allocation will need the exact participants, control handoffs, lifetimes, trust and failure boundaries under ENDO-004. No design detail may change the governing outcomes by choosing another storage or scheduling convention. Hold downstream use until assessment and a separate admission.
