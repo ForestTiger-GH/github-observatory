@@ -14,3 +14,4 @@ Bind [the assembly decision](../decisions/DEC-005_How-assembly.md), [its WHAT in
 | Expected tests | Area | Trial and scope |
 | --- | --- | --- |
 | A01–A06 | 01 | [Run control](../verification/EVD-051_Run-control.md) covers entry, workspace, clocks, input ceilings and deferral. It retains the guards for later acquisition, publication and display checks. |
+| A07–A13 | 02 | [Source acquisition](../verification/EVD-052_Qualified-responses.md) covers the traversal, provider, daily and rolling responses. Revisit shared checks on handoff to A20–21 and source comparison at A34. |
