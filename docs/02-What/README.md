@@ -16,6 +16,8 @@ For a stalled request or repair, see [collection outcomes](05-Collection-outcome
 
 A [normal exit](05-Collection-outcomes/04-Collection-quality-and-candidate-admission.md#1-normal-completion) leaves [remote confirmation](05-Collection-outcomes/05-Remote-publication-and-lost-replies.md#4-lost-replies), [checkpoint acceptance](05-Collection-outcomes/06-Checkpoint-admission-and-reuse.md) and [dashboard delivery](05-Collection-outcomes/07-Operator-reports-and-delivery.md#4-a-separate-release) as separate questions.
 
+For [profiles and statistical questions](06-Reader-results/) identify the population and [state policy](06-Reader-results/02-State-selection-and-freshness.md). Check [whether a zero is supported](06-Reader-results/03-Statistical-reduction-and-coverage.md#4-outcome-of-a-valid-request) and [what a filter means](06-Reader-results/04-Portfolio-and-material-mappings.md).
+
 This candidate is incomplete. For existing field and coverage questions use the [current observation contract](../../SCHEMA.md) and [profile guide](../../profiles/). The [mechanism route](../03-How/) is separate.
 
 [Engineering reference](../)
