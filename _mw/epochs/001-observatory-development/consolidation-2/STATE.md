@@ -2,15 +2,15 @@
 
 - **Status** — ACTIVE
 - **Layer** — HOW
-- **Phase** — Knowledge architecture review
-- **Subject** — Proposed [HOW assembly contract](architecture/ENDO-004_How-assembly.md) on 10272f4b, at the commit containing EVD-049
+- **Phase** — Expected responsibility and interaction census
+- **Subject** — All of HOW against WHAT tree 8286453b864a2801b1633f346d8f9707127f4d04
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled 10272f4b. 13 for the HOW assembly contract. Use [DEC-004](decisions/DEC-004_What-reliance.md), the [common contract](architecture/ENDO-001_Reference-ownership-and-change.md) at 6f7fcd56 and [layer exits](ARCHITECTURE.md).
+- **Method** — 04 reconciled dd5b8fbc. 24 under [DEC-005](decisions/DEC-005_How-assembly.md) and [ENDO-004](architecture/ENDO-004_How-assembly.md) at dd5b8fbc. Bind [DEC-004](decisions/DEC-004_What-reliance.md) for WHAT 7f503e08 and ENDO-001 at 6f7fcd56.
 
 ## Established
 
-[Producer exercise](verification/EVD-049_How-ownership-and-lookup.md) complete. The nine areas distinguish source eligibility, evidence comparison, verification, actual effect and consumption. No substantive HOW yet.
+[Review of the architecture](verification/VRF-008_How-architecture.md) passed for dd5b8fbc. Assembly admitted. No mechanism coverage claimed.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Under 14 check the exact ENDO-004 revision and EVD-049 against DEC-004 and the surviving common contract. Disposition findings before separate admission. Then open 24 with the expected uses and interaction checks before drafting.
+Verify the last write against main and assess changes relative to H, N and Q. Under 24 walk the 370 WHAT rules and checks including 126 descriptor and field members. Derive interactions separately from the reader and failure jobs in RSL-019. Resolve both sets before authoring the nine areas. Start with the point of effect of a late January pair.
