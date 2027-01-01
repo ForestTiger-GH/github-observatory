@@ -2,15 +2,15 @@
 
 - **Status** — ACTIVE
 - **Layer** — HOW
-- **Phase** — Knowledge architecture
-- **Subject** — Processes and mechanisms under docs/03-How, currently navigation only
+- **Phase** — Knowledge architecture review
+- **Subject** — Proposed [HOW assembly contract](architecture/ENDO-004_How-assembly.md) on 10272f4b, at the commit containing EVD-049
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled 7f503e08. 13 for the HOW assembly contract. Use [DEC-004](decisions/DEC-004_What-reliance.md), the [common contract](architecture/ENDO-001_Reference-ownership-and-change.md) at 6f7fcd56 and [layer exits](ARCHITECTURE.md).
+- **Method** — 04 reconciled 10272f4b. 13 for the HOW assembly contract. Use [DEC-004](decisions/DEC-004_What-reliance.md), the [common contract](architecture/ENDO-001_Reference-ownership-and-change.md) at 6f7fcd56 and [layer exits](ARCHITECTURE.md).
 
 ## Established
 
-[Whole WHAT review](verification/VRF-007_Whole-What.md) passed for 7f503e0809335bebf78dcf2650e6e1a61b46503d, tree 8286453b864a2801b1633f346d8f9707127f4d04. Admitted for candidate HOW formation. Product authority unchanged.
+[Producer exercise](verification/EVD-049_How-ownership-and-lookup.md) complete. The nine areas distinguish source eligibility, evidence comparison, verification, actual effect and consumption. No substantive HOW yet.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Under 13 establish and challenge ENDO-004. Preserve the existing HOW navigator jobs, bind both directions of the WHAT trace, variants, failures, recovery and permitted design freedom. Obtain distinct 14 review and separate admission before 24.
+Verify the last write against main and assess changes relative to H, N and Q. Under 14 check the exact ENDO-004 revision and EVD-049 against DEC-004 and the surviving common contract. Disposition findings before separate admission. Then open 24 with the expected uses and interaction checks before drafting.
