@@ -31,7 +31,7 @@ The same edit could be written by hand or follow many failed requests to a model
 | All input ordinary | 45,000 × 2 / 1,000,000 | 0.30 | 0.3900 |
 | 36,000 reads and 9,000 ordinary | (36,000 × 0.10 + 9,000 × 2) / 1,000,000 | 0.30 | 0.3216 |
 
-**2.3.** At fixed A the corresponding rates are four times as high. Holding every quantity and class fixed gives USD 1.56 and 1.2864. If the [input classes](../../03-How/08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#2-establish-the-charge) include charged writes, count each such token once in its write class. All input counts toward the 272,000-token short limit. Above it the entire request uses the long rates.
+**2.3.** At fixed A the corresponding rates are four times as high. Holding every quantity and class fixed gives USD 1.56 and 1.2864. If the [input classes](../../03-How/08-Analytical-comparisons/04-Request-prices-and-cache-classes.md#2-establish-the-charge) include charged writes, count each such token once in its write class. First [check the limits](../../02-What/06-Reader-results/08-Request-pricing-and-accounting.md#2-one-request-at-a-time) on each final request, including framing. More than 922,000 input tokens or 128,000 output tokens puts that request outside this calculation. All input counts toward the 272,000-token short limit. Above it an eligible request uses the long rates throughout.
 
 **2.4.** For another S example, take 272,001 ordinary input and 1,000 output with no cache. One long request costs USD 1.103004. Split the work into two requests, each with 500 output tokens. Context repeated in each request can change the result.
 
