@@ -1,0 +1,27 @@
+# Science review after the representation correction
+
+**18 verdict — PASS** for the complete Science edition under the scope below. Both defects from VRF-003 are resolved on this cut.
+
+## 1. Subject and permitted question
+
+Review the complete Science corpus at `bc4f2a72ea4765cfced396a9cf28cad465cb45a6` under [DEC-001](../decisions/DEC-001_Science-assembly.md) and its ENDO-001/002 at 6f7fcd56. The subject includes all six responsibilities in Science tree `f411fb911ddb97c91511064330d03c15ce0d2b9d` and the registry under coverage tree `08adafde4f57dd8fcbd63c87c88e5f2e317b9459`. Verification inputs are in tree `2c619b2de4364ec6bb064cb4a6eb9ea7d3183dd8`. Retain the source cut, intended explanatory jobs and bounded challenge policy in [VRF-003](VRF-003_Science-evidence-review.md). That verdict applies to c84c3c28 only. Judge the corrected whole for ordinary use without the research and for informing a candidate WHAT. Commitment, operation and deployment are separate.
+
+## 2. Scope of reuse
+
+Git comparison by the controller established that 33 other articles, all seven navigators and EVD-001–029 are identical. In E05 removing §5.1 from each cut leaves the same article. SRC-006 adds the proposed record to the space comparison. SRC-008 narrows the language locator. SRC-010 changes the COMPACT interpretation and specifies the split between purpose, mixed commits and attribution for DAILY. Of 269 routed assignments, only the CON1 destination for COMPACT moves. The publication has the same 142 section identities. There are now 348 group to section associations, including cross-uses. [EVD-030](EVD-030_Equal-width-records-and-size-trials.md) records the new evidence.
+
+The governing documentation and method, synthesis, question limits, product, research and data are unchanged. Reuse the earlier cold reading, coverage and counterexample evidence for those same claims only. Neither date selection nor graph membership, list coverage, acquisition, mutation, display or valuation depends on the proposal's experimental byte size. The controller repeated the 46,656 cumulative cases, 625 language cases and 512 January variants including identical retries and the twelve readings. Results reproduce E25 and E29. The two misleading January mutations still pass the isolated scope predicate. The header contrast, reported base, size calculations and corrected routes require fresh examination.
+
+## 3. Independent test of the correction
+
+The same separate read-only reviewer returned for an informed recheck. The reviewer first used the published claims, then the underlying evidence and routes. The model family, workspace and evidence are shared with the author. The reviewer made no edits or decisions on admission.
+
+- From E05, E03 and G05 the reader separated the choice of nineteen answers, the current nineteen fields with eleven more for state, and the proposed nineteen with eight coordinates. The two large headers have eleven names in common and positions one to three in common. A value in position fourteen would be read as a time basis. The reader reconstructed 1,269 against 4,827 and 4,049 against 21,387 from 449 against 587. In the original proposal bc458e88c421 §§2.2 and 7.1, order and all four comparisons H1, H2, D1 and D2 agree. All 171 swaps can be distinguished. The reviewer found 7,707,327 bytes in 355 Git objects at D, 102,626 for Nov 30. The projected and simulated bytes remain reported results with missing reproduction inputs.
+- The COMPACT contribution resolves through CON1 to E05 §5 and back via SRC-006, E30, E23 and the dated grounds. Among seven possible CON1 sections only this one identifies both the layout and the trial with its base and status. DAILY is independently resolvable through Q04 §1, G05 §4 and V01 §4. The Python syntax tree at H supports the new 545–573 range for render_language_bars and the Q06 §4 qualification. Of 625 cases, 240 hide an incomplete total behind apparently complete visible rows. No overrun among 158 checked intervals.
+- The reviewer reconciled all 31 study bodies, three predecessors, four controls, K1, 55 concern rows, 264 plus five assignments, 48 groups, eleven junctions, fifteen plus two questions and thirteen scenarios. The routes reach 108 destinations within the 142 sections. The 348 associations, 76 descriptor names and their controls, fifteen families, four headers and sixteen graphics agree. All 41 files are reachable. The reviewer checked 194 links including the one route up to the reference.
+
+## 4. Reliance and remaining exposure
+
+The unchanged study and lookup tasks in VRF-003, corrected article-only reading, complete accounting and selective source challenges support this use under ENDO-002 §§1–3. No material exception remains for that use. The reader can challenge the sizes without relying on the original research for the premise. The method heads still match METHOD-ROUTER. Git shows no change outside the reference and the program since Q.
+
+This is sampled substantive verification within exhaustive accounting. It cannot certify every empirical value, a live service, private grants, actual consumption or the missing prototype executions. Keep the limits of QST-001 including D1–D3. Reopen the affected claims for changes to sources, semantics, circumstances of reliance, consumers or permissions. Return content defects to 16, structural ones to 13 and 14. Refer the verified revision to the documentation controller for a separate decision.
