@@ -1,16 +1,16 @@
 # GitHub Observatory consolidation
 
 - **Status** — ACTIVE
-- **Layer** — WHAT
-- **Phase** — Whole-candidate recheck
-- **Subject** — WHAT after VRF-006 at afeb24d2, the new revision containing EVD-048
+- **Layer** — HOW
+- **Phase** — Knowledge architecture
+- **Subject** — Processes and mechanisms under docs/03-How, currently navigation only
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled afeb24d2. 17 using [DEC-003](decisions/DEC-003_What-assembly.md), ENDO-003 at 9e111ec4 and ENDO-001 at 6f7fcd56. Science input bc4f2a72 under DEC-002.
+- **Method** — 04 reconciled 7f503e08. 13 for the HOW assembly contract. Use [DEC-004](decisions/DEC-004_What-reliance.md), the [common contract](architecture/ENDO-001_Reference-ownership-and-change.md) at 6f7fcd56 and [layer exits](ARCHITECTURE.md).
 
 ## Established
 
-[Four repairs and producer checks](verification/EVD-048_External-interfaces-and-measurement.md) complete. The [earlier verdict](verification/VRF-006_What-commitment-review.md) concerns bd720660 only. New independent verdict outstanding. No admission.
+[Whole WHAT review](verification/VRF-007_Whole-What.md) passed for 7f503e0809335bebf78dcf2650e6e1a61b46503d, tree 8286453b864a2801b1633f346d8f9707127f4d04. Admitted for candidate HOW formation. Product authority unchanged.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Bind the commit containing EVD-048. Under 18 recheck the full definition with the original 44 groups and the repaired daily trigger, interfaces, edited settings and pointer case. If supported, admit separately for candidate HOW and open 13 for its structure.
+Verify the last write against main and assess changes relative to H, N and Q. Under 13 establish and challenge ENDO-004. Preserve the existing HOW navigator jobs, bind both directions of the WHAT trace, variants, failures, recovery and permitted design freedom. Obtain distinct 14 review and separate admission before 24.
