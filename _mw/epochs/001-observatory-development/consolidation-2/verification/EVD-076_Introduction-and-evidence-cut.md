@@ -1,0 +1,17 @@
+# Which prior premises still apply at the reading handoff?
+
+**Controller reconciliation at 9702b7514bd3923a790043ea7d33d8bfdd302055.** Keep author checks separate from the independent verdict on this exact edition. The entry and original research deltas remain in [the source record](VRF-001_Entry-and-census.md). The additional example in [EVD-075](EVD-075_Same-volume-different-price.md) changes two provisions in one section of the 02909c11 introduction. No registration changed. Resolve C4.2 again with W-CHARGE-CLASSES, W-REQUEST-BAND, H-CHARGE-VECTOR and H-REQUEST-PRICE. Its added link reaches the intended price table. The original uncached request, three splits and the two reallocations of 544,000 tokens agree by exact arithmetic from both technical tables.
+
+## 1. Check the baseline against Git
+
+At this cut the API and local history identify the same main revision. Check the ordered parents from H, all 98 transitions. The two research additions at N and Q remain distinct. All other 96 changes in that interval have the skip marker, include the checkpoint and touch Markdown only inside the two permitted roots. Fifty include a reference change. No further source, program mandate, collection, archive or operating contract change appeared. The two live method heads still equal the pins in METHOD-ROUTER. No method change.
+
+Recheck the public Observatory issue and pull lists. The same three closed items appear with zero issue comments and all three pulls merged. The separate repository comment listing was unavailable on this route. Instead read the commit comment counts returned with the public commit list rooted at this cut, in pages of 100 to the final short page. Match exactly the 861 distinct reachable commit IDs from local Git. Each reports zero comments. This covers those fields on the visible history only. It cannot exclude other communication, removed history or later discussion.
+
+## 2. Repeat tests by responsibility
+
+Start from [the repaired input tests](EVD-074_About-corrections.md). Repeat the bound research inventory, mapping, the thirteen syntheses and eleven cross-topic challenges. Recheck all 269 assignments to Science and 142 section routes. Repeat the 76 field and four record layout checks. Confirm the same 370 WHAT and 258 HOW keys, 126 members and 1,388 expanded uses. The 58 targeted direct checks and the amended 164 job and area pairs still resolve. Repeat the scoped local controls for dates, visibility, Git, memberships, omissions, comparison, conflict, private progress, analytical results and display under their established test conditions. These are selected trials. Historical observations remain tied to their original evidence.
+
+At the corrected About check 150 expected uses in 82 placements, 438 actual relations and the 138 technical section links. Repeat the point, report-date, price, line-count and operator trials. Parse all 182 reference files as GitHub-flavored Markdown. Recover 150 substantive pages, 208 tables, 1,948 internal links and 1,586 fragment targets. Fourteen other routes belong to navigation. Confirm that no substantive article requires an external destination or a working record.
+
+These checks support assessment of the candidate. A new interpretation, recipient, release grant or changed source can invalidate the relevant result even if the addresses still resolve. No approval of production, operation or independent technical assurance is implied.
