@@ -2,15 +2,15 @@
 
 - **Status** — ACTIVE
 - **Layer** — LLD
-- **Phase** — Program closure audit
-- **Subject** — The entire [documentation outcome](coverage/RSL-031_Program-outcome.md) at the commit establishing DEC-012
+- **Phase** — Program decision
+- **Subject** — [Full outcome](coverage/RSL-031_Program-outcome.md) at b423d1506cf72e36f28d7953100e92d021ee94cb
 - **Evidence cuts** — `f6cfe2c9bfedaaefbc37acf97045aae821679014` (H), research addition `9bfb5976e21db944e493326e408f939b25d20bb5` (N), `0199cd0cbdf725ad8a25eb4615bd214c90f43b2e` (Q)
-- **Method** — 04 reconciled d2d0921e. 21 with separate read-only assessment and a subsequent controller decision.
+- **Method** — 04 reconciled 745b8d6f5daa8d94fef9d4f5310be5e211efad79 after 21.
 
 ## Established
 
-[Whole-set 18 PASS](verification/VRF-019_Whole-LLD.md) at d2d0921e6eb0cfd6654f01902677562a898fa5fe. [Admitted for documentation](decisions/DEC-012_LLD-reliance.md). [Currency checks](verification/EVD-105_Edition-and-currency.md) established. Audit pending. The epoch stays open.
+[Whole LLD PASS](verification/VRF-019_Whole-LLD.md) at d2d0921e and [documentation admission](decisions/DEC-012_LLD-reliance.md). [Program audit PASS](verification/VRF-020_Program-audit.md) on b423d150. [Year-end changes](verification/EVD-106_Year-end-change.md) preserve applicability. No pending review.
 
 ## Next action
 
-Verify the last write against main and assess changes relative to H, N and Q. Bind the exact first commit of RSL-031 and confirm its reference matches d2d0921e. Obtain the independent 21 result on that entire claim. Route defects to their owners. After PASS check unchanged owners, decide program closure and reconcile under 04.
+Verify the audit write at main and compare owners with b423d150, retaining both external changes through 745b8d6f. If still current, decide closure for documentation alone and reconcile under 04. Leave epoch 001 open.
