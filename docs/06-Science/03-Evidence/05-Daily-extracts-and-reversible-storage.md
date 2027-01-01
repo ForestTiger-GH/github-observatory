@@ -84,7 +84,26 @@ Select scope and measure before interpreting any other coordinate. A row for an 
 
 ## 5. Space comparisons with an explicit denominator
 
-**5.1.** Measure raw UTF-8 CSV bytes with LF and ordinary quoting. An older 103-column layout occupied 7,707,327 bytes across 355 days. A narrower experimental metric layout occupied 5,256,344 but omitted descriptions, path titles, attempts and much coverage. A simulated dense day with 80 stock tuples for each of 35 repositories and 40 flow tuples for each of 20, each carrying four stock or twelve flow values, instead cost 2,909,107 bytes in repeated metric rows versus 876,066 in wide rows. Those are different payload and density tests. Neither estimates the cost of the present archive.
+**5.1.** Three uses of nineteen lead to different answers. The widest selection in §2 asks for 19 amounts per repository and day. The [December calendar](03-Calendar-state-and-compact-records.md#1-calendar-records) uses 19 fields to represent one record, with three material coordinates and a separate 11-field file for state. An earlier experimental layout proposed a single daily table of metric records, also 19 fields wide. Its field order was as follows.
+
+| Position | Proposed contents |
+| --- | --- |
+| 1–3 | `repository_id`, `repository`, `metric` |
+| 4–11 | `language`, `extension`, `format`, `material_type`, `origin`, `generation`, `git_kind`, `content_kind` |
+| 12–15 | `channel`, `item`, `value`, `status` |
+| 16–19 | `observed_at`, `window_start_utc`, `window_end_utc`, `time_basis` |
+
+Both layouts name eleven fields in common. Only the first three occupy the same positions. A positional reader would interpret the proposed amount in column 14 as the calendar's clock basis. Matching by name also has limits. The eight joint axes in the proposal could distinguish a generated first-party file from a generated vendored one if both facts were established. The recorded file type, role and kind cannot establish that distinction. In the other direction the calendar can carry a proof basis, two scope dates, reason and expected count without inventing new records.
+
+The space trial used UTF-8 CSV bytes with LF and ordinary quoting. The old 103-column archive occupied 7,707,327 bytes across 355 days. The experimental projection reported 5,256,344 bytes, omitting descriptions, path titles, attempts and much coverage. Denser simulations started from the 30 November 2026 sample of 449 wide rows or 587 projected rows. Add one wide row per tuple or repeat the coordinates for four stock amounts and twelve flow amounts per respective tuple.
+
+| Added tuples | Wide rows | Metric rows | Wide bytes | Metric bytes |
+| --- | ---: | ---: | ---: | ---: |
+| None | 449 | 587 | 102,626 | 71,947 |
+| 35 × 20 stock and 8 × 15 flow | 1,269 | 4,827 | 275,253 | 645,483 |
+| 35 × 80 stock and 20 × 40 flow | 4,049 | 21,387 | 876,066 | 2,909,107 |
+
+For the last row, 587 + 2,800 × 4 + 800 × 12 = 21,387. The row counts follow from the construction. The byte counts for the projections and simulations are reported results. Repeating them would require the original encoder and simulated values, which are unavailable here. The smaller sparse projection and larger dense examples depend on what was omitted and how many quantities share a tuple. Neither predicts the size of the December archive.
 
 **5.2.** For the eight-field selection, 100 numeric tables occupied 196,445 bytes. Exceptions added 31,550. These costs exclude the archive. For the richer two-file experiment the reported 20,050,445 bytes are 26.14% smaller than one equal-content long table of 27,147,721 bytes and 77.63% larger than the 11,287,652 stored observation and descriptive bytes. The paired output duplicates confirmed state and includes maps and supporting evidence. The raw size comparisons can be recomputed from these figures. They do not predict download time, persistence cost or usability.
 
