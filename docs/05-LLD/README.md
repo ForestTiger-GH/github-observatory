@@ -3,6 +3,7 @@
 Use one Git edition of the candidate [commitments](../02-What/), [procedures](../03-How/), [allocation](../04-Architecture/) and detailed designs together. A required condition can hold an operation even when the procedure is otherwise complete. No design supplies a live grant.
 
 1. [Starting and limiting an attempt](01-Attempt-and-authority/)
+2. [Qualifying an observation](02-Source-and-scope/)
 
 This is a partial design. Where another detailed operation is outstanding, its allocated contract still bounds the contribution. Hold joint reliance until all detailed counterparts and their interactions are established.
 
