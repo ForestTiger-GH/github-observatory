@@ -27,16 +27,18 @@ Candidate allocation · GHO / A01 · A110 · same Git edition for all references
 
 **2.3.** `#P03` **Interpretation.** Given a measurement policy and a request, bind the effective edition. For already measured evidence compare editions and tuple compatibility using only supplied information. Return proved match, difference or unresolved scope. No live object access in this second use. Apply #R04.
 
+**2.4.** `#P04` **Local measurement check.** Independently derive stock or flow expectations from supplied objects, parent order and retained evidence in the checked workspace. Apply the same measured units and limitations without producing a replacement. A gap cannot trigger a source read. Apply #R01, #R02, #R03, #R04.
+
 ## 3. Direct dependencies
 
 | From | To | Relation | When |
 | --- | --- | --- | --- |
-| #R01, #R02 | [A100#P03](04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#2-interfaces-and-authority) | requires exact object | tree and endpoint work |
+| #P01, #P02 | [A100#P03](04-ARC-GHO-A01-000100-Git-object-access-and-historical-populations.md#2-interfaces-and-authority) | requires exact object | tree and endpoint work |
 | #R01, #R02, #R03 | [A60#P02](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority) | requires shared reservation | before chargeable examination |
 | #R01, #R02, #R03 | [A30#P03](../01-Authority-and-execution/03-ARC-GHO-A01-000030-Attempt-clocks-and-time-limits.md#2-interfaces-and-authority) | requires remaining time | before and during bounded work |
 | #R01, #R02, #R03 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires isolated access | transient source material |
 | #R01, #R02 | [A20#P02](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires output control | passing aggregates and comparison evidence |
-| #P03 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits fresh access | comparison of recorded tuples |
+| #P03, #P04 | [A70#P01](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority), [A70#P02](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits fresh access | comparison of recorded evidence |
 
 ## 4. Invariants and challenges
 

@@ -23,10 +23,15 @@ Candidate allocation · GHO / A01 · A100 · same Git edition for all references
 
 **2.3.** `#P03` **Pinned objects.** Resolve a specified commit, tree or blob within the authorized context, including type and logical length. Provide a bounded read on a verified reservation or an explicit limit. Do not execute content or follow a submodule. Access ends on revocation, exhaustion or loss of the continuing object binding. Apply #R01.
 
+**2.4.** `#P04` **Local graph check.** Accept the protected selection, actual supplied objects, settings and prior membership. Reconstruct the applicable closure, event and state evidence within authorized caller limits. No fetch, account check or pin substitution. A missing edge leaves that scope unsupported. Apply #R02.
+
 ## 3. Direct dependencies
 
 | From | To | Relation | When |
 | --- | --- | --- | --- |
+| #P04 | [A40#P01](../01-Authority-and-execution/04-ARC-GHO-A01-000040-Workspace-isolation-and-disposal.md#2-interfaces-and-authority) | requires protected local proof | local comparison |
+| #P04 | [A60#P02](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority) | requires material grant | chargeable local reinspection |
+| #P04 | [A60#P01](../01-Authority-and-execution/06-ARC-GHO-A01-000060-Dispatch-and-shared-resource-accounting.md#2-interfaces-and-authority), [A70#P02](01-ARC-GHO-A01-000070-Source-service-and-evidence-of-origin.md#2-interfaces-and-authority) | prohibits source access | local comparison |
 | #R01 | [A20#P01](../01-Authority-and-execution/02-ARC-GHO-A01-000020-Operation-grants-and-recipient-disclosure.md#2-interfaces-and-authority) | requires source right | open, reuse and transfer |
 | #R01 | [A80#P01](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#2-interfaces-and-authority) | requires subject check | selecting or reopening a repository |
 | #R01 | [A80#P04](02-ARC-GHO-A01-000080-Observer-identity-and-population-closure.md#2-interfaces-and-authority) | requires identity interval | acquisition dependent on name |

@@ -8,7 +8,7 @@ Under GHO / A01, A60 means ARC-GHO-A01-000060. Use the area index or search for 
 
 Each rule decides and enforces the named process choices in its scope. The linked provision binds its exact inputs, checks, units, negative cases and limits. Follow its explicit field uses, including every member of any whole family. The rule keys at a port select the applicable parts of those local decisions for the named operation. Each caller also enforces the preconditions of the port, the limits on its returned result and the stop on missing evidence. These roles never authorize a new operation. Local authority is conditional on the actual grant.
 
-Read a row from the consuming member to the target. A required invocation obtains the named service when its condition applies. A requirement for a decision, proof or binding can instead be met by a checked input under that contract. A permission allows only its stated choice. A prohibition excludes the specified use. A test grants no operating right. Expand comma lists as every pair within one row only. A return belongs to that exchange. Unlisted calls, separate callbacks and transfers have no grant. A participant can provide a value through a caller without transferring the right to invoke its supplier.
+Read a row from the consuming member to the target. A required invocation obtains the named service when its condition applies. A requirement for a decision, proof or binding can instead be met by a checked input under that contract. A target rule binds the stated judgment only. It never calls its owner or grants use of any of its ports. A permission allows only its stated choice. A prohibition excludes the specified use. A test grants no operating right. Expand comma lists as every pair within one row only. A return belongs to that exchange. Unlisted calls, separate callbacks and transfers have no grant. A participant can provide a value through a caller without transferring the right to invoke its supplier.
 
 To inspect a change, match the exact target in all direct tables, including each member when reviewing an element. Follow local rules, invariants and checks at each end. Preserve the condition and direction at every step. A second path may explain impact but cannot replace a missing direct duty. Check the same effective variant and stop expanding an already examined use in that context. A missing, conflicting, stale or retired binding stops the affected reliance. Read an old responsibility at its old edition. Require explicit rebinding on a split.
 
@@ -19,6 +19,8 @@ For loss of permission, a job that crossed midnight or a worker spending the las
 For missing observations, changes of identity, Git objects and historical requests, follow [qualifying an observation and its measurement basis](02-Observation-and-measurement/).
 
 For a corrected date, expansion of a blank, a changed tree or a disputed receipt, see [changing evidence and testing the entire proposed effect](03-Evidence-and-verification/).
+
+For an uncertain write, a competing update or a stale protected object, inspect [settling a write and retaining the right evidence](04-Commit-and-recovery/).
 
 The coverage of the candidate is partial. Use only declared responsibilities. The complete configuration remains under examination.
 
